@@ -5,15 +5,35 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    flake-parts.url = "github:hercules-ci/flake-parts";
-    devshell.url = "github:numtide/devshell";
-    rust-overlay.url = "github:oxalica/rust-overlay";
+    flake-parts = {
+      url = "github:hercules-ci/flake-parts";
+      inputs.nixpkgs-lib.follows = "nixpkgs";
+    };
+    devshell = {
+      url = "github:numtide/devshell";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     # The Rust builder the package below is assembled with. It declares no inputs of
     # its own — crane is a library over whatever `pkgs` it is handed — so there is
     # nothing to `follows`, and adding one earns "override for a non-existent input
     # 'nixpkgs'".
     crane.url = "github:ipetkov/crane";
-    doctrine.url = "github:davidlee/doctrine";
+    # Only `capsule-tools` uses this. It shares the inputs above, so that every
+    # flake that takes smut does not lock a second copy of each.
+    doctrine = {
+      url = "github:davidlee/doctrine";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        flake-parts.follows = "flake-parts";
+        devshell.follows = "devshell";
+        rust-overlay.follows = "rust-overlay";
+        crane.follows = "crane";
+      };
+    };
   };
 
   outputs = inputs @ {
