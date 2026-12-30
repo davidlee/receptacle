@@ -42,7 +42,7 @@ use receptacle::store::{
 };
 
 mod common;
-use common::{Scratch, entity, entity_bytes, index_bytes, receptacle};
+use common::{Scratch, clock_at, entity, entity_bytes, index_bytes, receptacle, run_request};
 
 /// The signal a real abort ends a process with.
 const SIGABRT: i32 = 6;
@@ -274,6 +274,9 @@ fn run_child() -> ! {
         "read" => {
             let _ = store.run(&mut Read);
         }
+        "declare_at_a" => {
+            run_request(&store, &clock_at(A.0), &["declare", STAMPED_BATCH]);
+        }
         other => panic!("unknown scenario: {other}"),
     }
 
@@ -322,49 +325,58 @@ fn settled(seed_fixture: impl Fn(&Scratch)) -> BTreeMap<String, Vec<u8>> {
     twin.tree()
 }
 
+/// The basename the index maps `id` to.
+fn filed(scratch: &Scratch, id: &str) -> String {
+    scratch
+        .store()
+        .load()
+        .expect("a healthy store")
+        .index()
+        .basename(&Id::new(id))
+        .unwrap_or_else(|| panic!("{id} is indexed"))
+        .to_owned()
+}
+
+/// The store holds exactly these entities, each under its basename, byte for
+/// byte, and no journal state.
+fn assert_store_holds(scratch: &Scratch, entities: &[(&str, Value)]) {
+    let objects: Vec<(&str, &str)> = entities
+        .iter()
+        .map(|(basename, entity)| (entity["rec_id"].as_str().expect("an id"), *basename))
+        .collect();
+    let mut expected: BTreeMap<String, Vec<u8>> = entities
+        .iter()
+        .map(|(basename, entity)| ((*basename).to_owned(), entity_bytes(entity)))
+        .collect();
+    expected.insert(LOCK_BASENAME.to_owned(), Vec::new());
+    expected.insert(INDEX_BASENAME.to_owned(), index_bytes(&objects));
+
+    // Compared as text, so that a failure can be read.
+    let text = |tree: &BTreeMap<String, Vec<u8>>| -> BTreeMap<String, String> {
+        tree.iter()
+            .map(|(name, bytes)| (name.clone(), String::from_utf8_lossy(bytes).into_owned()))
+            .collect()
+    };
+    let tree = scratch.tree();
+    assert_eq!(text(&tree), text(&expected));
+    assert_eq!(tree, expected);
+    // `tree` lists files only, so an empty journal directory shows up here.
+    assert_eq!(
+        scratch.store_entries(),
+        expected.into_keys().collect::<Vec<_>>()
+    );
+}
+
 /// The whole batch, and nothing else, is published.
 fn assert_whole_batch(scratch: &Scratch) {
-    let snapshot = scratch.store().load().expect("a healthy store");
-    let uid = snapshot
-        .index()
-        .basename(&Id::new("gamma"))
-        .expect("the added entity is indexed")
-        .to_owned();
+    let added = filed(scratch, "gamma");
 
-    assert_eq!(snapshot.entities().len(), 2, "the batch is whole");
-    assert_eq!(
-        snapshot.entities()[&Id::new("alpha")]["body"],
-        json!("changed"),
-        "the update is published"
-    );
-    assert_eq!(
-        snapshot.entities()[&Id::new("gamma")]["body"],
-        json!("new"),
-        "the addition is published"
-    );
-    assert_eq!(
-        snapshot.index().basename(&Id::new("beta")),
-        None,
-        "the removal is published"
-    );
-
-    let expected = BTreeMap::from([
-        (LOCK_BASENAME.to_owned(), Vec::new()),
-        (
-            INDEX_BASENAME.to_owned(),
-            index_bytes(&[("alpha", ALPHA_FILE), ("gamma", &uid)]),
-        ),
-        (
-            ALPHA_FILE.to_owned(),
-            entity_bytes(&entity("alpha", "changed")),
-        ),
-        (uid, entity_bytes(&entity("gamma", "new"))),
-    ]);
-
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the store holds the whole batch and no journal state"
+    assert_store_holds(
+        scratch,
+        &[
+            (ALPHA_FILE, entity("alpha", "changed")),
+            (&added, entity("gamma", "new")),
+        ],
     );
 }
 
@@ -1486,5 +1498,90 @@ fn a_colliding_name_in_a_committed_batch_is_replayed() {
         assert!(!scratch.store_dir().join(COMMIT_STATE).exists());
         assert!(!scratch.store_dir().join(DONE_STATE).exists());
         assert_eq!(scratch.tree()[ALPHA_FILE], entity_bytes(&colliding));
+    }
+}
+
+// ── recorded times across recovery (DEC-053, DEC-057) ────────────────────────
+
+/// The instant the interrupted writer runs at and the one its recoverer runs
+/// at, with the text each is recorded as.
+const A: (u64, &str) = (1_798_545_600, "2026-12-29T12:00:00Z");
+const B: (u64, &str) = (1_798_545_660, "2026-12-29T12:01:00Z");
+
+/// What the stamped child declares: an update of `alpha` and a new `gamma`.
+const STAMPED_BATCH: &str =
+    r#"[{"rec_id":"alpha","body":"changed"},{"rec_id":"gamma","body":"new"}]"#;
+
+/// `entity` with the times given.
+fn timed(mut entity: Value, created: Option<&str>, updated: &str) -> Value {
+    if let Some(created) = created {
+        entity["rec_created"] = json!(created);
+    }
+    entity["rec_updated"] = json!(updated);
+
+    entity
+}
+
+/// Runs `scenario` on the seeded store up to `boundary`, then recovers it with a
+/// second writer at instant [`B`] declaring `later`.
+fn crashed_then_written_at_b(
+    test: &str,
+    boundary: Boundary,
+    scenario: &str,
+    later: &str,
+) -> Scratch {
+    let scratch = Scratch::seeded();
+    abort_at(test, boundary, scratch.path(), scenario);
+    assert!(
+        scratch.store_dir().join(COMMIT_STATE).is_dir(),
+        "the batch is committed and unrecovered"
+    );
+
+    run_request(&scratch.store(), &clock_at(B.0), &["declare", later]);
+
+    scratch
+}
+
+#[test]
+fn recovery_publishes_the_prepared_times() {
+    if is_child() {
+        run_child();
+    }
+
+    let test = "recovery_publishes_the_prepared_times";
+
+    for boundary in [Boundary::CommitRenamed, Boundary::PutsApplied] {
+        let stamped = crashed_then_written_at_b(
+            test,
+            boundary,
+            "declare_at_a",
+            r#"{"rec_id":"beta","body":"later"}"#,
+        );
+        let added = filed(&stamped, "gamma");
+        let holds = [
+            (ALPHA_FILE, timed(entity("alpha", "changed"), None, A.1)),
+            (BETA_FILE, timed(entity("beta", "later"), None, B.1)),
+            (&added, timed(entity("gamma", "new"), Some(A.1), A.1)),
+        ];
+        assert_store_holds(&stamped, &holds);
+        recover(&stamped);
+        assert_store_holds(&stamped, &holds);
+
+        // The unstamped batch deletes `beta`, so its recoverer creates another.
+        let unstamped = crashed_then_written_at_b(
+            test,
+            boundary,
+            "declare",
+            r#"{"rec_id":"delta","body":"later"}"#,
+        );
+        let (added, later) = (filed(&unstamped, "gamma"), filed(&unstamped, "delta"));
+        let holds = [
+            (ALPHA_FILE, entity("alpha", "changed")),
+            (&later, timed(entity("delta", "later"), Some(B.1), B.1)),
+            (&added, entity("gamma", "new")),
+        ];
+        assert_store_holds(&unstamped, &holds);
+        recover(&unstamped);
+        assert_store_holds(&unstamped, &holds);
     }
 }

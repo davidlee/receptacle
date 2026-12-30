@@ -1,0 +1,10 @@
+{
+  "rec_id": "shelf",
+  "depth_cm": 30,
+  "holds": [
+    {
+      "rec_id": "kettle"
+    }
+  ],
+  "title": "Étagère"
+}

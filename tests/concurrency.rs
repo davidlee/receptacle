@@ -10,15 +10,17 @@
 //! again; each attempt asserts the identical set, so a flaky result is a failure
 //! rather than a retry until green.
 
+use std::cell::Cell;
 use std::fs;
 use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Output, Stdio};
+use std::time::UNIX_EPOCH;
 
 use serde_json::{Value, json};
 
 use receptacle::declare::{Entities, WriteSet};
 use receptacle::entity::RESERVED_TIMES;
-use receptacle::error::Error;
+use receptacle::error::{Error, StoreError};
 use receptacle::id::{Id, IdSource, Occupied};
 use receptacle::store::journal::{COMMIT_STATE, MANIFEST_FORMAT_VERSION};
 use receptacle::store::{
@@ -27,7 +29,9 @@ use receptacle::store::{
 };
 
 mod common;
-use common::{Scratch, counts, entity, entity_bytes, index_bytes, listing, take_time};
+use common::{
+    Scratch, counts, entity, entity_bytes, hand_built, index_bytes, listing, run_request, take_time,
+};
 
 /// How many times the first-declaration race is run. Each attempt is a fresh
 /// store and asserts the whole invariant set; an attempt that fails fails the
@@ -591,4 +595,40 @@ fn stale_empty_snapshot_precheck() {
         "the precheck's candidate was never persisted: no accidental upsert"
     );
     assert_eq!(snapshot.index().len(), 2);
+}
+
+// ── When a writer reads the clock (DEC-053) ─────────────────────────────────
+
+/// A time read before the lock could be older than one another writer then
+/// records, so the clock itself checks that the lock is already held.
+#[test]
+fn a_writer_reads_the_clock_only_under_the_lock() {
+    let writers: [&[&str]; 3] = [
+        &["declare", r#"{"rec_id":"a","body":"new"}"#],
+        &["append", "a", "body", "more"],
+        &["replace", "a", "body", r#"{"old":"old","new":"new"}"#],
+    ];
+
+    for arguments in writers {
+        let scratch = hand_built(json!([entity("a", "old")]));
+        let store = scratch.store();
+        // The control: nothing holds the lock until the command does.
+        drop(store.try_lock().expect("a free lock"));
+        let readings = Cell::new(0);
+
+        run_request(
+            &store,
+            &|| {
+                readings.set(readings.get() + 1);
+                assert!(
+                    matches!(store.try_lock(), Err(StoreError::Locked { .. })),
+                    "{arguments:?} read the clock without the lock"
+                );
+                UNIX_EPOCH
+            },
+            arguments,
+        );
+
+        assert_eq!(readings.get(), 1, "{arguments:?}");
+    }
 }

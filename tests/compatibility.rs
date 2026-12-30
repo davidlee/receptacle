@@ -19,11 +19,13 @@
 //! predicate filters and whose envelope is still the same five members.
 
 use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
 
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, counts, hand_built, keys, receptacle, take_time};
+use common::{Scratch, counts, hand_built, keys, listing, receptacle, take_time};
 
 /// The three-entity store every pin below reads: a plain entity, one with a
 /// reference to it, and a body-only one.
@@ -647,4 +649,62 @@ fn previous_omits_the_times_and_can_be_declared_again() {
         assert_ne!(take_time(&mut found[0], "rec_updated"), UPDATED, "{edit:?}");
         assert_eq!(found, creation, "{edit:?}");
     }
+}
+
+// ── SL-013: upgrading a store without times ─────────────────────────────────
+
+/// A scratch holding a copy of the store 0.5.0 wrote (see its `PROVENANCE.md`).
+fn copy_of_a_0_5_0_store() -> Scratch {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/store-0.5.0/store");
+    let scratch = Scratch::new();
+    fs::create_dir_all(scratch.store_dir()).expect("the store directory");
+
+    for name in listing(&fixture) {
+        fs::copy(fixture.join(&name), scratch.store_dir().join(&name)).expect("a fixture file");
+    }
+
+    scratch
+}
+
+#[test]
+fn a_store_without_times_gains_only_an_update_time_on_the_edited_entity() {
+    let scratch = copy_of_a_0_5_0_store();
+    let before = scratch.tree();
+
+    let found = objects(&scratch, &["query", "{}"]);
+    assert_eq!(found.as_array().map(Vec::len), Some(3), "{found}");
+    stdout(&scratch, &["get", "kettle"]);
+    assert_eq!(scratch.tree(), before, "reading wrote");
+    for (name, bytes) in &before {
+        let text = String::from_utf8_lossy(bytes);
+        assert!(
+            !text.contains("rec_created") && !text.contains("rec_updated"),
+            "{name}: {text}"
+        );
+    }
+
+    stdout(
+        &scratch,
+        &["declare", r#"{"rec_id":"kettle","watts":2000}"#],
+    );
+
+    // The files themselves: a default read would hide a backfilled time.
+    let after = scratch.tree();
+    assert!(after.keys().eq(before.keys()), "{:?}", after.keys());
+    let changed: Vec<&String> = after
+        .keys()
+        .filter(|name| after[*name] != before[*name])
+        .collect();
+    let [edited] = changed[..] else {
+        panic!("one file changes: {changed:?}");
+    };
+    let parse = |bytes: &[u8]| -> Value { serde_json::from_slice(bytes).expect("an entity file") };
+    let mut expected = parse(&before[edited]);
+    expected["watts"] = json!(2000);
+    let mut written = parse(&after[edited]);
+    take_time(&mut written, "rec_updated");
+    assert_eq!(written, expected);
+    assert_eq!(expected["rec_id"], "kettle");
+
+    scratch.store().load().expect("the store opens again");
 }

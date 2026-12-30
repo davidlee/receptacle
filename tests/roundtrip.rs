@@ -3,8 +3,8 @@
 //! `normalize → write set → commit → reload`: the declaration core produces a
 //! write set, the store shell translates it into files and a fresh index, and only
 //! a round trip proves the entities survive that translation. Every declaration
-//! here goes through the library's real path — [`cli::parse`] and then
-//! [`Request::run`] — rather than a hand-built write set, and every reload is a
+//! here goes through the library's real path — `cli::parse` and then
+//! `Request::run` — rather than a hand-built write set, and every reload is a
 //! *fresh* [`Store::load`], which validates the index, the mapped files and the
 //! agreement between each file's `rec_id` and its index key. A `load()` that
 //! succeeds is part of the proof.
@@ -14,18 +14,15 @@
 //! declaration algebra.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
-use std::time::{Duration, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
-use receptacle::cli::{self, Invocation};
 use receptacle::declare::Entities;
 use receptacle::id::Id;
 use receptacle::store::Snapshot;
 
 mod common;
-use common::{Scratch, counts, hand_built};
+use common::{Scratch, clock_at, counts, hand_built, run_request};
 
 impl Scratch {
     /// The store as a *later* process would find it: read and validated from
@@ -44,25 +41,9 @@ const LATER: (u64, &str) = (1_798_545_601, "2026-12-29T12:00:01Z");
 const EARLIER: (u64, &str) = (1_798_545_599, "2026-12-29T11:59:59Z");
 const LAST: (u64, &str) = (1_798_545_602, "2026-12-29T12:00:02Z");
 
-/// Runs one request exactly as the binary does: DEC-004's step 1 through
-/// [`cli::parse`], and steps 2–11 through [`Request::run`] at `instant`,
-/// returning the bytes the shell would write.
+/// Runs one request at `instant`, returning the bytes the shell would write.
 fn run_at(scratch: &Scratch, (seconds, _): (u64, &str), arguments: &[&str]) -> String {
-    let arguments: Vec<OsString> = arguments.iter().map(OsString::from).collect();
-    let mut stdin: &[u8] = b"";
-
-    let invocation = cli::parse(&arguments, false, &mut stdin)
-        .unwrap_or_else(|error| panic!("{arguments:?} is a valid request: {error}"))
-        .invocation;
-
-    match invocation {
-        Invocation::Request(request) => request
-            .run(&scratch.store(), &|| {
-                UNIX_EPOCH + Duration::from_secs(seconds)
-            })
-            .unwrap_or_else(|error| panic!("{arguments:?} runs: {error}")),
-        _ => panic!("{arguments:?} is a request, not a bare answer"),
-    }
+    run_request(&scratch.store(), &clock_at(seconds), arguments)
 }
 
 /// The same at [`NOON`], with the response parsed back from the bytes a caller

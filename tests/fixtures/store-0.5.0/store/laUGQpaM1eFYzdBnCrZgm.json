@@ -1,0 +1,10 @@
+{
+  "rec_id": "kettle",
+  "body": "Descale monthly — très important.",
+  "litres": 1.7,
+  "manual": {
+    "rec_id": "kettle-manual"
+  },
+  "title": "Kettle",
+  "watts": 2200
+}

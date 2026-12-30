@@ -6,15 +6,17 @@
 //! its own fixtures as an `impl Scratch` block beside its tests.
 #![allow(dead_code)]
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use receptacle::cli::{self, Invocation};
 use receptacle::declare::Entities;
 use receptacle::entity::{Form, serialise};
 use receptacle::id::Id;
@@ -201,6 +203,30 @@ impl Ran {
         );
         self.json();
     }
+}
+
+/// Runs one request against `store` exactly as the binary does, through
+/// [`cli::parse`] and then [`Request::run`](cli::Request::run) with `now` for
+/// its clock, and returns the bytes the shell would write.
+pub fn run_request(store: &Store, now: &dyn Fn() -> SystemTime, arguments: &[&str]) -> String {
+    let arguments: Vec<OsString> = arguments.iter().map(OsString::from).collect();
+    let mut stdin: &[u8] = b"";
+
+    let invocation = cli::parse(&arguments, false, &mut stdin)
+        .unwrap_or_else(|error| panic!("{arguments:?} is a valid request: {error}"))
+        .invocation;
+
+    match invocation {
+        Invocation::Request(request) => request
+            .run(store, now)
+            .unwrap_or_else(|error| panic!("{arguments:?} runs: {error}")),
+        _ => panic!("{arguments:?} is a request, not a bare answer"),
+    }
+}
+
+/// A clock stopped `seconds` after the epoch.
+pub fn clock_at(seconds: u64) -> impl Fn() -> SystemTime {
+    move || UNIX_EPOCH + Duration::from_secs(seconds)
 }
 
 /// Every entry in `directory`, sorted; none when it does not exist.
