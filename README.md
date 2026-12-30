@@ -36,7 +36,6 @@ an eight-character ID. By default, `render` displays the title and body as Markd
 $ receptacle declare '{"rec_id":"principles","title":"principles","body":"- one\n- two\n- three"}'
 {"counts":{"created":1,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
 $ receptacle render '{"from":"principles"}' # or shorter: receptacle r principles
-
 ## principles
 
 - one

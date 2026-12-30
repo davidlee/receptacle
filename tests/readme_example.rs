@@ -37,7 +37,11 @@ use serde_json::{Value, json};
 mod common;
 use common::{Scratch, receptacle};
 
-const README: &str = concat!(include_str!("../README.md"), "\n", include_str!("../docs/cli.md"));
+const README: &str = concat!(
+    include_str!("../README.md"),
+    "\n",
+    include_str!("../docs/cli.md")
+);
 
 /// One command of the transcript and the output the README records for it.
 struct Step {
@@ -210,7 +214,8 @@ fn quotes_balanced(command: &str) -> bool {
 ///
 /// The line may span newlines while a quote is open, so this walks characters,
 /// not lines: whitespace outside a quote separates arguments and anything while
-/// quoted is content.
+/// quoted is content. An unquoted word that begins with `#` starts a comment, which
+/// runs to the end of the line and reaches nothing.
 fn arguments(command: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut current = String::new();
@@ -223,6 +228,7 @@ fn arguments(command: &str) -> Vec<String> {
                 quoted = !quoted;
                 started = true;
             }
+            '#' if !quoted && !started => break,
             ' ' | '\t' if !quoted => {
                 if started {
                     args.push(std::mem::take(&mut current));
@@ -243,6 +249,14 @@ fn arguments(command: &str) -> Vec<String> {
     }
 
     args
+}
+
+#[test]
+fn a_trailing_comment_is_not_an_argument() {
+    assert_eq!(
+        arguments("receptacle r a#b 'c # d' # or shorter"),
+        ["receptacle", "r", "a#b", "c # d"]
+    );
 }
 
 /// A quoted operand may wrap across lines. `README.md` declares one graph that
