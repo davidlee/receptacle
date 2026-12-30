@@ -26,7 +26,7 @@ dependencies = []
 # (`lib:reference/glossary.md` § reference forms). The prefix is
 # the only mode marker; there is no mode field. Reference a criterion from
 # another phase phase-qualified (PHASE-03/EX-8) — bare EX-8 is ambiguous.
-# Six phases. Everything a stamp would disturb (default output, receipts, caller
+# Seven phases. Everything a stamp would disturb (default output, receipts, caller
 # writes to the two names) is settled before any command stamps. RV-038 F-2 is the
 # only routed finding; its obligation is transcribed into PHASE-05, after the bad
 # cutoff that serves as its exit-2 control exists.
@@ -43,10 +43,11 @@ exit_criteria = [
   { id = "EX-1", text = "ADR-001 is amended through a revision (REV) the user has approved: two more reserved root fields, `rec_id` still the only key that identifies an entity or reference. DEC-047 is amended through `doctrine knowledge edit` (a REV refuses a decision as target): `previous` omits the two times. Both land before the code that relies on them." },
   { id = "EX-2", text = "One case-sensitive check in `src/entity.rs` owns the two names. `declare::fold` calls it for each field before merging, and the append and replace constructors call it beside their `rec_id` guard. Set, drop, null and a value identical to the stored one are all refused at exit 2, naming the field, and the whole batch is cancelled with stored bytes unchanged. A target refusal is not masked by a missing entity or incompatible value." },
   { id = "EX-3", text = "Refusal covers nested declarations that become entities, including one placed after a valid edit. An ordinary embedded object holding the same names round-trips verbatim. Stored entities are never scanned for the names, so a declaration on an entity that already holds them succeeds and keeps them." },
-  { id = "EX-4", text = "One field-selection helper decides visibility for JSON projection and Markdown attributes. With no field list both times are omitted at the root only; an explicit list or `get --field` returns them; naming a time as Markdown heading shows it in that heading alone. TSV's default columns stay `rec_id` and `title`. Filters, order and `$exists` still see the complete entity. Receipt `previous` omits both keys from a copy and can be declared again unchanged." },
-  { id = "EX-5", text = "A committed format 3 batch whose entity holds an array under `rec_updated` is recovered, loads, and is returned by explicit selection. No load, replay or index check is added (the STD-002 proof in the design stays true)." },
-  { id = "EX-6", text = "In the same change, docs/store-format.md records the reservation, the collision consequences, how to rename a colliding field with the older writer first, and that loading and recovery do not check the names. It does not yet say receptacle writes them." },
+  { id = "EX-4", text = "One field-selection helper decides visibility for JSON projection and Markdown attributes. With no field list both times are omitted at the root only; an explicit list or `get --field` returns them; naming a time as Markdown heading shows it in that heading alone, unless an explicit selection excludes it. TSV's default columns stay `rec_id` and `title`. Filters, order and `$exists` still see the complete entity. Receipt `previous` omits both keys from a copy and can be declared again unchanged." },
+  { id = "EX-5", text = "A committed format 3 batch whose entity holds an array under `rec_updated` is recovered with its final bytes intact and the journal gone, opens a second time, and is returned by explicit selection. No load, replay or index check is added (the STD-002 proof in the design stays true)." },
+  { id = "EX-6", text = "In the same change, docs/store-format.md records the reservation, that a colliding field is hidden from default reads, how to rename a colliding field with the older writer first, and that loading and recovery do not check the names. It does not yet say receptacle writes them." },
   { id = "EX-7", text = "Existing default-output assertions pass unedited; `just check` green." },
+  { id = "EX-8", text = "tests/common gains one helper that writes a store holding given entities, times included, built on its `entity_bytes` and `index_bytes`. The CLI refuses both names from this phase on, so every later test that needs seeded times uses it." },
 ]
 verification = [
   { id = "VT-1", expects = "each reserved name is refused for declare set and drop at root and nested position, with exit 2 and unchanged bytes; the embedded object round-trips", test_file = "tests/cli_contract.rs", keywords = ["a_reserved_time_is_refused_and_the_batch_is_cancelled", "an_embedded_object_keeps_the_reserved_names"], waived = false },
@@ -91,12 +92,12 @@ entrance_criteria = [
 ]
 exit_criteria = [
   { id = "EX-1", text = "`CommandTime` has a private representation and a fallible constructor from `SystemTime` using checked arithmetic. Output is exactly `YYYY-MM-DDTHH:MM:SSZ`. An instant outside years 0000 to 9999 is an error value: never a panic, clamp, sign or fifth digit. Subseconds are discarded towards the earlier second, before the epoch as well." },
-  { id = "EX-2", text = "The cutoff parser accepts exactly `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM:SSZ`, uses the same calendar module as the constructor, and returns the full string, a date meaning midnight UTC. It refuses impossible dates, second 60, hour 24, offsets, fractions, lower case, whitespace, non-ASCII digits and trailing text." },
-  { id = "EX-3", text = "`time` is a dependency with only the features used, pinned in Cargo.lock. `SystemTime::now` does not appear in the module; `just check` green." },
+  { id = "EX-2", text = "The cutoff parser accepts exactly `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM:SSZ`, uses the same calendar module as the constructor, and returns the full string, a date meaning midnight UTC. It refuses impossible dates, second 60, hour 24, offsets, fractions, lower case, whitespace, non-ASCII digits, signed years and trailing text. Byte widths and separators are checked before the crate parses: its `[year]` accepts `+2024` and `-2024`." },
+  { id = "EX-3", text = "`time` is pinned in Cargo.lock with default features off and `formatting` and `parsing` on, as the design says; `macros` only if a format description is built at compile time. `SystemTime::now` does not appear in the module; `just check` green." },
 ]
 verification = [
   { id = "VT-1", expects = "literal expected strings either side of midnight, at a fractional pre-epoch instant, leap day and year rollover; year 10000 and a negative year give an error", test_file = "src/timestamp.rs", keywords = ["CommandTime", "1969-12-31T23:59:59Z", "2024-02-29", "9999-12-31T23:59:59Z"], waived = false },
-  { id = "VT-2", expects = "every emitted string parses back to itself as a cutoff; the refusal table covers each malformed shape", test_file = "src/timestamp.rs", keywords = ["2026-02-29", "T24:00:00Z", "+10:00"], waived = false },
+  { id = "VT-2", expects = "every emitted string parses back to itself as a cutoff; the refusal table covers each malformed shape", test_file = "src/timestamp.rs", keywords = ["2026-02-29", "T24:00:00Z", "+10:00", "+2024-"], waived = false },
 ]
 specs        = []
 requirements = []
@@ -112,7 +113,7 @@ entrance_criteria = [
 exit_criteria = [
   { id = "EX-1", text = "`SelectionArgs` and `dsl::Flags` carry the flag's original spelling. `Filter` inserts the bound with the other conditions, so `--has rec_updated --since 2026-12-29` emits one field object with `$exists` and `$gte`. The flag spends no traversal budget." },
   { id = "EX-2", text = "Every malformed cutoff, a repeated flag, and `-j` beside the flag exit 2 before store access, shown against a missing store. The malformed-cutoff message gives both accepted shapes. A repeat is refused by the argument parser like the other single-value flags, because `Filter` never sees two; `--missing rec_updated --since` is refused by the existing `$exists:false` contradiction." },
-  { id = "EX-3", text = "The JSON and short spellings give equal answers at the exact cutoff second and at a date, over a store with an entity without times, two tied updates, an older and a later one. Without the filter, descending order puts ties by ascending id and the entity without times last." },
+  { id = "EX-3", text = "The JSON and short spellings give equal answers at the exact cutoff second and at a date, over a store with an entity without times, two tied updates, an older and a later one. Without the filter, descending order puts ties by ascending id and the entity without times last. All four operators on `rec_created` and on `rec_updated` return hand-listed ids, and an entity without the field fails each one, `$lt` included." },
   { id = "EX-4", text = "A plain `q` puts the filter in `where`; a walk puts it in `keep` and reaches a recent child through a parent without times. The same predicate moved to `where` loses that path." },
   { id = "EX-5", text = "With 101 matches at distinct seconds, the default answer has 100, omits the oldest and reports `result_limit`; limit 101 is complete. `just check` green." },
 ]
@@ -136,17 +137,17 @@ exit_criteria = [
   { id = "EX-1", text = "First commit, behaviour-preserving: `Command::recompute` returns `Error` in the trait and all twelve implementers, including the two in tests/durability_crash.rs that compile only under `fault-injection`. The pure core still returns `Reject`. No assertion changes." },
   { id = "EX-2", text = "`Error::Clock` exits 1 with an operational diagnostic. The comment above `Error` and the module header in src/error.rs distinguish three variants from two exit classes." },
   { id = "EX-3", text = "The clock passes from `main` through `dispatch` and `execute` to `Request::run`. `SystemTime::now` appears once in the source, in src/main.rs. The writers' adapter reads it on first evaluation, through a `OnceCell`; reads and deletion never do. No environment override exists." },
-  { id = "EX-4", text = "`declare::apply` takes the time and stamps only after its equality branch. Creation sets both fields; a change sets `rec_updated` and leaves `rec_created` as it was, present or absent; an unchanged entity enqueues nothing. Changing a nested entity does not stamp a parent that still holds the same reference." },
+  { id = "EX-4", text = "`declare::apply` takes the time and stamps only after its equality branch. Creation sets both fields; a change sets `rec_updated` and leaves `rec_created` as it was, present or absent; an unchanged entity enqueues nothing. Deleting an id and declaring it again starts a new pair. Changing a nested entity does not stamp a parent that still holds the same reference." },
   { id = "EX-5", text = "RV-038 F-2, demonstrated in process: with a counting clock that would return two distinct instants, a first write driven through dispatch covers both the empty-store precheck and the locked pass with one reading, and the stored times equal it. A year-10000 clock exits 1 and creates no store, and on an existing store leaves bytes unchanged. A bad cutoff exits 2 as the control." },
-  { id = "EX-6", text = "Reapplying a batch at a later instant writes nothing and leaves files byte-identical, for a stamped entity and for one without times. Two edits in one second and one at an earlier second are recorded as observed, through each of the three writers. The permutation property compares at one instant and then repeats the applied batch at another." },
-  { id = "EX-7", text = "tests/roundtrip.rs compares whole reloaded entities at a fixed instant, both literal times included. The two whole-entity assertions in tests/concurrency.rs whose writer is a subprocess compare caller fields exactly and check the times' presence and shape separately; neither discards the times unexamined." },
-  { id = "EX-8", text = "docs/store-format.md describes the two stored values, their optionality, format 3 compatibility and the stale update time an older writer leaves, in the stamping commit (STD-001). Default-output assertions pass unedited; `just check` green." },
+  { id = "EX-6", text = "Reapplying a batch at a later instant writes nothing and leaves files byte-identical, for a stamped entity and for one without times. For each of the three writers, two edits in one second and one at an earlier second are checked at every step for content, status, receipt and stored times. One batch that edits, repeats and creates gives the edited and created entities the same time and leaves the repeated file untouched. Declaring a receipt's `previous` again at a later instant restores the body, keeps `rec_created` and sets a new `rec_updated`. The permutation property compares at one instant and then repeats the applied batch at another." },
+  { id = "EX-7", text = "tests/roundtrip.rs compares whole reloaded entities at a fixed instant, both literal times included, and the eleven whole-write-set assertions in src/declare.rs gain literal times. The two whole-entity assertions in tests/concurrency.rs whose writer is a subprocess compare caller fields exactly and check the times' presence and shape separately; neither discards the times unexamined." },
+  { id = "EX-8", text = "docs/store-format.md describes the two stored values, their optionality, format 3 compatibility, that an update overwrites a colliding `rec_updated`, that recovery publishes prepared times without a new reading, and the stale update time an older writer leaves, in the stamping commit (STD-001). Default-output assertions pass unedited; `just check` green." },
 ]
 verification = [
   { id = "VT-1", expects = "one reading across both evaluations, exit 1 without a store on an unrepresentable clock, exit 2 on a bad cutoff (RV-038 F-2)", test_file = "src/main.rs", keywords = ["a_first_write_reads_the_clock_once", "an_unrepresentable_clock_exits_one_and_writes_nothing"], waived = false },
   { id = "VT-2", expects = "creation, change, no-op, entity without times, rollback and unchanged parent at the core", test_file = "src/declare.rs", keywords = ["CommandTime", "a_repeat_at_a_later_instant_writes_nothing", "an_entity_without_times_gains_only_an_update_time"], waived = false },
-  { id = "VT-3", expects = "whole stored entities with literal times through each writer", test_file = "tests/roundtrip.rs", keywords = ["rec_created", "rec_updated"], waived = false },
-  { id = "VT-4", expects = "clock failure is in the operational exit class", test_file = "src/error.rs", keywords = ["Error::Clock"], waived = false },
+  { id = "VT-3", expects = "whole stored entities with literal times through each writer, with ties, rollback, a mixed batch and a restored receipt", test_file = "tests/roundtrip.rs", keywords = ["each_writer_records_ties_and_rollback", "a_mixed_batch_shares_one_time", "a_restored_receipt_keeps_its_creation_time"], waived = false },
+  { id = "VT-4", expects = "clock failure is in the operational exit class", test_file = "src/error.rs", keywords = ["a_clock_failure_is_operational"], waived = false },
   { id = "VA-1", expects = "read the first commit alone: no changed assertion or message. Then probe: stamp before the equality branch, sample per evaluation, stamp rec_created on update. Each turns a test red; record the results in notes.md", waived = false },
 ]
 specs        = []
@@ -154,26 +155,45 @@ requirements = []
 
 [[phase]]
 id        = "PHASE-06"
-name      = "Upgrade, crash and contention evidence, and the guide"
-objective = "Prove stamping across the boundaries PHASE-05 does not reach (a store without times, a crash after commitment, a contended lock), then teach the two questions with examples that run."
+name      = "Upgrade, crash and contention evidence"
+objective = "Prove stamping across the boundaries PHASE-05 does not reach: a store written by 0.5.0, a crash after commitment, and the lock. Tests only; a failure here is a PHASE-05 defect."
 entrance_criteria = [
   { id = "EN-1", text = "PHASE-05 complete." },
-  { id = "EN-2", text = "design.md sec-4 read whole, with STD-003 and DEC-040. tests/readme_example.rs runs every `console` block in README.md and docs/cli.md against the real clock and compares output exactly." },
+  { id = "EN-2", text = "design.md sec-2 'Write witnesses' and sec-4 'Evidence needed for acceptance' read, with STD-002 and STD-003." },
 ]
 exit_criteria = [
-  { id = "EX-1", text = "A format 3 store of the 0.5.0 shape, with recorded provenance, opens and reads. One edit adds only `rec_updated` to one file, checked in the file itself; every other entity file stays byte-identical. The store opens again." },
-  { id = "EX-2", text = "A stamped batch interrupted after commitment is recovered under a different clock with the prepared times, and the journal is cleared. A 0.5.0-shape batch is replayed without gaining times. The fault-injection suite runs with a stamped payload." },
-  { id = "EX-3", text = "With an existing store and its lock held elsewhere, a writer does not read the clock until it holds the lock." },
-  { id = "EX-4", text = "`learn` and docs/cli.md teach 'what changed since T' and 'newest first' in both spellings, with a date and a full UTC time, the 100-row cap and truncation check, rollback, inclusive repeats, missing times, field ownership, and the two silent empty ranges: crossed bounds, and `$in` members that each satisfy a different condition. README.md and receptacle-implementation-brief.org carry the operator list and default projection rule. No text still says there are six operators." },
-  { id = "EX-5", text = "Guide examples are constants the acceptance fixture executes. Transcripts print ids or stable fields, never a live time. The documented JSON equals what the short form compiles to." },
-  { id = "EX-6", text = "Every item in slice-013.md 'Done when' has a named test or document section in notes.md; `just check` green in both feature configurations." },
+  { id = "EX-1", text = "A store written by the published 0.5.0 binary, with the producing commands recorded beside it, opens and reads. `.gitignore` excludes `.receptacle`, so the fixture is tracked under another directory name and copied into place by the test. One edit adds only `rec_updated` to one file, checked in the file itself; every other entity file stays byte-identical. The store opens again." },
+  { id = "EX-2", text = "A declaration through `cli::parse` and `Request::run` at instant A is interrupted after commitment, then recovered by a second writer changing another id at instant B. The first entity holds A. The fault-injection suite gains a stamped variant beside its unstamped batch, and the unstamped batch is replayed without gaining times. In each case final bytes match, the journal is gone and a second open succeeds." },
+  { id = "EX-3", text = "On an existing store the clock closure finds the store's lock already held (`Store::try_lock` returns `Locked`) and is called once. No sleep is used." },
+  { id = "EX-4", text = "`just check` green in both feature configurations." },
 ]
 verification = [
-  { id = "VT-1", expects = "upgrade of a store without times: one added key in one file", test_file = "tests/compatibility.rs", keywords = ["a_store_without_times_gains_only_an_update_time_on_the_edited_entity"], waived = false },
-  { id = "VT-2", expects = "stamped and 0.5.0-shape batches keep their prepared bytes through recovery", test_file = "tests/durability_crash.rs", keywords = ["recovery_publishes_the_prepared_times"], waived = false },
-  { id = "VT-3", expects = "the clock is not read while another holder has the lock", test_file = "tests/concurrency.rs", keywords = ["a_writer_reads_the_clock_only_under_the_lock"], waived = false },
-  { id = "VT-4", expects = "the guide's change query and newest-first recipe run and agree in both spellings", test_file = "tests/fixture.rs", keywords = ["EXAMPLE_SINCE", "EXAMPLE_NEWEST"], waived = false },
-  { id = "VA-1", expects = "read `receptacle learn`, docs/cli.md and docs/store-format.md end to end as a reader who knows nothing else: both questions answerable in one call, every limit in EX-4 stated, nothing taught that the CLI refuses", waived = false },
+  { id = "VT-1", expects = "upgrade of a 0.5.0 store: one added key in one file", test_file = "tests/compatibility.rs", keywords = ["a_store_without_times_gains_only_an_update_time_on_the_edited_entity"], waived = false },
+  { id = "VT-2", expects = "a real writer's batch keeps instant A when a writer at instant B recovers it; the unstamped batch gains nothing", test_file = "tests/durability_crash.rs", keywords = ["recovery_publishes_the_prepared_times"], waived = false },
+  { id = "VT-3", expects = "try_lock inside the clock closure reports the lock held", test_file = "tests/concurrency.rs", keywords = ["a_writer_reads_the_clock_only_under_the_lock"], waived = false },
+]
+specs        = []
+requirements = []
+
+[[phase]]
+id        = "PHASE-07"
+name      = "The guide teaches both questions"
+objective = "`receptacle learn` and the documents teach 'what changed since T' and 'newest first' with examples that run and can fail."
+entrance_criteria = [
+  { id = "EN-1", text = "PHASE-06 complete." },
+  { id = "EN-2", text = "design.md sec-3 and the documentation row of sec-4's table read, with DEC-027 and DEC-040. tests/readme_example.rs runs every `console` block in README.md and docs/cli.md against the real clock and compares output exactly." },
+]
+exit_criteria = [
+  { id = "EX-1", text = "`learn` and docs/cli.md teach both questions in both spellings, with a date and a full UTC time, the 100-row cap and truncation check, ties by ascending id, rollback, inclusive repeats, missing times, field ownership, and the two silent empty ranges: crossed bounds, and `$in` members that each satisfy a different condition." },
+  { id = "EX-2", text = "`learn`, docs/cli.md, README.md and receptacle-implementation-brief.org state the default projection rule; docs/cli.md no longer says an absent `select` means every field. Every operator list in them names all ten operators." },
+  { id = "EX-3", text = "The guide's examples are constants the acceptance fixture runs against a hand-built store with literal times. The change query returns a proper subset, and newest-first an order that differs from id order, so a filter or sort that does nothing fails. The documented JSON equals what the short form compiles to." },
+  { id = "EX-4", text = "No `console` block prints a live time or depends on whether two commands fall in the same second." },
+  { id = "EX-5", text = "Every item in slice-013.md 'Done when' has a named test or document section in notes.md; `just check` green." },
+]
+verification = [
+  { id = "VT-1", expects = "both recipes run in both spellings against literal times and agree, with a proper subset and a non-id order", test_file = "tests/fixture.rs", keywords = ["EXAMPLE_SINCE", "EXAMPLE_NEWEST"], waived = false },
+  { id = "VT-2", expects = "the guide prints both recipes and all ten operators", test_file = "src/learn.rs", keywords = ["EXAMPLE_SINCE", "EXAMPLE_NEWEST", "$gte"], waived = false },
+  { id = "VA-1", expects = "read `receptacle learn`, docs/cli.md and docs/store-format.md end to end as a reader who knows nothing else: both questions answerable in one call, every limit in EX-1 stated, nothing taught that the CLI refuses", waived = false },
 ]
 specs        = []
 requirements = []

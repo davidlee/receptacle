@@ -9,17 +9,18 @@ in the TOML.
 ```
 PHASE-01  reserve + hide names ───────────────────────┐
 PHASE-02  range operators ────┐                       │
-PHASE-03  UTC value ──────────┼─► PHASE-04  --since ──┼─► PHASE-05  stamp ─► PHASE-06  evidence + guide
+PHASE-03  UTC value ──────────┼─► PHASE-04  --since ──┼─► PHASE-05  stamp ─► PHASE-06  evidence ─► PHASE-07  guide
                  └────────────┼───────────────────────┘
 ```
 
 ## Sequencing & Rationale
 
 **Hide before stamping.** A stamp changes every default reply and receipt that
-prints a whole entity, about twenty existing tests by the researcher's reading.
+prints a whole entity, about twenty existing tests by reading.
 With hiding and refusal in place first, those tests stay unedited and act as the
 control for PHASE-05. Nothing in the tree uses either name today, so PHASE-01
-disturbs nothing. Until PHASE-05 the names are reserved but unwritten; that
+disturbs nothing. A throwaway patch that hid and stamped broke 17 tests, all of
+which compare whole stored entities; every default-output test stayed green. Until PHASE-05 the names are reserved but unwritten; that
 window closes inside the slice.
 
 **Query before writing.** Range operators need only the predicate module.
@@ -34,10 +35,14 @@ core calling convention. The trait's error type changes first, in its own commit
 under unedited assertions, so a behaviour change cannot hide in it. Stamping and
 its document land together (STD-001).
 
-**PHASE-06 keeps the boundary evidence with the guide.** Upgrade, crash and lock
-tests use different harnesses from PHASE-05's in-process tests and should need no
-production change. If one fails, that is a defect in PHASE-05, not new scope. The
-guide is last because its examples run against the built binary.
+**PHASE-06 is evidence only.** Upgrade, crash and lock tests use different
+harnesses from PHASE-05's in-process tests and should need no production change.
+Crash evidence goes through the real writer: the suite's own commands implement
+the store trait directly and bypass the clock, so they would prove nothing.
+
+**PHASE-07 is last because its examples run.** They run against literal times. A
+batch declared through the binary shares one second, so a filter or sort that did
+nothing would still pass there.
 
 ## How this plan reads the design
 
@@ -53,8 +58,11 @@ points were loose, and the plan fixes a reading for each:
   design's fixed order needs code.
 - **Other whole-entity tests.** The design names tests/roundtrip.rs. Two tests in
   tests/concurrency.rs also compare entities a subprocess stamped.
-- **"0.5.0 fixture".** None exists in the tree. PHASE-06 creates one and records
-  where it came from.
+- **"0.5.0 fixture".** None exists in the tree. PHASE-06 creates one with the
+  published 0.5.0 binary and records the commands.
+- **`time` features.** Formatting and parsing are enabled as the design says. A
+  probe showed that neither is strictly needed, and that parsing alone accepts
+  signed years, so width checks come first.
 
 ## Risks
 
@@ -64,6 +72,7 @@ points were loose, and the plan fixes a reading for each:
   an omitted bound compiles. PHASE-02 asks for a mutation probe per property.
 - **Hidden values hide test failures.** The shared test helpers `field` and
   `assert_refused` read through a default `get` and cannot see the times. Tests
-  about times read the file or name the field.
+  about times read the file or name the field. Seeding goes through the on-disk
+  helper PHASE-01 adds, because the CLI refuses the names.
 - **User approval in PHASE-01.** Amending ADR-001 needs the user's approval of a
   revision. An unattended run stops there unless it is given beforehand.

@@ -12,6 +12,7 @@ fresh-as-of: 2026-12-30 · plan · beab481
 
 - SL-013 — design.md and its code-impact selectors
 - RV-038 — adversarial review and writer integration evidence requirement
+- plan.toml, plan.md — seven phases; RV-038 F-2 is transcribed as PHASE-05/EX-5
 
 ### Learned
 
@@ -63,3 +64,19 @@ both evaluations and exit 1 for a bad clock versus exit 2 for a bad cutoff.
 When adding Error::Clock, update the comment above Error in src/error.rs
 to distinguish three variants from the two exit classes. A further prose
 pass would not establish the runtime behaviour.
+
+## Planning, 2026-12-30
+
+Four Anthropic subagents checked the design's premises, mapped which tests each
+change breaks, and reviewed the draft plan for coverage and feasibility. No
+design premise failed. plan.md lists the loose points and the reading chosen.
+
+Evidence from a throwaway patch in a scratch copy, run by a subagent: with times
+hidden and stamped, 17 tests failed, all comparing whole stored entities (11 in
+src/declare.rs, 4 in tests/roundtrip.rs, 2 in tests/concurrency.rs).
+
+Evidence from probes of `time` 0.3.47 on the pinned toolchain: its conversion from
+`SystemTime` panics at year 10000, checked arithmetic does not, and its year
+parser accepts a sign. Building a year-10000 `SystemTime` was not run on macOS.
+
+PHASE-01 needs the user's approval of the revision to ADR-001 before its code.
