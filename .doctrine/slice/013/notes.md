@@ -134,6 +134,11 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
 - PHASE-05, the clock is read and checked before the batch is computed, as sec-2 words it. So with an unrepresentable
   clock, a declaration that is also invalid at that step exits 1, not 2 (decided).
 - PHASE-05, the test harness's stdin write can race a binary that exits without reading it: ISS-009 (deferred).
+- PHASE-06, `assert_whole_batch` in the crash suite now shares one exact-bytes check with the new test; its separate body
+  and count assertions went, because the whole tree is compared (decided).
+- PHASE-07, a fifth example constant, `EXAMPLE_SINCE_TIME_Q`, shows and runs `--since` with a full time (decided).
+- PHASE-07, that an older version leaves `rec_updated` out of date is said in `docs/store-format.md` only. EX-1 does not list
+  it, and older builds need no support (decided).
 
 ### PHASE-01 results
 
@@ -212,3 +217,35 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
 
 - During the first probe `an_empty_r_line_renders_the_empty_specification` failed once in one feature run. The worker could
   not reproduce it in 30 runs. Reading the harness suggests a broken pipe on stdin; that cause is inferred.
+
+### PHASE-06 results
+
+- One Sonnet worker, no Opus. Commit `10b1584`. No production change. `just check` exits 0, `TMPDIR` under `/var/tmp`.
+- `common::run_request(store, now, arguments)` and `common::clock_at(seconds)` run a real request at a chosen instant.
+- The 0.5.0 fixture is `tests/fixtures/store-0.5.0/store/`, with its commands in `PROVENANCE.md` beside it.
+- The crash test runs at `CommitRenamed` and `PutsApplied`, each with a stamped and an unstamped batch.
+- Probes, run by the worker and edited back, each failed its test: `rec_created` set on an update (upgrade test); the crashed
+  child at instant B (crash test); the clock read before `store.run` (lock test).
+
+### PHASE-07 results
+
+- One Sonnet worker, no Opus. `just check` exits 0, `TMPDIR` under `/var/tmp`.
+- Probes, run by the worker and edited back, each failed a fixture test: `--since` dropped; the order dropped; `$gte` made `$gt`.
+- `tests/dsl.rs` compares each recipe's JSON with what its short form compiles to; `tests/fixture.rs` compares the replies.
+- VA-1: the orchestrator read `learn`, `docs/cli.md` and `docs/store-format.md` in full and ran the claims it could not
+  see in a test: both silent empty ranges, `--since` beside a direction, the refusals, truncation, `-s`. None was wrong.
+
+### Done when: evidence (PHASE-07/EX-5)
+
+| slice-013.md, Done when | Test or section |
+| --- | --- |
+| both questions, one call, both forms | `the_change_and_newest_recipes_agree_in_both_spellings` (`tests/fixture.rs`); `a_line_of_words_equals_the_specification_it_denotes` (`tests/dsl.rs`) |
+| each real change records the command's second; unchanged is preserved | `each_writer_records_ties_and_rollback` (`tests/roundtrip.rs`); `reapplying_a_batch_leaves_every_entity_unchanged` (`src/declare.rs`) |
+| reserved fields and refusals | `rec_created_and_rec_updated_are_refused_before_the_store_is_read` (`tests/append.rs`, `tests/replace.rs`) |
+| explicit reads | `seeded_times_are_hidden_until_named` (`tests/compatibility.rs`) |
+| ranges and `--since` | `each_range_operator_bounds_each_reserved_time`, `since_answers_what_the_json_range_answers` (`tests/cli_contract.rs`) |
+| collisions documented, ADR-001 and DEC-047 amended | `docs/store-format.md`, Reserved names at the entity root; REV-004; DEC-047's dated note |
+| 0.5.0 stores and committed batches open | `a_store_without_times_gains_only_an_update_time_on_the_edited_entity` (`tests/compatibility.rs`); `recovery_publishes_the_prepared_times`, `a_colliding_name_in_a_committed_batch_is_replayed` (`tests/durability_crash.rs`) |
+| tests control the clock | `a_first_write_reads_the_clock_once` (`src/main.rs`); `a_writer_reads_the_clock_only_under_the_lock` (`tests/concurrency.rs`); `SystemTime::now` appears once, in `main` |
+| store format document, STD-002 | `docs/store-format.md`, same section; design.md sec-1, What happens on upgrade |
+| `learn` teaches both | guide section Finding what changed; `the_guide_states_the_limits_of_finding_what_changed` (`src/learn.rs`) |
