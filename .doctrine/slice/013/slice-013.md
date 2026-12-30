@@ -33,9 +33,12 @@ can read those times and order and filter a selection by them.
 
 ## Constraints
 
-- **Existing stores should stay readable.** DEC-022 offers no migration, so a
-  `format_version` bump makes every existing store unreadable. The design should avoid one,
-  and must say why if it cannot.
+- **David's existing stores should stay readable.** DEC-022 offers no migration, so a
+  `format_version` bump makes them unreadable. The design should avoid one, or say how those
+  stores are carried across.
+- **Older builds need no support.** David is the only user of 0.5.0 (David, 2026-12-30), so
+  what an older build does to a store with times in it does not count for or against a
+  design.
 - **STD-001**: `docs/store-format.md` changes in the same change as the format.
 - **STD-002**: recovery publishes a committed batch before the loader validates it. If the
   loader starts refusing malformed times, the design must either bump the version or prove
@@ -67,8 +70,8 @@ field and would not advance the update time, leaving it wrong.
 
   | Home | For | Against |
   | --- | --- | --- |
-  | Reserved fields in the entity file | `select`, `order` and `where` already work on fields | takes names from authors; must be kept out of equality, `previous` and declarations; goes stale under an older build |
-  | A member of `index.json` | the author's fields are untouched | needs its own way into `select`, `order` and `where`; an older build's write erases every time |
+  | Reserved fields in the entity file | `select`, `order` and `where` already work on fields | takes names from authors; must be kept out of equality, `previous` and declarations |
+  | A member of `index.json` | the author's fields are untouched | needs its own way into `select`, `order` and `where` |
   | A new shape for entity files | separates the author's data from the store's | needs a version bump |
 
 - **OQ-2: how a caller names a time** without colliding with their own `created` or `updated`
@@ -79,8 +82,6 @@ field and would not advance the update time, leaving it wrong.
 - **OQ-5: a clock that goes backwards**, so that an update could be earlier than the creation.
 - **OQ-6: where undated entities sort**, and whether the existing rule for an absent field
   covers it.
-- **OQ-7: mixed versions.** Whether losing or staling times is acceptable when a 0.5.0 build
-  writes to a store that has them.
 
 ## Assumptions
 
