@@ -8,13 +8,13 @@ Settled 2026-11-01.
 special-casing.
 
 ```
-smut declare [JSON] [-c|--compact]
-smut query   [JSON]
-smut render  [JSON] [-f|--format markdown] [-t|--heading-field <name>] [-l|--heading-level <1-6>]
+receptacle declare [JSON] [-c|--compact]
+receptacle query   [JSON]
+receptacle render  [JSON] [-f|--format markdown] [-t|--heading-field <name>] [-l|--heading-level <1-6>]
                     [-i|--show-ids] [-s|--show-fields]
-smut get    <ID>...
-smut delete <ID>...
-smut learn
+receptacle get    <ID>...
+receptacle delete <ID>...
+receptacle learn
 ```
 
 ## Amendment — 2026-11-02: one-letter spellings
@@ -38,7 +38,7 @@ to mistype. Nothing about this changes a behaviour, a response shape or an exit
 code — the short form parses to the identical request, which is how it is tested.
 
 Two constraints held: `-h` and `-V` stay help and version, and `--` still ends
-flag parsing, so `smut get -- -i` names the id `-i` rather than the flag. Both
+flag parsing, so `receptacle get -- -i` names the id `-i` rather than the flag. Both
 are pinned in `src/cli.rs`'s parsing tests.
 
 ## Input rules
@@ -50,7 +50,7 @@ are pinned in `src/cli.rs`'s parsing tests.
 - Trailing non-whitespace after the JSON value → exit 2. No newline-delimited
   stream mode.
 - **`--` terminates flags**, so an opaque id beginning with `-` is usable
-  (`smut get -- -weird-id`). Documented in the README and `learn`, because ids are
+  (`receptacle get -- -weird-id`). Documented in the README and `learn`, because ids are
   opaque and may legitimately start with a hyphen.
 - **Spec types and flag combinations are validated before any store access** —
   extending DEC-004's step 1 from "parse the JSON" to "validate the whole

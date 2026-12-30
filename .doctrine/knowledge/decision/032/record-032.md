@@ -51,16 +51,16 @@ an environment.
 
 The second is that the suite *already* spawns the binary with the parent environment
 inherited. If the loader read `$HOME` for itself, a developer with their own
-`~/.config/smut/conventions/hygiene.md` would silently change what the tests observe, and a
+`~/.config/receptacle/conventions/hygiene.md` would silently change what the tests observe, and a
 clean container would not reproduce it. Passing the roots in makes that leak impossible
 rather than unlikely.
 
 ## The two roots in one process
 
-The store stays where DEC-004 put it: `<cwd>/.smut`, never searched upward. The sets now
+The store stays where DEC-004 put it: `<cwd>/.receptacle`, never searched upward. The sets now
 walk up. They agree only when the caller runs at their repository's root, and in a
-subdirectory `smut declare` writes a store beside the subdirectory while
-`smut conventions` reads the repository's sets.
+subdirectory `receptacle declare` writes a store beside the subdirectory while
+`receptacle conventions` reads the repository's sets.
 
 That is intended — a store is data you placed deliberately, and advice is policy that
 belongs to the project — but it is a disagreement a reader can meet, so it is documented and

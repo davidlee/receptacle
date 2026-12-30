@@ -3,7 +3,7 @@ version = 1
 
 id = 4
 slug = "epistemic-conventions-set"
-title = "smut conventions: the epistemic-records set — its own design conversation"
+title = "receptacle conventions: the epistemic-records set — its own design conversation"
 kind = "improvement"
 status = "open"
 resolution = ""                 # seeded empty so `backlog edit` sets it in place

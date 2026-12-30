@@ -2,8 +2,8 @@ schema = "doctrine.backlog"
 version = 1
 
 id = 12
-slug = "smut-learn-teaches-what-the-query-surface-does-and-never-what-it-cannot-do"
-title = "`smut learn` teaches what the query surface does and never what it cannot do"
+slug = "receptacle-learn-teaches-what-the-query-surface-does-and-never-what-it-cannot-do"
+title = "`receptacle learn` teaches what the query surface does and never what it cannot do"
 kind = "improvement"
 status = "open"
 resolution = ""                 # seeded empty so `backlog edit` sets it in place

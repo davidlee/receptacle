@@ -24,7 +24,7 @@ This decision keeps the bytes and moves the origin.
    come from" from the same command that gave them the advice. This is the display and
    resolution identity only: the *stored* id stays `conventions-<name>`, layer-blind
    (DEC-017), so a seeded record is the advice in force and not a record of one layer.
-3. **The body is the file's bytes.** `smut conventions <name>` prints the body — the file
+3. **The body is the file's bytes.** `receptacle conventions <name>` prints the body — the file
    without its frontmatter — and nothing else. No banner, no footer, no injected heading.
    The seed's `body` is that same string, so a seeded entity and its source file diff
    clean. The command is therefore **a printer, not a round-trip**: regenerating a set
@@ -44,8 +44,8 @@ This decision keeps the bytes and moves the origin.
 The listing is therefore `name · layer · summary-or-verdict · path`, one row per file, in
 precedence order:
 
-    hygiene  project  general structure and relations  /repo/.config/smut/conventions/hygiene.md
-    hygiene  user     shadowed                        /home/d/.config/smut/conventions/hygiene.md
+    hygiene  project  general structure and relations  /repo/.config/receptacle/conventions/hygiene.md
+    hygiene  user     shadowed                        /home/d/.config/receptacle/conventions/hygiene.md
     hygiene  binary   general structure and relations  conventions/hygiene.md
 
 A row's path is **the file's own path** — absolute for a file layer, because the row's job

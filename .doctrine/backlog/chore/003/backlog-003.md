@@ -21,7 +21,7 @@ that has drifted from the rule it describes.
    which §1's diagram already shows, is a private recursive builder plus a public
    `parse` that runs the walk once.
 3. **§5's binary-level row does not say whether the pinned stderr line carries the
-   `smut: ` prefix**, while the message-level pin beside it is the bare sentence.
+   `receptacle: ` prefix**, while the message-level pin beside it is the bare sentence.
    Both strings should be given.
 4. **§6 says "including the four pins"; §5 defines three** (`a_contradiction_spanning_and_clauses_is_not_refused`,
    `a_single_disjunct_or_is_not_refused`, `an_unbounded_contains_is_not_refused`), and

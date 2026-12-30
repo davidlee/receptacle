@@ -7,7 +7,7 @@
 ## Context
 
 `flake.nix` is a devshell: `packages` holds the jails, the quotient forms and
-`dev-tools`, and nothing in it is `smut` itself. The binary exists only as
+`dev-tools`, and nothing in it is `receptacle` itself. The binary exists only as
 `cargo build --release` on whoever's machine, or as 0.2.2 on crates.io. A devshell
 is not a build — it pins a compiler and a pile of tools, and says nothing about
 whether the crate assembles reproducibly.
@@ -41,7 +41,7 @@ is settled: `crane.mkLib` over the flake's existing `rust-overlay` toolchain, on
   the derivation. The fileset names `Cargo.toml`, `Cargo.lock`, `README.md`, `src/`
   and `tests/` — the crate's own payload, not the repository (`.doctrine/`,
   `.github/`, the flake and `AGENTS.md` stay out, per `Cargo.toml`'s `exclude`).
-- **The package is also a check.** `checks.smut = smut`, so `nix flake check`
+- **The package is also a check.** `checks.receptacle = receptacle`, so `nix flake check`
   builds it on every declared system, and `packages.default` makes `nix build` do
   it without naming the attribute.
 - **The build runs `cargo test`, not `just check`.** `buildPackage`'s `doCheck`
@@ -66,8 +66,8 @@ is settled: `crane.mkLib` over the flake's existing `rust-overlay` toolchain, on
 
 ## Verification
 
-- `nix build` → `./result/bin/smut --version` prints `smut 0.2.2`, and
-  `./result/bin/smut learn` prints the embedded guide (the `include_str!` payload
+- `nix build` → `./result/bin/receptacle --version` prints `receptacle 0.2.2`, and
+  `./result/bin/receptacle learn` prints the embedded guide (the `include_str!` payload
   survived the fileset).
 - `nix flake check` builds the same on both declared systems.
 - `nix develop` still gives the devshell it gave before (the toolchain split must
@@ -85,7 +85,7 @@ node and **no second nixpkgs**. Not because a `follows` held: crane has no input
 follow (see Decisions). Before the pin the build was running against an unlocked
 input, which is the failure mode the pin closes.
 
-Reported green: `nix build` (the default package) and `nix build .#smut` (the named
+Reported green: `nix build` (the default package) and `nix build .#receptacle` (the named
 attribute), so both entry points into the same derivation resolve.
 
 `nix develop` is confirmed too, and it closes the one thing the split could have

@@ -12,11 +12,11 @@ Raised 2026-11-10 while resolving IMP-015, which had to edit two copies of the s
 
 - **CLI-process** (`cli_contract`, `compatibility`, `conventions`, `fixture`, `predicates`,
   `readme_example`, `traversal`): `Scratch { path }`, `Ran { code, stdout, stderr }`, a
-  `run` that spawns `CARGO_BIN_EXE_smut`, and `smut`. The copies differ only in the
+  `run` that spawns `CARGO_BIN_EXE_receptacle`, and `receptacle`. The copies differ only in the
   temp-dir prefix, which subset of methods each file keeps, whether stdin gets an empty
   write or none (the same EOF), and `assert_one_json_line` (in 2 files).
 - **Library-store** (`concurrency`, `durability_crash`, `roundtrip`, `store_corruption`):
-  a `Scratch` whose `store()` returns a `smut::store::Store`, plus file-specific helpers.
+  a `Scratch` whose `store()` returns a `receptacle::store::Store`, plus file-specific helpers.
 
 Drift already present: only `conventions.rs` canonicalizes the scratch path (STD-003) and
 isolates `$HOME` / `$XDG_CONFIG_HOME`. Every other CLI test spawns the binary against
@@ -30,11 +30,11 @@ the developer's real environment.
 `tests/common/mod.rs`, with `mod common;` in each test file:
 
 - `Scratch`: `new()` (the prefix comes from `CARGO_CRATE_NAME`, the path is
-  canonicalized), `path`, `store_dir` (`.smut`), `store` (`Store`), `has_store`,
+  canonicalized), `path`, `store_dir` (`.receptacle`), `store` (`Store`), `has_store`,
   `store_entries`, `home`, `config_home`.
 - `Ran`: `json`, `assert_one_json_line`.
 - One spawn path, `Scratch::run_in(cwd, args, stdin)`, which always isolates both env
-  vars, plus `run` and `smut` wrappers.
+  vars, plus `run` and `receptacle` wrappers.
 - File-specific helpers stay in their files as inherent `impl Scratch` blocks.
 
 Done when per-binary test counts are unchanged under both feature sets and `just check`
@@ -48,7 +48,7 @@ Done as shaped, then widened to the identical free helpers found on the way.
 - `Scratch`: canonicalized path, `store_dir`, `store`, `has_store`, `store_entries`,
   `home`, `config_home`.
 - `Scratch::command(cwd)`: the one place a run's environment is spelled.
-- `run_in`, `smut_in`, `run`, `smut`; `Ran` with `json` and `assert_one_json_line`.
+- `run_in`, `receptacle_in`, `run`, `receptacle`; `Ran` with `json` and `assert_one_json_line`.
 - `listing`, plus the in-memory and store-byte fixtures: `store` (×4 copies before),
   `keys` (×2), `parse` (×2), `entity`, `entity_bytes`, `index_bytes` (×2 each).
 
@@ -63,7 +63,7 @@ Behaviour changes, deliberate:
 - `home/` and `config-home/` are not created up front, so a listing of the scratch root
   stays clean. The one fixture that writes inside `config-home`
   (`an_unreadable_layer_exits_one`) creates it.
-- `store_corruption`'s hand-spawned `get` now goes through `smut()`.
+- `store_corruption`'s hand-spawned `get` now goes through `receptacle()`.
 - `concurrency`'s `spawn_in` builds on `Scratch::command` (stdin overridden to null);
   `StalePrecheck` borrows the `Scratch`.
 

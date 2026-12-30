@@ -1,9 +1,9 @@
-# IMP-004: smut conventions: the epistemic-records set — its own design conversation
+# IMP-004: receptacle conventions: the epistemic-records set — its own design conversation
 
-Deferred out of SL-002 (smut 0.2) on 2026-11-01, at operator direction: the
+Deferred out of SL-002 (receptacle 0.2) on 2026-11-01, at operator direction: the
 schema was the least falsified part of the design after four review passes, whose
 findings all landed *around* the taxonomy without attacking it. 0.2 ships the
-`smut conventions` mechanism with the `hygiene` set only. The content below is
+`receptacle conventions` mechanism with the `hygiene` set only. The content below is
 the work in progress, preserved so the later conversation starts from evidence
 rather than from a blank page.
 
@@ -27,7 +27,7 @@ questions, not three sentences of repair.
 | `supersedes` | new record → record it replaces; the old one keeps `superseded` |
 | `refutes` | refutation → claim |
 | `cites` | claim or finding → source |
-| `scope` | `doctrine`, `smut`, `operator`, `external` — whose claim it is |
+| `scope` | `doctrine`, `receptacle`, `operator`, `external` — whose claim it is |
 
 Plus: direction discipline (write one direction per relation, chosen by the
 question you will ask most), the retraction/supersession distinction, and the
@@ -37,9 +37,9 @@ never-enforced stance — printed, never validated, never auto-selected.
 
 - **Retracted ≠ superseded.** Withdrawn vs replaced, and `supersedes` is the edge
   that makes a record superseded (RV-009 F-3). The store this was derived from
-  conflates them: its `vocab` says `superseded` retired `finding-smut-16` "with
+  conflates them: its `vocab` says `superseded` retired `finding-receptacle-16` "with
   its retraction intact". Zero entities in that store carry `retracted`
-  (RV-011 F-1, verified by `jq` over `interview.local/.smut`).
+  (RV-011 F-1, verified by `jq` over `interview.local/.receptacle`).
 - **A seed is not edit-protected.** Re-install replaces every supplied field,
   `body` included (RV-012 F-4). Any advice that invites amending the installed
   copy in place must say so.
@@ -55,7 +55,7 @@ Source: `.doctrine/slice/002/research/raw/thread-3-doctrine-epistemic-schema.md`
 1. **One shared status list or per-kind vocabularies.** Doctrine keeps disjoint
    per-kind sets with per-value terminality; the live store spreads 7 statuses
    over 5 types with no per-type rule. The taxonomy argument has not been made.
-2. **The missing disposition pair.** A status change in smut records neither who
+2. **The missing disposition pair.** A status change in receptacle records neither who
    nor when, so a reader cannot tell a settled claim from a stale one. Thread 3
    calls this the largest omission.
 3. **Types doctrine does not mint.** `source` as a type forces one entity per
@@ -73,10 +73,10 @@ Source: `.doctrine/slice/002/research/raw/thread-3-doctrine-epistemic-schema.md`
 ## D. Constraints that carry over unchanged
 
 - Printed advice; never validated, never auto-selected, no schema
-  (`criterion-scope-smut`). The moment it is checkable it is a schema with a
+  (`criterion-scope-receptacle`). The moment it is checkable it is a schema with a
   friendlier name.
-- Smut is standalone: it does not re-implement doctrine's record model.
-- The mechanism is already decided and shipped in 0.2: `smut conventions [NAME]`,
+- Receptacle is standalone: it does not re-implement doctrine's record model.
+- The mechanism is already decided and shipped in 0.2: `receptacle conventions [NAME]`,
   `--format json` emitting one fixed-id entity, pipe through `declare`.
 - Adding a set is a file plus a match arm (DEC-017) — the deferred set costs 0.2
   nothing.
@@ -119,5 +119,5 @@ a verdict); and the draft's `source` type, `refutation` type, `refutes` edge and
 enum all dropped, the first two on doctrine's own practice rather than on taste.
 
 What this item's preconditions still gate: `IMP-013` (the layer loader and the match
-arm), `SL-004` (`smut_id`, which the set's text names), and 0.2's publication. None of
+arm), `SL-004` (`rec_id`, which the set's text names), and 0.2's publication. None of
 them blocked the design, which is why it was done first.

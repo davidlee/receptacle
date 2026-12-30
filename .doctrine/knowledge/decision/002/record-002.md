@@ -2,8 +2,8 @@
 
 Settled with the operator on 2026-11-01.
 
-Amended 2026-11-02 by SL-004 under ADR-001 (identity is `smut_id`, a reserved
-key in a permissive store) and DEC-025: structural identity is spelled `smut_id`;
+Amended 2026-11-02 by SL-004 under ADR-001 (identity is `rec_id`, a reserved
+key in a permissive store) and DEC-025: structural identity is spelled `rec_id`;
 an ordinary `id` is caller data at every depth. Only the passages listed in SL-004
 PHASE-03's amendment proposal (plus RV-028 F-2/F-3) changed; the rationale, durable
 ids and unrelated decisions are retained verbatim.
@@ -33,8 +33,8 @@ rather than conflict, because normalisation extracts the nested declaration and
 replaces it with an identity-only reference in both cases:
 
 ```json
-[{"smut_id":"q","refs":[{"smut_id":"t","label":"x"}]}]
-[{"smut_id":"q","refs":[{"smut_id":"t"}]}, {"smut_id":"t","label":"x"}]
+[{"rec_id":"q","refs":[{"rec_id":"t","label":"x"}]}]
+[{"rec_id":"q","refs":[{"rec_id":"t"}]}, {"rec_id":"t","label":"x"}]
 ```
 
 ## Equality
@@ -62,8 +62,8 @@ Equality is the JSON data model's structural equality — `serde_json::Value`
 - `"DROP"` is a sentinel **only** as a top-level entity field value. Inside
   embedded values and arrays it is ordinary data. A top-level field therefore
   cannot be assigned the literal string `"DROP"` in 0.1.
-- Explicit `smut_id` plus only `Drop` fields, on an absent entity → **created**,
-  identity-only. A bare `smut_id`-only object never creates anything.
+- Explicit `rec_id` plus only `Drop` fields, on an absent entity → **created**,
+  identity-only. A bare `rec_id`-only object never creates anything.
 - `Drop` of an absent field is a no-op and does not make an entity `updated`.
 - `unchanged` means the normalised patch leaves the entity structurally equal.
 - `previous` is captured once per affected entity from the snapshot taken before

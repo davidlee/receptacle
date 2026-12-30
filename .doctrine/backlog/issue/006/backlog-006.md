@@ -4,19 +4,19 @@
 to ask for open items under a container therefore tests the container, fails, and
 answers empty with `truncated: false` and exit 0.
 
-Measured on the metanoia store (205 entities, smut 0.3.0), which holds 14 open
+Measured on the metanoia store (205 entities, receptacle 0.3.0), which holds 14 open
 tensions, all in one section:
 
 ```
-❯ smut q sec-tensions --backlinks part-of status=open --ids
+❯ receptacle q sec-tensions --backlinks part-of status=open --ids
 {"dangling":[],"missing":[],"objects":[],"traversal":{…},"truncated":false,…}
-❯ smut q $IDS status=open --ids | jq '.objects|length'   # IDS from a first call
+❯ receptacle q $IDS status=open --ids | jq '.objects|length'   # IDS from a first call
 14
 ```
 
 ## An agent hit it
 
-A nemesis session (2026-11-21, smut in the short form) wanted open and settled
+A nemesis session (2026-11-21, receptacle in the short form) wanted open and settled
 records concerning `ide-040`. It tried `concerns=ide-040` (empty: ISS-007), then
 `ide-040 --backlinks concerns --depth 1 status=open` (empty). It expected the filter
 to apply "to the result set after traversal". It then read the guide, concluded that
@@ -28,7 +28,7 @@ answer, so another sentence is unlikely to be a sufficient cure.
 
 ## The two-call recipe is not what agents do
 
-Counts come from the 2026-12-30 usage sample: 397 shell commands that call smut, across five projects. RFC-001 § *Usage sample* gives the method and limits. 40 of the 397 commands walk backlinks. I found no clear instance of the
+Counts come from the 2026-12-30 usage sample: 397 shell commands that call receptacle, across five projects. RFC-001 § *Usage sample* gives the method and limits. 40 of the 397 commands walk backlinks. I found no clear instance of the
 recipe (walk for ids, then filter those ids). The search was by pattern, so an
 unusual spelling could be missed. What agents do instead is print a whole section
 and cut it with `grep`, `head` or `tail`.
@@ -66,7 +66,7 @@ for the design and plan.
 
 `where` and every existing JSON call are unchanged (DEC-019).
 
-What it costs: `smut q type=section --backlinks part-of` now selects roots by type, and
+What it costs: `receptacle q type=section --backlinks part-of` now selects roots by type, and
 would instead return the sections reached. Choosing roots by filter for a walk would
 need `-j`. The usage sample contains no use of that form.
 

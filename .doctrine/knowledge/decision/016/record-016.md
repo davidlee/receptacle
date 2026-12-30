@@ -1,25 +1,25 @@
 # The two-call idiom's home
 
-Amended 2026-11-02 by SL-004 under ADR-001 (identity is `smut_id`, a reserved
-key in a permissive store) and DEC-025: structural identity is spelled `smut_id`;
+Amended 2026-11-02 by SL-004 under ADR-001 (identity is `rec_id`, a reserved
+key in a permissive store) and DEC-025: structural identity is spelled `rec_id`;
 an ordinary `id` is caller data at every depth. Only the passages listed in SL-004
 PHASE-03's amendment proposal (plus RV-028 F-2/F-3) changed; the rationale, durable
 ids and unrelated decisions are retained verbatim.
 
-The normative home is `smut learn`. It is descriptive and version-bound, and a
+The normative home is `receptacle learn`. It is descriptive and version-bound, and a
 release that introduces traversal must teach the composition:
 
 ```
-1. smut q session --backlinks part-of --depth 2 --ids
-   smut query '{"from":"session","backlinks":["part-of"],"depth":2,"select":["smut_id"]}'
-2. smut q <ids> status=open --select title
-   smut query '{"from":[<ids>],"where":{"status":"open"},"select":["title"]}'
+1. receptacle q session --backlinks part-of --depth 2 --ids
+   receptacle query '{"from":"session","backlinks":["part-of"],"depth":2,"select":["rec_id"]}'
+2. receptacle q <ids> status=open --select title
+   receptacle query '{"from":[<ids>],"where":{"status":"open"},"select":["title"]}'
 ```
 
 Each call is printed in both spellings, the short form first and the JSON it denotes
-directly beneath it, and `smut learn` executes both. They agree on the set and not on
+directly beneath it, and `receptacle learn` executes both. They agree on the set and not on
 order: roots are the short form's spelling of an `$in` filter on identity, answered in
-the order written, while the JSON twin filters in `smut_id` order.
+the order written, while the JSON twin filters in `rec_id` order.
 
 Amended 2026-11-03 by SL-010 (RV-034 F-6): the recipe gained its short-form spelling
 beside each JSON line. The JSON lines, the guard and the direction sentence are
@@ -33,10 +33,10 @@ from a session returns the session and nothing else, and the second call then
 answers "no open questions" in a complete-looking envelope. Containment is
 always asked with `backlinks`, and `follow` answers the opposite question — what
 this entity belongs to, addresses or cites. (The store this release is built
-from carries the inverted example in `finding-smut-18`; copying an example out
+from carries the inverted example in `finding-receptacle-18`; copying an example out
 of the store is how the error travels.)
 
-`select: ["smut_id"]` keeps the first call cheap; the second is an ordinary root
+`select: ["rec_id"]` keeps the first call cheap; the second is an ordinary root
 filter because `from` takes an explicit id list. `where` stays roots-only; the
 composition is the answer, not a limitation to route around.
 

@@ -10,7 +10,7 @@ time, before any store access — by *demand* (where in the predicate the field 
 pins the wording to one sentence: `field status cannot be satisfied: $eq and $ne are given the
 same value`.
 
-So `smut q status=open status!=resolved` needs no DSL rule: compile it, hand it over, and it is
+So `receptacle q status=open status!=resolved` needs no DSL rule: compile it, hand it over, and it is
 **answered**, not refused — `$eq open` beside `$ne resolved` passes the decidability walk, which is
 the outcome this decision wants. (`status=open status!=open` is the pair that reaches the pinned
 sentence, and from `predicate::parse`, not from the DSL.) What remains is the **one shape the
@@ -31,7 +31,7 @@ caller actually typed (DEC-030).
 
 ## Amendment — 2026-11-03 (SL-011 reconcile, RV-037)
 
-The choice's last clause said every DSL-only refusal "points at `smut query`". Since SL-011 the short
+The choice's last clause said every DSL-only refusal "points at `receptacle query`". Since SL-011 the short
 form is reachable through two verbs, `q` and `r`, so the refusals name `-j` — the escape on the same
-verb — and no verb (DEC-045). `smut query` is still the complete surface; it is no longer the
+verb — and no verb (DEC-045). `receptacle query` is still the complete surface; it is no longer the
 pointer.

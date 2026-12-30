@@ -3,7 +3,7 @@ version = 1
 
 id = 22
 slug = "dash-c-directory"
-title = "smut -C <dir>: run as if started in <dir>, so an agent's command starts with smut and needs no cd prefix"
+title = "receptacle -C <dir>: run as if started in <dir>, so an agent's command starts with receptacle and needs no cd prefix"
 kind = "improvement"
 status = "resolved"
 resolution = "fixed"

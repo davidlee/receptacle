@@ -1,4 +1,4 @@
-# Review finding classes that keep recurring in smut
+# Review finding classes that keep recurring in receptacle
 
 Observed across RV-001…RV-003 on SL-001 plus one independent plan review. Each is
 a class, not an instance: when one is reported, sweep for its siblings.

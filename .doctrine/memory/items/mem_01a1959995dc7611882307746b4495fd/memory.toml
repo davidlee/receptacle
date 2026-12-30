@@ -1,9 +1,9 @@
 memory_uid = "mem_01a1959995dc7611882307746b4495fd"
-memory_key = "mem.pattern.smut.review-finding-classes"
+memory_key = "mem.pattern.receptacle.review-finding-classes"
 schema_version = 1
 memory_type = "pattern"
 status = "active"
-title = "Review finding classes that keep recurring in smut"
+title = "Review finding classes that keep recurring in receptacle"
 summary = "Six recurring design/plan review defect classes on SL-001 and the repair each warrants — sweep the class, not the instance"
 created = "2026-11-01"
 updated = "2026-11-01"
@@ -14,7 +14,7 @@ globs = []
 commands = []
 tags = []
 workspace = "default"
-repo = "github.com/davidlee/smut"
+repo = "github.com/davidlee/receptacle"
 repo_id_kind = "remote"
 repo_id_confidence = "high"
 

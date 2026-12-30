@@ -9,10 +9,10 @@ it exists.
 
 Three surfaces would need deciding together:
 
-1. **The name.** `SMUT_CONFIG_HOME` mirroring the XDG variable is the obvious candidate
-   and collides with nothing in the current environment surface; `SMUT_HOME` and
-   `SMUT_CONVENTIONS` are narrower and less obviously a root.
-2. **What it names.** A *config home* (so `$SMUT_CONFIG_HOME/conventions/<name>.md`) keeps
+1. **The name.** `RECEPTACLE_CONFIG_HOME` mirroring the XDG variable is the obvious candidate
+   and collides with nothing in the current environment surface; `RECEPTACLE_HOME` and
+   `RECEPTACLE_CONVENTIONS` are narrower and less obviously a root.
+2. **What it names.** A *config home* (so `$RECEPTACLE_CONFIG_HOME/conventions/<name>.md`) keeps
    one suffix and stays structurally identical to the other two layers, which is DEC-026's
    whole point. A *set directory* would break that equivalence for one caller's
    convenience.

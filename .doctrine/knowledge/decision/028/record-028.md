@@ -2,7 +2,7 @@
 
 ## The file
 
-    <root>/.config/smut/conventions/hygiene.md
+    <root>/.config/receptacle/conventions/hygiene.md
 
 The **filename is the name**. The first level-1 heading is the **title**, falling
 back to the filename when there is none. Everything below is the **body**. Optional
@@ -27,7 +27,7 @@ Delimited by `---`, flat `key: value`, no nesting, no lists, no multi-line value
 Frontmatter is never printed as prose, never addressable, and never seeded into a
 body.
 
-**Why unknown keys are ignored.** A set authored for a later smut must still load in
+**Why unknown keys are ignored.** A set authored for a later receptacle must still load in
 an earlier one, or trading breaks — which is the whole point of layers. Refusing
 unknown keys would be a schema in all but name. Recorded consequence: a key can
 never quietly *become* load-bearing later, because today's files already carry them.
@@ -88,7 +88,7 @@ nothing is a mistake, not advice.
 
 The git root when there is one; otherwise the current directory, with no walk-up.
 The bound is not cosmetic: `$HOME` is an ancestor of nearly every checkout, so an
-unbounded walk would adopt `$HOME/.config/smut` as a *project* layer and double-count
+unbounded walk would adopt `$HOME/.config/receptacle` as a *project* layer and double-count
 the user layer as project policy. A repository supplies a boundary; a bare directory
 does not, so project scope exists only where you are standing.
 

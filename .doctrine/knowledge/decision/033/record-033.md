@@ -1,6 +1,6 @@
 # Exit 2 is for what the caller typed
 
-The exit table is a documented contract, printed by `smut learn` and pinned by tests:
+The exit table is a documented contract, printed by `receptacle learn` and pinned by tests:
 
     0  success, including reported missing ids and a truncated result
     1  no store, or the store could not be read or written
@@ -21,7 +21,7 @@ file that cannot be opened or decoded, frontmatter that cannot be parsed, a fron
 the format derives elsewhere. The diagnostic names the layer, the path and — where there is
 one — the line.
 
-The sentence `smut learn` prints for 1 is widened to say so:
+The sentence `receptacle learn` prints for 1 is widened to say so:
 
     1  no store, or the store could not be read or written, or a conventions set could not be loaded
 

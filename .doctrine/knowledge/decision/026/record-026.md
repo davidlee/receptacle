@@ -7,8 +7,8 @@ sets may live, and it decided this shape.
 
 One relative suffix, three roots, local wins:
 
-    <project-root>/.config/smut/<kind>/     the project's, travelling with the repo
-    ~/.config/smut/<kind>/                  the user's
+    <project-root>/.config/receptacle/<kind>/     the project's, travelling with the repo
+    ~/.config/receptacle/<kind>/                  the user's
     the binary                              what ships
 
 `<project-root>` is the walk-up terminus — the git root — so the current working
@@ -40,7 +40,7 @@ deliberately instead of fighting the default.
 dotfiles repositories, container home mounts, the thing that gets symlinked into
 `~/.config`. XDG scopes the config home to the user, so the mirror borrows a name
 whose established meaning is the opposite of project scope, and a reader meeting
-`.config/smut/` in a fresh checkout may assume it is meant to be copied home. That
+`.config/receptacle/` in a fresh checkout may assume it is meant to be copied home. That
 is a documentation problem with a one-line cure — origin printing plus a listing row
 that names the file in force, which is what DEC-031 kept when it declined a header in
 printed prose — rather than a structural one. The alternative was a permanent
@@ -68,7 +68,7 @@ actually write before any enforcement model is committed to.
 
 ## Boundaries
 
-Nothing appears inside `.smut/`: the store's layout stays owned by
+Nothing appears inside `.receptacle/`: the store's layout stays owned by
 `docs/store-format.md` under STD-001, and the sentence "whatever is stored there is
 data" keeps no exception clause. A seeded entity in the store is a record of advice
 given, never a source the binary reads back.

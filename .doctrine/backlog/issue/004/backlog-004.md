@@ -3,12 +3,12 @@
 Found in the 0.2.0 rc trial. The operator wrote
 
 ```
-❯ smut query '{"where":{"status":"open","$ne":"x"}}'
-smut: unknown predicate operator: $ne
+❯ receptacle query '{"where":{"status":"open","$ne":"x"}}'
+receptacle: unknown predicate operator: $ne
 (exit 2)
 ```
 
-and concluded from it that smut does not know `$ne` — then proposed the cure for
+and concluded from it that receptacle does not know `$ne` — then proposed the cure for
 the *field-mixing* refusal instead. That misreading is the defect: `$ne` is a
 defined operator, and nothing is wrong with the operator list. What is wrong is
 its **position** — an operator lives inside a field's condition object, not
@@ -20,8 +20,8 @@ beside the field.
 `parse_field`):
 
 ```
-❯ smut query '{"where":{"status":{"literal":true,"$exists":true}}}'
-smut: field status mixes a literal with operator keys; compare the whole object with `$eq`
+❯ receptacle query '{"where":{"status":{"literal":true,"$exists":true}}}'
+receptacle: field status mixes a literal with operator keys; compare the whole object with `$eq`
 ```
 
 So there is no field-level defect to fix — this is what the reporter asked for,
@@ -34,7 +34,7 @@ genuinely not an operator and the message says only that.
 A sentence and a shape, no new refusal class and no behaviour change:
 
 ```
-smut: unknown predicate operator: $ne, and an operator belongs inside a field's
+receptacle: unknown predicate operator: $ne, and an operator belongs inside a field's
 condition object: {"status":{"$ne":"x"}}, not beside the field
 ```
 
@@ -48,7 +48,7 @@ Constraints that make it more than a string edit:
   condition object is malformed. The message can show the shape, not a name.
   The literal-beside-operator case *inside* a field stays
   `MixedPredicateObject`, which has a field to name.
-- **The guide already states the rule** (`smut learn` §Querying: "one with only
+- **The guide already states the rule** (`receptacle learn` §Querying: "one with only
   `$` keys is an operator object and its operators are ANDed"). The fix is a
   refusal that points at that sentence. A guide change is optional and, if made,
   one clause.
@@ -64,6 +64,6 @@ the other.
 
 0.2.0 rc trial, friction 2. The reporter's diagnosis — "the field mixes a
 literal with operators" — is wrong for their input and right for a different
-one; both cases are measured above, on `target/debug/smut` 0.2.0. Ranked eighth
+one; both cases are measured above, on `target/debug/receptacle` 0.2.0. Ranked eighth
 of ten in RFC-001, which nonetheless recommends fixing it whenever refusal text is
 next touched.

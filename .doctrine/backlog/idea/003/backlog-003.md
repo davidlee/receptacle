@@ -1,7 +1,7 @@
 # IDE-003: A store has no census: an agent surveys an unfamiliar store by scanning every entity
 
 An agent's first act in a store it did not write is a survey — what classes
-exist, which fields appear, which relations are used, how many of each. `smut`
+exist, which fields appear, which relations are used, how many of each. `receptacle`
 has no verb for it. The only route is `query {}` with a `select`, then reading
 keys off the objects.
 

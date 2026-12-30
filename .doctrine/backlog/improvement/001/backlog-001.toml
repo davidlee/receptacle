@@ -2,8 +2,8 @@ schema = "doctrine.backlog"
 version = 1
 
 id = 1
-slug = "smut-02-graph-release-predicate-language-and-traversal"
-title = "smut 0.2 — graph release: predicate language and traversal"
+slug = "receptacle-02-graph-release-predicate-language-and-traversal"
+title = "receptacle 0.2 — graph release: predicate language and traversal"
 kind = "improvement"
 status = "resolved"
 resolution = "fixed"

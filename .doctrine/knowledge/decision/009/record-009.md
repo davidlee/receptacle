@@ -77,7 +77,7 @@ precedes a leading notice, so nothing stored can swallow it.
 **The guarantee is exactly that narrow.** Bodies may still absorb *each other*:
 an unclosed fence in one entity swallows the next. That is accepted, not denied,
 because escaping or inspecting body bytes to prevent it would cost the verbatim
-fidelity this record establishes above. What is guaranteed is that smut's own
+fidelity this record establishes above. What is guaranteed is that receptacle's own
 completeness notice reaches the page; what is not guaranteed is that stored
 Markdown cannot alter how later entities render. The README says so once.
 

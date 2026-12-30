@@ -1,7 +1,7 @@
 # Traversal provenance
 
-Amended 2026-11-02 by SL-004 under ADR-001 (identity is `smut_id`, a reserved
-key in a permissive store) and DEC-025: structural identity is spelled `smut_id`;
+Amended 2026-11-02 by SL-004 under ADR-001 (identity is `rec_id`, a reserved
+key in a permissive store) and DEC-025: structural identity is spelled `rec_id`;
 an ordinary `id` is caller data at every depth. Only the passages listed in SL-004
 PHASE-03's amendment proposal (plus RV-028 F-2/F-3) changed; the rationale, durable
 ids and unrelated decisions are retained verbatim.
@@ -13,14 +13,14 @@ request keeps 0.1's five keys, so the compatibility pin does not move (DEC-019).
 
 ```json
 {
-  "objects": [{"smut_id": "q-query", "body": "..."}],
+  "objects": [{"rec_id": "q-query", "body": "..."}],
   "missing": [],
-  "dangling": [{"source": "smut", "field": "questions", "target": "q-gone"}],
+  "dangling": [{"source": "receptacle", "field": "questions", "target": "q-gone"}],
   "truncated": true,
   "truncation_reasons": ["traversal_budget"],
   "traversal": {
-    "depths": {"smut": 0, "q-query": 1},
-    "edges": [{"source": "smut", "field": "questions", "target": "q-query"}],
+    "depths": {"receptacle": 0, "q-query": 1},
+    "edges": [{"source": "receptacle", "field": "questions", "target": "q-query"}],
     "frontier": ["q-answer"]
   }
 }
@@ -47,7 +47,7 @@ second account of one fact.
 SL-002 shipped `traversal` conditional on `follow` or `backlinks`, and its own
 rationale said the edge set was "the single derivation the 1.0 renderer and
 clients share". The conditionality defeated half of that: a `where`-only query
-returned no edge set at all, so the only way to reach a renderer outside `smut`
+returned no edge set at all, so the only way to reach a renderer outside `receptacle`
 was to spell a projection request with a traversal knob — `"follow": []`. The
 capability existed; the spelling was a trick.
 

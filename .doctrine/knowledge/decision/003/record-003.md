@@ -7,7 +7,7 @@ guarantee is what has to be exact.
 
 ## State is a directory name
 
-Under the lock, at most one of three sibling directories exists in `.smut/`.
+Under the lock, at most one of three sibling directories exists in `.receptacle/`.
 Each rename is a state transition:
 
 ```
@@ -17,7 +17,7 @@ Each rename is a state transition:
                                           rename  ← THE COMMIT DECISION
                                                               ▼
                                                          journal.commit/
-                                                              │ after apply + fsync(.smut)
+                                                              │ after apply + fsync(.receptacle)
                                                               ▼
                                                           journal.done/
                                                               │ unlink tree
@@ -46,7 +46,7 @@ record forbids both. The barrier is:
    `index.json`, which every commit stages — **and `manifest.json`**, written to
    completion and fsynced **individually**;
 2. `journal.prepare/` itself is fsynced, making its directory entries durable;
-3. only then is the `prepare → commit` rename performed, and `.smut/` fsynced
+3. only then is the `prepare → commit` rename performed, and `.receptacle/` fsynced
    to make the decision durable.
 
 A parent-directory fsync does not carry its children; file contents and
@@ -73,7 +73,7 @@ state recovery cannot honour.
 **Applying never begins before that parent fsync succeeds.** The fourth step is
 the only one that licenses publishing bytes.
 
-Symmetrically: **fsync `.smut/` after `commit → done` before deleting any journal
+Symmetrically: **fsync `.receptacle/` after `commit → done` before deleting any journal
 contents.** Without it, power loss may restore the `commit` name after its replay
 material has been deleted — file durability and directory-entry durability are
 separate obligations.
@@ -109,11 +109,11 @@ resolved.
 More than one state directory present is an error, not a tie-break.
 
 **Replay temporaries are protocol-owned.** Publishing a file writes
-`<basename>.tmp` in `.smut/`, fsyncs it, then renames over the target. A crash
+`<basename>.tmp` in `.receptacle/`, fsyncs it, then renames over the target. A crash
 between those two steps leaves a `.tmp` outside the journal. Recovery removes any
-`*.tmp` in `.smut/` **before ordinary store validation**, so the strict
+`*.tmp` in `.receptacle/` **before ordinary store validation**, so the strict
 "unexpected file" rule cannot turn a recoverable crash into an unrecoverable
-one. The `.tmp` suffix is reserved inside `.smut/` and is never a legal entity
+one. The `.tmp` suffix is reserved inside `.receptacle/` and is never a legal entity
 basename.
 
 ## Recovery ordering is a prerequisite of validation
@@ -124,7 +124,7 @@ that bricks a store after its first interrupted command. The ordering, and the
 lock that makes it meaningful, are inq-7's subject; this record states the
 obligation.
 
-Initialisation is part of the same accounting: creating `.smut/` requires syncing
+Initialisation is part of the same accounting: creating `.receptacle/` requires syncing
 its parent directory to claim survival of power loss, and the first transaction
 needs a defined path before any valid index exists. Detail in inq-7.
 

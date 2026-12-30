@@ -9,12 +9,16 @@ PHASE-03's amendment proposal (plus RV-028 F-2/F-3) changed; the rationale, dura
 ids and unrelated decisions are retained verbatim. The format figure this record
 names moved from 1 to 2 in the same break (DEC-022).
 
+Amended 2026-12-30 for the project's rename from `smut` to `receptacle`: the
+identity key is respelled `rec_id` and the format figure moves from 2 to 3 (see the
+note in ADR-001). The passages below carry the current spelling.
+
 ## README.md
 
-What smut is, one worked example, the command table, and the sharp edges a new
+What receptacle is, one worked example, the command table, and the sharp edges a new
 user hits first:
 
-- an embedded object carrying `smut_id` cannot be inline metadata, while an
+- an embedded object carrying `rec_id` cannot be inline metadata, while an
   ordinary `id` is data at every depth;
 - `"DROP"` is a top-level field sentinel, and cannot be assigned as a value;
 - store-not-found is exit 1;
@@ -27,8 +31,8 @@ user hits first:
 
 ## docs/store-format.md
 
-Versioned as `format_version: 2`: directory layout, index schema, canonical
-serialisation (`smut_id`-first root, lexical embedded objects, arrays in order),
+Versioned as `format_version: 3`: directory layout, index schema, canonical
+serialisation (`rec_id`-first root, lexical embedded objects, arrays in order),
 journal states with their fsync obligations, the recovery algorithm, reserved
 names, the corruption responses (including malformed nested identity, which the
 loader refuses with the entity file and a bracketed path), what is deliberately

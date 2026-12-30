@@ -1,11 +1,11 @@
-# IDE-004: Smut has no edge attributes: a reference is an id and nothing else
+# IDE-004: Receptacle has no edge attributes: a reference is an id and nothing else
 
 Raised 2026-11-02 while designing the epistemic-records conventions set (SL-006).
 It is an idea, not a request: nothing below is a proposal to build.
 
 ## The fact
 
-In smut a relation is a field whose value is `{"id": ...}` or an array of them.
+In receptacle a relation is a field whose value is `{"id": ...}` or an array of them.
 There is no edge table, no edge identity, and no way to say anything *about* a
 relation. Worse than absent, it is actively disambiguated away: `learn` states that
 "an object with an id plus other fields is declared, and its occurrence becomes a
@@ -28,7 +28,7 @@ lives in `--descriptor` on exactly one edge kind. That is weak evidence that the
 pressure is real but low.
 
 The honest counter-argument: the reason nobody has missed edge attributes may be that
-everyone writing stores under smut is writing small ones, where an attribute is a
+everyone writing stores under receptacle is writing small ones, where an attribute is a
 sentence in a body. A graph database without edge attributes is unusual, and "we
 copied a permissive document store and drew arrows in it" may be the actual design.
 
@@ -61,5 +61,5 @@ Mechanically there are three shapes, and they differ in what they cost:
 ## Related
 
 - SL-006 (the conventions set whose grammar forced the question)
-- ADR-001 (identity is `smut_id`, not `id`) — the nearest precedent for a format break
+- ADR-001 (identity is `rec_id`, not `id`) — the nearest precedent for a format break
 - IDE-005 (the actors set, where "reliability on the report" was decided)

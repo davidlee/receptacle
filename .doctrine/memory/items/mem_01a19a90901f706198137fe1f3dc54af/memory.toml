@@ -1,5 +1,5 @@
 memory_uid = "mem_01a19a90901f706198137fe1f3dc54af"
-memory_key = "mem.fact.smut.recursive-parse-post-check"
+memory_key = "mem.fact.receptacle.recursive-parse-post-check"
 schema_version = 1
 memory_type = "fact"
 status = "active"
@@ -14,7 +14,7 @@ globs = []
 commands = []
 tags = ["predicates", "parsing"]
 workspace = "default"
-repo = "github.com/davidlee/smut"
+repo = "github.com/davidlee/receptacle"
 repo_id_kind = "remote"
 repo_id_confidence = "high"
 

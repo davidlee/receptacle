@@ -1,4 +1,4 @@
-# IMP-022: smut -C <dir>: run as if started in <dir>, so an agent's command starts with smut and needs no cd prefix
+# IMP-022: receptacle -C <dir>: run as if started in <dir>, so an agent's command starts with receptacle and needs no cd prefix
 
 <!-- Backlog item body — context, detail, links. The structured, queried fields
      live in the sister `backlog-NNN.toml`; this prose is free-form and is never
@@ -11,35 +11,35 @@ command with `cd $dir &&`.
 
 In Claude Code, `cd` carries over between Bash calls only in the main session, and
 only inside its working directories; subagents and delegated workers start fresh,
-and environment variables never carry over. A `cd x && smut …` compound also
-defeats a `Bash(smut:*)` permission prefix and can prompt. `smut -C <dir> …`
-starts with `smut`, is stateless, and is the idiom `git -C` / `make -C` already
+and environment variables never carry over. A `cd x && receptacle …` compound also
+defeats a `Bash(receptacle:*)` permission prefix and can prompt. `receptacle -C <dir> …`
+starts with `receptacle`, is stateless, and is the idiom `git -C` / `make -C` already
 taught every agent. The environment-variable form is IDE-008.
 
 ## Design
 
 ```
-smut -C <dir> <command> …
+receptacle -C <dir> <command> …
         │
         ▼
 cli::parse ──▶ CommandLine { directory, invocation }
         │
         ▼
 start = <dir> if absolute, else <cwd>/<dir>; no -C → <cwd>
-        ├──▶ store root:   <start>/.smut          (never searched upward)
+        ├──▶ store root:   <start>/.receptacle          (never searched upward)
         └──▶ project layer: nearest .git from <start>  (conventions only)
 ```
 
-- `-C` names the directory smut acts as if started in: **both** the store root and
+- `-C` names the directory receptacle acts as if started in: **both** the store root and
   the start of the conventions project-root walk, so a store and its conventions
   never come from different checkouts.
 - It is a top-level option, before the verb, as in git. It is not `global`: a `q`
   line's bare-token positional (DEC-037) stays untouched.
-- Exact, not searched: `<dir>/.smut`, never a parent (the store-format rule holds).
+- Exact, not searched: `<dir>/.receptacle`, never a parent (the store-format rule holds).
 - A relative `<dir>` is joined to the current directory, so a refusal names an
   absolute path and the conventions walk can climb above it.
 - No up-front existence check. A missing `<dir>` falls out of the paths that
-  already exist: a read exits 1 with `no store at <dir>/.smut`; `declare` exits 1
+  already exist: a read exits 1 with `no store at <dir>/.receptacle`; `declare` exits 1
   at `create_store_directory` (`create_dir`, not `create_dir_all`), creating
   nothing anywhere.
 - The environment is still read only in the binary (DEC-032). `dispatch` takes a

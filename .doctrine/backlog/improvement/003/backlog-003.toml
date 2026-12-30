@@ -2,8 +2,8 @@ schema = "doctrine.backlog"
 version = 1
 
 id = 3
-slug = "smut-01x-silent-loss-chronology-and-legibility-fixes-from-first-real-use"
-title = "smut 0.1.x — silent loss, chronology and legibility fixes from first real use"
+slug = "receptacle-01x-silent-loss-chronology-and-legibility-fixes-from-first-real-use"
+title = "receptacle 0.1.x — silent loss, chronology and legibility fixes from first real use"
 kind = "improvement"
 status = "open"
 resolution = ""                 # seeded empty so `backlog edit` sets it in place

@@ -31,7 +31,7 @@ Seven of the eighteen answers in that exercise did exactly that subtraction
 (`.length-1`, or `select(.id != …)`), across two of the three stores:
 
 ```
-❯ smut query '{"from":["zone-eastgate"],"backlinks":["in_zone"],"depth":1,"select":["id"]}'
+❯ receptacle query '{"from":["zone-eastgate"],"backlinks":["in_zone"],"depth":1,"select":["id"]}'
 ["zone-eastgate","p-church-eastgate","p-oak-eastgate"]
 ```
 

@@ -1,7 +1,7 @@
-# IMP-002: smut 1.0 — presentation release: Mermaid, display flags, docs and hardening
+# IMP-002: receptacle 1.0 — presentation release: Mermaid, display flags, docs and hardening
 
 Third of three releases delivering the v1 brief
-(`smut-implementation-brief.org`). Prerequisites: SL-001 (0.1) and IMP-001 (0.2).
+(`receptacle-implementation-brief.org`). Prerequisites: SL-001 (0.1) and IMP-001 (0.2).
 
 ## What it delivers
 

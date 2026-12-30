@@ -1,9 +1,9 @@
 memory_uid = "mem_01a1991d50e2702188240b5f6d399161"
-memory_key = "mem.fact.smut.failure-classes"
+memory_key = "mem.fact.receptacle.failure-classes"
 schema_version = 1
 memory_type = "fact"
 status = "active"
-title = "smut's failure taxonomy is exactly two classes, so internal invariants assert instead of reporting"
+title = "receptacle's failure taxonomy is exactly two classes, so internal invariants assert instead of reporting"
 summary = "Reject is exit 2 and StoreError is exit 1, and error.rs forbids a third class; a genuinely internal invariant asserts (or uses unreachable!) rather than inventing an error variant."
 created = "2026-11-01"
 updated = "2026-11-01"
@@ -14,7 +14,7 @@ globs = []
 commands = []
 tags = ["failure-classes", "error-handling"]
 workspace = "default"
-repo = "github.com/davidlee/smut"
+repo = "github.com/davidlee/receptacle"
 repo_id_kind = "remote"
 repo_id_confidence = "high"
 

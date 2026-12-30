@@ -2,7 +2,7 @@
 
 Found by the pre-close code review of SL-005 (RV-027 F-3), 2026-11-02.
 
-`Scratch::has_store()` asserts that no `.smut` directory appeared during a refused
+`Scratch::has_store()` asserts that no `.receptacle` directory appeared during a refused
 request, and its failure message reads *"the request is validated before the store is
 opened, so no store exists"*. For a `query` (and `render`, `get`) that assertion cannot
 fail: `Query::creates_store()` is `false` (`src/cli.rs:121-123`), and `Store::run` returns
@@ -22,7 +22,7 @@ table. It is not wrong where the command *can* create a store (`declare`), which
 Wanted: either narrow the assertion to the commands where it discriminates (`declare`), or
 keep it as a non-vacuity guard and fix the failure message to say what it actually proves
 ("a query never creates a store"). The stronger option, for the DEC-004 ordering claim
-specifically: seed a corrupt `.smut` in the scratch directory and assert the contradictory
+specifically: seed a corrupt `.receptacle` in the scratch directory and assert the contradictory
 spec still exits 2 with the predicate line — a store opened before validation would exit 1
 with a corruption message.
 
@@ -32,7 +32,7 @@ Related: RV-027 F-3, which fixes the design §5 attribution for SL-005's own tes
 
 Narrowed. The corrupt-store option was dropped as redundant: with no store present, a
 request that reaches the store already exits 1 with `no store`. So `code == 2` is the
-discriminating ordering evidence, and a corrupt `.smut` adds nothing.
+discriminating ordering evidence, and a corrupt `.receptacle` adds nothing.
 
 - Removed the 8 vacuous `!has_store()` assertions on `query`/`q` refusals:
   `tests/predicates.rs`, ×4, in the malformed, contradictory, misplaced and unknown

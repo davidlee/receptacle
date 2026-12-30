@@ -2,8 +2,8 @@ schema = "doctrine.backlog"
 version = 1
 
 id = 8
-slug = "smut-pwd-env-var"
-title = "SMUT_PWD: an environment variable a harness sets once to run every smut command as if started in one directory"
+slug = "receptacle-pwd-env-var"
+title = "RECEPTACLE_PWD: an environment variable a harness sets once to run every receptacle command as if started in one directory"
 kind = "idea"
 status = "open"
 resolution = ""                 # seeded empty so `backlog edit` sets it in place

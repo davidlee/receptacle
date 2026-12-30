@@ -9,7 +9,7 @@ call had — so a check that must only fire where a field is *demanded* fires in
 The shape that works: keep the recursive builder private, and make the public `parse`
 build the AST once and then run the check exactly once on the root.
 
-Why it matters beyond smut: "call the check once at the end of `parse`" is the natural
+Why it matters beyond receptacle: "call the check once at the end of `parse`" is the natural
 sentence to write in a design, and it is silently wrong for any recursive parser whose
 check carries context. When reviewing such a design, ask whether the named call site is
 the outermost one or every one.

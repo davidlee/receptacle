@@ -1,12 +1,12 @@
 # IMP-025: No compact read: a one-line-per-entity listing, and one field as raw text
 
-smut has two read forms: a JSON envelope, and Markdown with whole bodies. Agents
+receptacle has two read forms: a JSON envelope, and Markdown with whole bodies. Agents
 mostly want something between: a list of ids, statuses and titles, or one field's
 text.
 
 ## Evidence
 
-Counts come from the 2026-12-30 usage sample: 397 shell commands that call smut, across five projects. RFC-001 § *Usage sample* gives the method and limits.
+Counts come from the 2026-12-30 usage sample: 397 shell commands that call receptacle, across five projects. RFC-001 § *Usage sample* gives the method and limits.
 
 - 43 commands pipe `q`, `query` or `get` into `jq` or Python. 15 rebuild a table or
   list; 9 extract one raw body (`jq -r '.objects[0].body'`).
@@ -24,7 +24,7 @@ rarely found it.
 - **A listing format**: one entity per line, tab-separated, columns from `--select`.
 - **One raw field**: `get ID --field body` prints the string alone.
 - **A sentence in the guide** for the outline that already works:
-  `smut r X --backlinks part-of --select title -i`. This part can ship alone.
+  `receptacle r X --backlinks part-of --select title -i`. This part can ship alone.
 
 ## Decide first
 

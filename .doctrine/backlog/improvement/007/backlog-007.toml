@@ -2,8 +2,8 @@ schema = "doctrine.backlog"
 version = 1
 
 id = 7
-slug = "smut-render-short-flags-for-its-long-flags"
-title = "smut render — short flags for its long flags"
+slug = "receptacle-render-short-flags-for-its-long-flags"
+title = "receptacle render — short flags for its long flags"
 kind = "improvement"
 status = "resolved"
 resolution = "fixed"

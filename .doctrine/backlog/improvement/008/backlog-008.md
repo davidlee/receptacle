@@ -1,4 +1,4 @@
-# IMP-008: `smut learn` has no section selector, so re-reading one rule costs the whole guide
+# IMP-008: `receptacle learn` has no section selector, so re-reading one rule costs the whole guide
 
 Trial friction 3, and the only friction the reporter said would change behaviour
 rather than prose:
@@ -9,11 +9,11 @@ rather than prose:
 Measured on 0.2.0:
 
 ```
-❯ smut learn | wc -c
+❯ receptacle learn | wc -c
 13469
-❯ smut learn | wc -l
+❯ receptacle learn | wc -l
 217
-❯ smut learn traversal
+❯ receptacle learn traversal
 error: unexpected argument 'traversal' found
 (exit 2)
 ```
@@ -40,14 +40,14 @@ are therefore candidates, and the last one waits on IMP-013.
   from a description into a recommendation: the habits that make the store
   queryable later, and the reason `type` heads the list. **Does not wait on
   anything.**
-- **`smut learn <section>`** — retrieve one section by name (`labels`, `traversal`,
+- **`receptacle learn <section>`** — retrieve one section by name (`labels`, `traversal`,
   `querying`). The names already exist as headings; the work is making them
   addressable, not naming anything new.
-- **A flag, shape undecided.** `smut learn --with-conventions NAME` was the
+- **A flag, shape undecided.** `receptacle learn --with-conventions NAME` was the
   illustration: one call that delivers the guide *and* the named set, so an
   `AGENTS.md` can encode a single invocation. It cannot be specified until IMP-013
-  settles whether sets resolve across `$PWD/.smut/conventions/`,
-  `~/.config/smut/conventions/` and the binary — a flag that hardcodes a set name
+  settles whether sets resolve across `$PWD/.receptacle/conventions/`,
+  `~/.config/receptacle/conventions/` and the binary — a flag that hardcodes a set name
   would be wrong the moment layering exists. Decide the loader first.
 - **Nothing lands in a response envelope.** Conventions stay out of `declare` and
   `query` replies. The one edge case raised — a stderr warning when a declaration
@@ -59,7 +59,7 @@ Consequences to plan for, not discover:
 
 - **The default print changes.** A footer recommendation alters output that the
   guide's own pins hold (coverage pins over whitespace-flattened text, plus
-  `the_guide_points_at_smut_conventions_once`, which deliberately pins the pointer
+  `the_guide_points_at_receptacle_conventions_once`, which deliberately pins the pointer
   *sentence* rather than the phrase). Re-cut those pins with a comment saying what
   changed and why — the DEC-019 precedent for re-cutting a compatibility pin.
 - **A flag and a positional argument on one command** would need one grammar —
@@ -75,7 +75,7 @@ The material is already sectioned — thirteen headings (`Commands`, `Exit codes
 `Declaring`, `References`, `Batch responses`, `Querying`, `Traversal`, `The
 two-call recipe`, `Labels and rendering`, `Conventions`, `Rendering`, `Opaque ids`,
 `Workflows`) — so this is not new writing. It is making existing names addressable,
-which is what `smut conventions [NAME]` already does for its sets. The unnamed call
+which is what `receptacle conventions [NAME]` already does for its sets. The unnamed call
 keeps printing the whole guide, footer included; a name prints that section.
 
 ## The second half of the same complaint: which section would this be?
@@ -86,7 +86,7 @@ is not a truncation and the walk's unexpanded discoveries are the deepest
 returned objects:
 
 ```
-❯ smut query '{"from":["s1"],"follow":["asks"],"depth":1,"select":["id"]}'
+❯ receptacle query '{"from":["s1"],"follow":["asks"],"depth":1,"select":["id"]}'
 {"objects":[{"id":"s1"},{"id":"q1"},{"id":"q2"}], …
  "traversal":{"frontier":["q1","q2"], …}}
 ```
@@ -123,7 +123,7 @@ re-reading has not fixed the problem.
 
 ## Neighbours
 
-IMP-007 (`smut render` short flags) is the other CLI-surface tidy from the same
+IMP-007 (`receptacle render` short flags) is the other CLI-surface tidy from the same
 period; no dependency either way. IMP-009 (the envelope's six members) is *why*
 the guide gets re-read: if the response surface is regrouped, this item's value
 drops and its sections change. IMP-013 (user and project conventions) gates the
@@ -141,7 +141,7 @@ together.
 
 ## Update, 2026-12-30: the guide has grown, and agents slice it by line number
 
-`smut learn` is now 21,002 bytes, up from the 13,469 measured above. In the usage
+`receptacle learn` is now 21,002 bytes, up from the 13,469 measured above. In the usage
 sample (RFC-001 § *Usage sample*) 49 of 397 commands read the guide and 21 of those
 cut it with `head`, `sed -n` or `grep`. A nemesis agent read lines 85–150 and then
 150–205 to find one rule: a section selector made by hand. This supports the

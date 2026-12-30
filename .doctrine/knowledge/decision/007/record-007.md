@@ -2,8 +2,8 @@
 
 Settled with the operator on 2026-11-01, with the serialisation clarification.
 
-Amended 2026-11-02 by SL-004 under ADR-001 (identity is `smut_id`, a reserved
-key in a permissive store) and DEC-025: structural identity is spelled `smut_id`;
+Amended 2026-11-02 by SL-004 under ADR-001 (identity is `rec_id`, a reserved
+key in a permissive store) and DEC-025: structural identity is spelled `rec_id`;
 an ordinary `id` is caller data at every depth. Only the passages listed in SL-004
 PHASE-03's amendment proposal (plus RV-028 F-2/F-3) changed; the rationale, durable
 ids and unrelated decisions are retained verbatim. The record's slug keeps its
@@ -40,7 +40,7 @@ a renderer bypass `limit`.
 
 ## Envelope
 
-- `smut_id` in every object regardless of `select`; `select: []` yields `smut_id`
+- `rec_id` in every object regardless of `select`; `select: []` yields `rec_id`
   only.
 - Selected fields absent from an entity are omitted, not `null`.
 - Selection addresses top-level fields only.
@@ -49,7 +49,7 @@ a renderer bypass `limit`.
   even when empty or false. `dangling` is structurally `[]` in 0.1 — kept so the
   envelope shape does not change in 0.2.
 - `missing` and `truncation_reasons` are unique and ordered.
-- `select` duplicates are tolerated as a set; naming `smut_id` is a no-op; naming
+- `select` duplicates are tolerated as a set; naming `rec_id` is a no-op; naming
   an unused field is not an error. Naming an ordinary `id` selects a data field
   like any other. **The deduplicated `select` set never determines
   JSON key order.**
@@ -66,7 +66,7 @@ Never serialise and then re-parse to arrange keys.
 
 **Canonical ordering**, specified per level:
 
-- entity root: `smut_id` first, remaining keys lexical;
+- entity root: `rec_id` first, remaining keys lexical;
 - embedded ordinary objects: all keys lexical;
 - arrays: order preserved.
 
@@ -86,7 +86,7 @@ framework would not be — non-entity values serialise as ordinary `serde_json`.
 
 ## Alternatives considered
 
-- Fully key-sorted entities (no `smut_id`-first) — rejected: `smut_id` is what a
+- Fully key-sorted entities (no `rec_id`-first) — rejected: `rec_id` is what a
   reader looks for first, in output and in files, for a small amount of code.
 - Serialising entities upstream with a custom `Serialize` and re-parsing —
   rejected: `Value` erases the ordering, so the custom impl would be dead code.
@@ -98,7 +98,7 @@ framework would not be — non-entity values serialise as ordinary `serde_json`.
 ## Serialisation clarification (SL-001 audit, RV-004 F-1)
 
 The wrapper's subject is the **entity node**, not the value's position in a
-document: an object whose `smut_id` is a nonempty string names `smut_id` first
+document: an object whose `rec_id` is a nonempty string names `rec_id` first
 *wherever it appears* — inside a response's `objects` array and inside `changes[]`
 exactly as in a stored entity file — and a value that is not an entity node stays
 all-lexical.

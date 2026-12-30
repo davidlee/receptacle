@@ -16,7 +16,7 @@ a filter between hops, needs several calls with ids carried by hand.
 
 cairn (surveyed in metanoia's `pa-cairn`, a summary I have not checked against its
 source) threads a source through steps, with union, intersect, minus, transitive
-closure and quantifiers. Unknown names error with the nearest match, where smut
+closure and quantifiers. Unknown names error with the nearest match, where receptacle
 answers empty.
 
 ## Sketch, not a design
@@ -26,14 +26,14 @@ optionally filters, and passes on what remains. ISS-006 option 2 is the one-stag
 case. Set difference and "nothing points here" could be stage kinds later.
 
 A JSON pipeline keeps one parser and no new syntax. The short form would cover one
-stage and leave the rest to `smut query`, as DEC-034 already arranges.
+stage and leave the rest to `receptacle query`, as DEC-034 already arranges.
 
 ## Why it is only an idea
 
 - The usage sample shows little demand: 9 of 397 commands walk deeper than one hop,
   and I saw none chaining relation types. That is weak evidence against, since agents
   may avoid what the tool makes awkward.
-- The brief excludes a "general query language" (`smut-implementation-brief.org:10`),
+- The brief excludes a "general query language" (`receptacle-implementation-brief.org:10`),
   and DEC-016 prefers two calls to a wider language.
 
 ## Revisit when

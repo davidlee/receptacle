@@ -31,7 +31,7 @@ sentences**, and **two of them were written by the fixes for earlier ones**:
   fix (`1ced7c8`) replaced it with "This module reaches a filesystem in three
   places, and this is the middle one" — `load` touches no filesystem, and there are
   two reaches. (RV-035 F-5.)
-- RV-033 F-6/F-8: two sentences asserting where `.config/smut` is joined, both
+- RV-033 F-6/F-8: two sentences asserting where `.config/receptacle` is joined, both
   false; corrected in `e692735` into a third wording that is now accurate but was
   never falsified against `user_root`'s home fallback.
 

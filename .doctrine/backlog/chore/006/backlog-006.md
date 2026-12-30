@@ -31,7 +31,7 @@ that "the non-emptiness EX-2 already applies to `config_home` reads onto `home`,
 since an empty `home` resolves no config home either", **"pinned by one row in
 PHASE-04's owned `src/conventions.rs`"**. Neither half holds:
 
-- `user_root(None, Some(Path::new("")))` returns `Some(".config/smut")` — a
+- `user_root(None, Some(Path::new("")))` returns `Some(".config/receptacle")` — a
   relative layer root resolved against the cwd. The non-emptiness test is applied
   to `config_home` only (`src/conventions.rs:110-115`).
 - No row exercises it. `an_empty_config_home_falls_through_to_home` passes the
@@ -57,4 +57,4 @@ governance item, so neither is reconcile's; both are owned code work.
    (`project_root`, `read_layer`) and that `load` touches none.
 2. `user_root` now treats an empty path as absent for both inputs through one local
    `present` predicate. The ruling is now implemented, and pinned by
-   `an_empty_home_is_an_absent_layer`: red at first (`Some(".config/smut")`), then green.
+   `an_empty_home_is_an_absent_layer`: red at first (`Some(".config/receptacle")`), then green.

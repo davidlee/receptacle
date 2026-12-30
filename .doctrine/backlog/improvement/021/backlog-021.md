@@ -1,4 +1,4 @@
-# IMP-021: A schema gate is a write seam in the shell, not a validator beside it: one shell, two fronts, and no schema kind of smut's own
+# IMP-021: A schema gate is a write seam in the shell, not a validator beside it: one shell, two fronts, and no schema kind of receptacle's own
 
 <!-- Backlog item body — context, detail, links. The structured, queried fields
      live in the sister `backlog-NNN.toml`; this prose is free-form and is never
@@ -7,7 +7,7 @@
 ## Context
 
 The brief excludes this by name: "No domain schemas, type enforcement,
-referential integrity…" (`smut-implementation-brief.org:10`, restated at `:225` as
+referential integrity…" (`receptacle-implementation-brief.org:10`, restated at `:225` as
 "schema enforcement and integrations", deferred "only when concrete use
 demonstrates the need"). IMP-011 is that demonstration: three independently
 briefed authors wrote three 34-entity stores, and **0 of 3** followed the one
@@ -26,14 +26,14 @@ has to be made where it lives.
 ## The claim
 
 Schema enforcement, if it exists, is a **write-time gate inside the shell** — not
-a validator beside smut, not a second frontend, and not schema semantics inside
+a validator beside receptacle, not a second frontend, and not schema semantics inside
 the engine. (The ladder gains a file kind; the engine gains nothing that knows
 what a schema *means*.) The arrangement:
 
 - one shell, moved from `src/main.rs` into the library, parameterised by one seam;
-- `smut` = the shell with a schema gate that is **default-on when the project
+- `receptacle` = the shell with a schema gate that is **default-on when the project
   ships a schema and absent otherwise**;
-- `smut-core` = the same shell with the gate off — the explicit escape;
+- `receptacle-core` = the same shell with the gate off — the explicit escape;
 - schema files discovered through the existing project ladder, as a *different
   kind* from `conventions`.
 
@@ -72,7 +72,7 @@ envelope. `Error` stays "exactly these two classes, and no third"
 
 ## Why not the alternatives
 
-**TypeScript/zod as the mechanism.** smut is one self-contained Rust binary; a
+**TypeScript/zod as the mechanism.** receptacle is one self-contained Rust binary; a
 sanctioned schema mechanism that needs node in the loop contradicts its whole
 posture. Worse, the output envelope carries no version member (0.1's five keys plus
 optional `traversal`), so a separately versioned package cannot detect a wire
@@ -95,7 +95,7 @@ it is not this item.
 to prevent is one forgotten flag away. It also drags a keyword profile into
 `learn` and the README as conditional prose.
 
-**A second `[[bin]]` in the same crate.** `cargo install smut` builds and installs
+**A second `[[bin]]` in the same crate.** `cargo install receptacle` builds and installs
 *all* targets, so everyone pays for the validator dependency and gets a binary
 they did not ask for. Isolation requires a separate, separately installed binary —
 which fails the "nothing to learn" test unless that binary *is* the one the agent
@@ -104,7 +104,7 @@ fallback.
 
 ## The dependency decision
 
-`jsonschema` 0.60.2 has ~19 normal dependencies (smut's lockfile is 82 packages);
+`jsonschema` 0.60.2 has ~19 normal dependencies (receptacle's lockfile is 82 packages);
 `boon` 0.6.1 has 12 and supports 2020-12 only, last released January 2025. The
 recommendation is neither: a **closed keyword profile**, roughly 250–400 lines,
 zero dependencies. Reason is house style, not size — DEC-011's closed key set,
@@ -118,9 +118,9 @@ express engine rules JSON Schema cannot, and it should.
 
 ## Rules the profile must encode
 
-1. **`smut_id` is implicit.** The engine owns it; otherwise every schema repeats
+1. **`rec_id` is implicit.** The engine owns it; otherwise every schema repeats
    it and `additionalProperties: false` fails on every entity.
-2. **`number`, not `integer`.** smut keeps `1` and `1.0` structurally distinct
+2. **`number`, not `integer`.** receptacle keeps `1` and `1.0` structurally distinct
    (DEC-002) while ordering them equal; JSON Schema's `integer` would reject a
    stored `1.0`. Either drop the keyword or define it as "zero fractional part",
    explicitly.
@@ -128,7 +128,7 @@ express engine rules JSON Schema cannot, and it should.
    with no `type` or an unknown one. Passing them silently is IMP-011's failure
    class in a new coat: the report says how many were validated and how many were
    skipped, by reason.
-4. **The gate certifies the write, not the store.** `smut-core` exists and can
+4. **The gate certifies the write, not the store.** `receptacle-core` exists and can
    write an entity that never passed a gate. That must be documented, or the gate
    becomes a false assurance about the store.
 
@@ -137,9 +137,9 @@ express engine rules JSON Schema cannot, and it should.
 - **`main.rs` becomes library surface.** Moving `execute`/`dispatch`/`Rendered`
   (341 lines) into the lib is a semver change on a published lib crate, and the
   deny-warnings regime means the new public shell needs its own tests. A
-  workspace-local `smut-shell` crate is the alternative if the lib surface should
+  workspace-local `receptacle-shell` crate is the alternative if the lib surface should
   not grow.
-- **A new kind and a new verb.** `<root>/.config/smut/schemas/<type>.json` via the
+- **A new kind and a new verb.** `<root>/.config/receptacle/schemas/<type>.json` via the
   existing ladder — the loader is generic over `kind` (`src/conventions.rs:430`),
   so the *paths* are free, but the *entry parser* is markdown-plus-frontmatter and
   a schema kind needs its own reader. A project also cannot discover its own
@@ -150,7 +150,7 @@ express engine rules JSON Schema cannot, and it should.
   that sentence survives intact; put a schema in `conventions/` and the guide
   becomes false.
 - **Read-only auditing is not in scope here.** Machine-readable violations on
-  stdout with a failing exit cannot live in `smut` without breaking "a failure
+  stdout with a failing exit cannot live in `receptacle` without breaking "a failure
   never carries a partial success envelope" (`src/main.rs:64`). That is a `check`
   verb's problem, in the front, with its own exit table.
 
@@ -163,8 +163,8 @@ express engine rules JSON Schema cannot, and it should.
    "flagrantly permissive" for a project that ships a schema, and that should be
    said out loud rather than discovered in a refusal).
 2. **Where the shell lives** — library (semver surface) or a workspace
-   `smut-shell` crate.
-3. **The front's name and the escape's name.** `smut` gated / `smut-core` raw is
+   `receptacle-shell` crate.
+3. **The front's name and the escape's name.** `receptacle` gated / `receptacle-core` raw is
    the proposal; the escape must be documented, deliberate, and leave a trace in
    shell history.
 4. **The closed keyword list**, and how an unknown keyword is refused (by name,
@@ -196,5 +196,5 @@ express engine rules JSON Schema cannot, and it should.
    `learn` section, README paragraph stating the gate certifies writes and never
    the store.
 
-`smut-core` ships in step 1, not step 3: the escape must exist before the gate
+`receptacle-core` ships in step 1, not step 3: the escape must exist before the gate
 does.

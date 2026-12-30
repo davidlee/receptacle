@@ -12,7 +12,7 @@ IMP-008.
 reachable from outside the binary: a user cannot add a set, override the shipped one,
 or hand a set to another project.
 
-That matters because conventions are the only mechanism smut has for making a store
+That matters because conventions are the only mechanism receptacle has for making a store
 queryable later. Three independently briefed authors wrote three 34-entity stores and
 **0 of 3** followed the one rule that decides whether `where` works (IMP-011). Advice
 compiled into a binary reaches an author only if they run the command and read it;
@@ -23,8 +23,8 @@ advice that ships with the project arrives with the work.
 **Where sets live (DEC-026).** Three structurally identical layers, one relative
 suffix, local wins:
 
-    <project-root>/.config/smut/conventions/<name>.md
-    ~/.config/smut/conventions/<name>.md
+    <project-root>/.config/receptacle/conventions/<name>.md
+    ~/.config/receptacle/conventions/<name>.md
     the binary
 
 Project root is the walk-up terminus — the git root, else the cwd with no walk-up.
@@ -40,7 +40,7 @@ addressing grammar pinned and implemented later.
 ## The work
 
 1. **A loader over three roots**, resolving a name to (file, layer, body, metadata)
-   with DEC-026's precedence. Nothing lands inside `.smut/`: the store's layout stays
+   with DEC-026's precedence. Nothing lands inside `.receptacle/`: the store's layout stays
    owned by `docs/store-format.md` under STD-001.
 2. **The same code path for the shipped set.** It is already markdown; the layer-3
    reader should look like the layer-1 reader, not like a special case.
@@ -87,6 +87,6 @@ store's oldest sentence, "whatever is stored there is data", false.
 ## Provenance
 
 Operator inclinations of 2026-11-02 (tradeable sets; a project directory outside
-`.smut/`; the mirrored config home; `recipe` floated then withdrawn), settled as
+`.receptacle/`; the mirrored config home; `recipe` floated then withdrawn), settled as
 DEC-026 and DEC-028. The measurements, the STD-001 argument, the `recipe` collision
 and the code reading are this repo's. Usability evidence: RFC-001.

@@ -32,7 +32,7 @@ domain another set owns.
 ## What it would have to cover
 
 - identity: how a person is named and disambiguated (ids are permanent and opaque in
-  smut, so a rename is an issue — see IDE-002)
+  receptacle, so a rename is an issue — see IDE-002)
 - affiliation and role, including roles that end (`part-of` with dates? a status?)
 - contact points as their own records, so an address is not copied into three bodies
 - reliability and standing, if `party`'s notion is to be shared rather than re-invented

@@ -9,8 +9,8 @@ it takes a generated id only when it is promoted to a root in its own declaratio
 Measured:
 
 ```
-❯ smut declare '{"id":"p","payload":{"title":"t"}}'     # payload stays a value
-❯ smut get p
+❯ receptacle declare '{"id":"p","payload":{"title":"t"}}'     # payload stays a value
+❯ receptacle get p
 {"objects":[{"id":"p","payload":{"title":"t"}}],…}      # no entity was created
 ```
 
@@ -29,13 +29,13 @@ batches — create, then wire — measured here with a cycle to be sure the wiri
 batch is not secretly limited:
 
 ```
-❯ smut declare '[{"title":"a"},{"title":"b"}]'
+❯ receptacle declare '[{"title":"a"},{"title":"b"}]'
 {"ids":["5SRULQst","iLYEcEot"],…}
-❯ smut declare '[{"id":"5SRULQst","related":[{"id":"iLYEcEot"}]},
+❯ receptacle declare '[{"id":"5SRULQst","related":[{"id":"iLYEcEot"}]},
                 {"id":"iLYEcEot","related":[{"id":"5SRULQst"}]}]'
 {"changes":[{"id":"5SRULQst","previous":{"id":"5SRULQst","title":"a"},"status":"updated"},…]}
 
-❯ smut query '{"from":"5SRULQst","follow":["related"],"depth":2,"select":["id"]}'
+❯ receptacle query '{"from":"5SRULQst","follow":["related"],"depth":2,"select":["id"]}'
 {… "edges":[{"field":"related","source":"5SRULQst","target":"iLYEcEot"},
             {"field":"related","source":"iLYEcEot","target":"5SRULQst"}],…}
 ```
@@ -48,7 +48,7 @@ shape is silently mandatory for writing.
 
 ## What a cure would have to be
 
-- **A minting verb, not new declaration syntax.** `smut new --count 3` returning
+- **A minting verb, not new declaration syntax.** `receptacle new --count 3` returning
   three fresh ids with nothing stored would let a caller author a whole graph in one
   batch, with names it did not invent, and add no reserved key or second identity
   shape to the value space. It also keeps DEC-005's rule (one shape means identity)
@@ -87,7 +87,7 @@ The rest stands:
   amounts to a partial solution" — each buys one case by reserving another spelling.
 - The unreserved-id race is accepted, recorded for completeness: a minted id that the
   store gains before the declaring batch would turn the declaration into an upsert.
-  Expected never to occur in smut's lifetime; noted, not designed for.
+  Expected never to occur in receptacle's lifetime; noted, not designed for.
 
 What this item owes, and all it owes: the verb's contract — its name, whether it takes
 a count, and what its response looks like beside the existing envelopes. It is a

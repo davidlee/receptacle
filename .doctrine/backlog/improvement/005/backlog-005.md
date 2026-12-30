@@ -21,7 +21,7 @@ exit 101. Reproduction: declare the interview fixture into a scratch store, add
 the offending key to one entity's file (the file the index maps to that id), then
 
 ```
-smut query '{"from":"a-focus","follow":["about"]}'
+receptacle query '{"from":"a-focus","follow":["about"]}'
 ```
 
 The same store answers `get a-focus` (exit 0) and `query '{"from":"a-focus"}'
@@ -81,6 +81,6 @@ returns it, `query {from:x,follow:[payload]}` exits 101 at `src/entity.rs`).
 The reason to fold rather than defer again: the format version is moving and every
 stored identity is being respelled, so this is the one moment when the loader's
 precondition and the new spelling can be written together instead of one around the
-other. Under `smut_id` the rule becomes: a nested nonempty string `smut_id` is
+other. Under `rec_id` the rule becomes: a nested nonempty string `rec_id` is
 identity, anything else stored in that position is corruption (exit 1, naming the
 entry), and a payload's ordinary `id` is not identity at all.

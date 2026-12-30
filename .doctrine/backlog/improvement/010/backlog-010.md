@@ -14,7 +14,7 @@ The 0.2.0 rc trial's first friction, and the reporter was careful about it:
 > typo.
 
 ```
-❯ smut query '{"where":{"status":{"$eq":"open","$ne":"open"}}}'
+❯ receptacle query '{"where":{"status":{"$eq":"open","$ne":"open"}}}'
 {"dangling":[],"missing":[],"objects":[],"truncated":false,"truncation_reasons":[]}
 (exit 0)
 ```

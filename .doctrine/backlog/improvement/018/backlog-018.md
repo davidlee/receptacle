@@ -10,10 +10,10 @@ A `where`-only query returns no edge set, because `traversal` is conditional on 
 traversal being *requested* (DEC-012):
 
 ```
-$ smut query '{"where":{"title":{"$in":["Hub","A"]}}}'
+$ receptacle query '{"where":{"title":{"$in":["Hub","A"]}}}'
 {"dangling":[],"missing":[],
- "objects":[{"smut_id":"a","tags":["x"],"title":"A"},
-            {"smut_id":"hub","children":[{"smut_id":"a"},{"smut_id":"b"}],"title":"Hub"}],
+ "objects":[{"rec_id":"a","tags":["x"],"title":"A"},
+            {"rec_id":"hub","children":[{"rec_id":"a"},{"rec_id":"b"}],"title":"Hub"}],
  "truncated":false,"truncation_reasons":[]}
 ```
 
@@ -21,7 +21,7 @@ The same request with `"follow": []` supplied carries the **complete induced edg
 set**:
 
 ```
-$ smut query '{"where":{"title":{"$in":["Hub","A"]}},"follow":[]}'
+$ receptacle query '{"where":{"title":{"$in":["Hub","A"]}},"follow":[]}'
 {"…": "…",
  "traversal":{"depths":{"a":0,"hub":0},
               "edges":[{"field":"children","source":"hub","target":"a"}],
@@ -60,7 +60,7 @@ misreading, since it explicitly teaches that traversal keys can be present and
 inert.
 
 This matters exactly as much as having a renderer outside the binary matters:
-`smut query … | jq … | <mermaid|d2|dot>` needs one thing from the tool — the edge
+`receptacle query … | jq … | <mermaid|d2|dot>` needs one thing from the tool — the edge
 set — and today the obvious way to ask (`where`) does not return it. A fifteen-line
 shell converter is a viable alternative to a Rust renderer (see IMP-002), but only
 over a request shape that returns edges.
@@ -77,7 +77,7 @@ Tiered, cheapest first. The first two tiers move no pin.
    `README.md`'s query section. Cost: prose plus the guide's existing
    content tests; no code.
 2. **Name the intent in the CLI.** If the join has to be repeated, a
-   `smut query --edges` / `smut render --edges` that supplies `follow: []`
+   `receptacle query --edges` / `receptacle render --edges` that supplies `follow: []`
    under the hood — or the same folded into IMP-007's short-flag work — turns a
    trick into a surface. Requires a flag/format-ignored table entry and the
    request-shape tests.
@@ -126,7 +126,7 @@ shared.
 
 Raised 2026-11-02 from the operator's question about building a Mermaid graph out
 of a query. The measured transcripts above are from
-`target/release/smut` at 0.2 with a three-entity scratch store; the two
+`target/release/receptacle` at 0.2 with a three-entity scratch store; the two
 contradictory-looking envelopes differ only by `"follow": []`.
 
 ## Resolution — 2026-11-02: done, tiers 1 and 2 only

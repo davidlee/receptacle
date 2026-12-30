@@ -2,8 +2,8 @@ memory_uid = "mem_01a19aeaa10b75819dbe007f963f2cfa"
 schema_version = 1
 memory_type = "pattern"
 status = "active"
-title = "smut field shapes: one shape per field, or the queries lie"
-summary = "A smut field holding a string in one entity and an array in another changes what $contains means per row, breaks $eq, and makes order refuse the field."
+title = "receptacle field shapes: one shape per field, or the queries lie"
+summary = "A receptacle field holding a string in one entity and an array in another changes what $contains means per row, breaks $eq, and makes order refuse the field."
 created = "2026-11-02"
 updated = "2026-11-02"
 
@@ -11,9 +11,9 @@ updated = "2026-11-02"
 paths = ["src/predicate.rs", "src/select.rs", "src/learn.rs"]
 globs = []
 commands = []
-tags = ["smut", "query", "predicates", "data-model"]
+tags = ["receptacle", "query", "predicates", "data-model"]
 workspace = "default"
-repo = "github.com/davidlee/smut"
+repo = "github.com/davidlee/receptacle"
 repo_id_kind = "remote"
 repo_id_confidence = "high"
 

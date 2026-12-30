@@ -4,7 +4,7 @@ schema_version = 1
 memory_type = "fact"
 status = "active"
 title = "After cargo publish, cargo build can keep serving the packaged source's binary"
-summary = "After cargo package or publish, cargo build can report Fresh and leave target/debug/smut at the packaged source until the version changes."
+summary = "After cargo package or publish, cargo build can report Fresh and leave target/debug/receptacle at the packaged source until the version changes."
 created = "2026-12-30"
 updated = "2026-12-30"
 
@@ -14,7 +14,7 @@ globs = []
 commands = ["cargo build", "cargo run", "cargo publish"]
 tags = ["cargo", "build"]
 workspace = "default"
-repo = "github.com/davidlee/smut"
+repo = "github.com/davidlee/receptacle"
 repo_id_kind = "remote"
 repo_id_confidence = "high"
 

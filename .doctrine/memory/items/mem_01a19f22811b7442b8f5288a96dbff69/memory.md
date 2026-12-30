@@ -38,7 +38,7 @@ Rules that make the probes worth their cost:
   only control that isolates the two-layer comparison: if both fixture layers carried the same
   body and version, the row would pass because everything matched, not because the rule held.
 
-Related: `mem.fact.smut.vacuous-negative-assertions` (the assertion-level version) and
+Related: `mem.fact.receptacle.vacuous-negative-assertions` (the assertion-level version) and
 `mem.fact.doctrine.vt-inert-keywords` (the substring-level version). All three are one defect: a
 check whose signal is nil, recorded in a narrative that assumes signal.
 

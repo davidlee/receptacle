@@ -10,7 +10,7 @@ The four things it owns, and the trigger for each:
 | --- | --- |
 | the directory layout, reserved names and journal states | a file, directory or reserved name moves, appears or disappears |
 | the format version and what it means | `FORMAT_VERSION` changes, or a store of a given version stops being readable |
-| the identity key and canonical bytes (entity-first ordering, `smut_id`-first within an entity) | the identity key's spelling changes, an ordering rule changes, or the serialiser's shape changes |
+| the identity key and canonical bytes (entity-first ordering, `rec_id`-first within an entity) | the identity key's spelling changes, an ordering rule changes, or the serialiser's shape changes |
 | the corruption contract (what is refused, never repaired) | a validation is added or removed, or an exit-class boundary moves |
 
 A change that lands code without the document is a defect in the change, not a
@@ -21,12 +21,12 @@ follow-up.
 Two failure modes this exists to prevent, both observed in this repository:
 
 - **Prose has no test.** Every other format-bearing surface is mechanically pinned —
-  the identity constant is read by code, `smut learn`'s sentences are pinned by
+  the identity constant is read by code, `receptacle learn`'s sentences are pinned by
   substring tests, the guide's examples and the README's transcript are *executed*
   against the built binary by `tests/fixture.rs` and `tests/readme_example.rs`.
   `docs/store-format.md` is read by nothing. It was written once, in one slice's
   voice, and drifted (RV-021 F-5) precisely because no gate held it.
-- **The format is the thing callers cannot re-derive.** A wrong `smut learn`
+- **The format is the thing callers cannot re-derive.** A wrong `receptacle learn`
   sentence is caught by running the command; a wrong store document is caught by
   someone implementing a reader against it. Its audience is a future implementer, and
   that implementer is usually an agent with no way to tell a stale sentence from a
@@ -42,8 +42,8 @@ context, so the trigger is in front of an agent before it touches `src/store/`.
   refusal classes — including a change that only *reads* the format differently.
 - **Includes** the document's worked diagnostics: the example error messages are part
   of the contract and are quoted by callers.
-- **Excludes** the human-facing command documents — `smut learn` and the README — which
-  are pinned by execution and by prose tests instead, and `smut-implementation-brief.org`,
+- **Excludes** the human-facing command documents — `receptacle learn` and the README — which
+  are pinned by execution and by prose tests instead, and `receptacle-implementation-brief.org`,
   which is an input to a release rather than a record of the format.
 
 ## Verification
@@ -65,8 +65,8 @@ existing code-review conventions already carry it as one.
 
 - DEC-020 — where the identity key lives and which surface each pin holds, including
   why this document is governed by a standard rather than a test.
-- ADR-001 — identity is `smut_id`; the format break this standard's first application
-  covers.
+- ADR-001 — identity is `rec_id` (spelled `smut_id` until the 2026-12-30 rename);
+  the `id` → `smut_id` format break was this standard's first application.
 - DEC-010 — the documentation set (README, versioned store format, `learn`), which this
   standard refines for the store document specifically.
 - SL-004 — the slice that moves the identity key and the format version.

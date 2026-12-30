@@ -1,12 +1,12 @@
 # IMP-026: Entities carry no created/updated time (split from IMP-003)
 
 Split from IMP-003 (cluster 2) so it can be ranked by itself. An entity stores only
-declared fields, so nothing in smut can answer "what changed since last session" or
+declared fields, so nothing in receptacle can answer "what changed since last session" or
 "newest first".
 
 ## Evidence
 
-- First-use store: `finding-smut-09` (see IMP-003).
+- First-use store: `finding-receptacle-09` (see IMP-003).
 - Agents write dates by hand: 25 of 205 metanoia entities and 22 of 84 orrery entities
   contain a full date; 42 metanoia bodies say "session N".
 - metanoia's handover lists "David's newest directions" as five hand-picked ids,

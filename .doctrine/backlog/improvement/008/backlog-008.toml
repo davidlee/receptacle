@@ -2,8 +2,8 @@ schema = "doctrine.backlog"
 version = 1
 
 id = 8
-slug = "smut-learn-has-no-section-selector-so-re-reading-one-rule-costs-the-whole-guide"
-title = "`smut learn` has no section selector, so re-reading one rule costs the whole guide"
+slug = "receptacle-learn-has-no-section-selector-so-re-reading-one-rule-costs-the-whole-guide"
+title = "`receptacle learn` has no section selector, so re-reading one rule costs the whole guide"
 kind = "improvement"
 status = "triaged"
 resolution = ""

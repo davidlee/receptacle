@@ -9,7 +9,7 @@ when a candidate is taken.
 
 The 21 is not a decision, it is `nanoid::nanoid!()`'s default: `src/cli.rs`'s
 `struct Generated` is the shell's only entropy and names no length or alphabet.
-No accepted decision or requirement pins it. `smut learn`'s only claim about
+No accepted decision or requirement pins it. `receptacle learn`'s only claim about
 generated ids is that an object without an id is given one, and that ids are
 opaque — neither promises a length, so shortening is a change to the observable
 surface but not a contradiction of it.
@@ -24,7 +24,7 @@ a safety one; 8 is the operator's number and nothing argues against it.
 One consequence to settle with the length, not after it: **the default alphabet
 contains `-`**, so a generated id can begin with one (measured: 2 of 60 generated
 ids in a scratch store did — the expected 1/64). Such an id is legal but only
-reachable at the shell through `--` (`smut get -- -E8hVNfI7`), which is exactly
+reachable at the shell through `--` (`receptacle get -- -E8hVNfI7`), which is exactly
 the friction `--` exists to solve for *stored* ids and should not be manufactured
 for *new* ones. Options: keep the default alphabet and accept the 1.6%, or draw
 from a hyphen-free alphabet. Hyphen-free is the smaller surprise; `_` is
@@ -82,7 +82,7 @@ Decisions the design must settle, in order:
   store could not be written) is precisely what the layering currently cannot
   say.
 - **Whether the constant is observable** — recommended no; it is an internal
-  guard, and `smut learn` should not teach a number a caller can do nothing with.
+  guard, and `receptacle learn` should not teach a number a caller can do nothing with.
   The guide's id paragraph gains at most a clause about the shape of a generated
   id, if the alphabet changes.
 
@@ -96,7 +96,7 @@ loosened to make the new test easy.
 `src/id.rs` (length is not here — the bound and its tests are), `src/cli.rs`
 (`Generated`'s alphabet and length), `src/declare.rs`'s generation tests (drawn
 counts survive; anything asserting a 21-character shape does not — none found),
-`smut learn`'s declaring paragraph if the alphabet changes, and the README's
+`receptacle learn`'s declaring paragraph if the alphabet changes, and the README's
 declaration examples, which currently show a generated id inline.
 
 ## Ready to pick up when
@@ -137,7 +137,7 @@ redrew forever on a claimed basename. Here the failure *is* a store condition, s
 it reports through a new `StoreError::NoFreshBasename { attempts }` — exit 1, no
 governance tension. One constant governs both loops.
 
-**Not touched, deliberately.** `smut learn` gains nothing: it promises no length,
+**Not touched, deliberately.** `receptacle learn` gains nothing: it promises no length,
 and stating 8 would turn an opaque id's shape into a guarantee. The README needed
 nothing — it shows only explicit ids, so this item's earlier claim that it carried
 a generated one inline was wrong. `docs/store-format.md` is untouched: basenames

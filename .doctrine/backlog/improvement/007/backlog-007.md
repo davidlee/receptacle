@@ -1,10 +1,10 @@
-# IMP-007: `smut render` — short flags for its long flags
+# IMP-007: `receptacle render` — short flags for its long flags
 
 `render` carries five display flags and every one of them is long-only, so the
 common invocation is a row of words:
 
 ```
-smut render '{}' --show-ids --heading-field type --heading-level 3
+receptacle render '{}' --show-ids --heading-field type --heading-level 3
 ```
 
 The short forms exist for the same reason `--` exists: the flags are meant to be
@@ -34,11 +34,11 @@ would guess. A short flag nobody can remember is worse than the long one.
 
 - **Clap derives these**, so the letters are declared on the derive attributes in
   `src/cli.rs`; nothing in the core or the renderer changes.
-- **The grammar is documented in two places that can drift**: `smut learn`'s
+- **The grammar is documented in two places that can drift**: `receptacle learn`'s
   command block and `--help`. Both should list the short form once it exists, and
   a prose pin in `src/learn.rs` should hold it there.
 - **`--` still ends flag parsing**, and a short flag must not weaken that: the
-  guide's `smut get -- -weird-id` example is the reason the parsing order matters.
+  guide's `receptacle get -- -weird-id` example is the reason the parsing order matters.
 - **No behaviour changes.** This is pure surface, so it should not disturb a
   single response shape — and its tests belong in `src/cli.rs`'s parsing tests,
   not in the renderer.

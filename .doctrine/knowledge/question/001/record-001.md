@@ -1,4 +1,4 @@
-# Does smut ever gain user-definable typed schemas?
+# Does receptacle ever gain user-definable typed schemas?
 
 An open question, recorded rather than resolved. The operator's position is
 deliberate: "I don't have a strong position on the difference between 'not at all'
@@ -78,7 +78,7 @@ about, met from the inside.
 
 **A disposition shift, not a decision.** The operator: "this does make me a bit more
 enthusiastic about supporting schemas." Nothing is settled by it — DEC-017's posture
-and `criterion-scope-smut` both still stand — but it is the clearest signal yet that
+and `criterion-scope-receptacle` both still stand — but it is the clearest signal yet that
 the pressure this question predicted is present rather than hypothetical.
 
 **An option space worth naming, not recommending.** Validation *on write* (the schema

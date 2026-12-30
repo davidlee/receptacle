@@ -15,7 +15,7 @@ globs = []
 commands = []
 tags = ["audit", "review", "governance", "amendments"]
 workspace = "default"
-repo = "github.com/davidlee/smut"
+repo = "github.com/davidlee/receptacle"
 repo_id_kind = "remote"
 repo_id_confidence = "high"
 

@@ -6,7 +6,7 @@
 store access. If the conditions *bound* the field — to one value, or to a finite set —
 the question is decidable by evaluation, and a false answer is refused by name:
 
-    smut: field status cannot be satisfied: $eq and $ne are given the same value
+    receptacle: field status cannot be satisfied: $eq and $ne are given the same value
 
 | what the conditions bound the field to | how it is decided |
 | --- | --- |

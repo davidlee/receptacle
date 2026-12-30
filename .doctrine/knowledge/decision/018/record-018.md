@@ -1,13 +1,13 @@
 # Fixture: a normalised copy with provenance
 
-The first-use store is promoted as a test fixture, but not as `.smut` internals:
+The first-use store is promoted as a test fixture, but not as `.receptacle` internals:
 
 - `tests/fixtures/interview/entities.json` — one JSON array of the normalised
   entities, public ids and fields preserved. The source snapshot is 66 entities;
   the committed array carries whatever survives the privacy read-through below,
   and its own counts are measured when it is written.
 - `tests/fixtures/interview/PROVENANCE.md` — origin
-  (`interview.local/.smut`), the two first-use sessions, the owner's ownership
+  (`interview.local/.receptacle`), the two first-use sessions, the owner's ownership
   of the record, the copy date, the counts of the **committed** array as written
   (entities, distinct reference targets, entities with no incoming reference;
   labels `part-of`, `about`, `answers`, `projects`), the counts of the source
@@ -23,7 +23,7 @@ would pin it. The fixture is acceptance evidence, not product data, and carries
 no doctrine coupling.
 
 Why promote at all: it is the only graph that contains the awkward cases the
-release must answer — a superseded finding retired in place (`finding-smut-16`),
+release must answer — a superseded finding retired in place (`finding-receptacle-16`),
 settled and open questions, mutually-referencing clusters, an edge pointing
 against containment, and a hit and a miss for `backlinks` that were not invented
 to make a test pass. It holds **no retracted record**: the store's own `vocab`

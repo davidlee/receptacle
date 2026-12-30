@@ -12,7 +12,7 @@ as `dangling` on a traversal that names the field (`{"field":"related",
 "source":"a","target":"b"}`). `dangling` is a diagnostic, not a pointer you can
 retarget: fixing it means re-declaring each referrer by hand.
 
-The idea worth testing is whether smut should offer a *rename that carries the
+The idea worth testing is whether receptacle should offer a *rename that carries the
 references* — the one graph-wide edit that is cheap for a machine and expensive
 for a person, and therefore exactly the kind of thing this store exists to do.
 
@@ -34,7 +34,7 @@ for a person, and therefore exactly the kind of thing this store exists to do.
 
 ## The questions that decide whether it is worth having
 
-1. **Surface.** A `smut rename FROM TO` verb, or a declaration form (`{"id":"old",
+1. **Surface.** A `receptacle rename FROM TO` verb, or a declaration form (`{"id":"old",
    "rename_to":"new"}`)? A verb says what it does and keeps the declaration
    language unchanged; a field keeps one input path and one batch. The declaration
    form raises an immediate question: what else may ride along in that batch.
@@ -73,7 +73,7 @@ is written should weigh both together.
 
 ## Effect of ADR-001 — 2026-11-01 — stays deferred
 
-`smut_id` is the identity key, and it does not decide this idea either way: renames
+`rec_id` is the identity key, and it does not decide this idea either way: renames
 are just as absent, and just as tempting, under the new spelling.
 
 Operator position, which this item records rather than argues: "Keep deferred, rather

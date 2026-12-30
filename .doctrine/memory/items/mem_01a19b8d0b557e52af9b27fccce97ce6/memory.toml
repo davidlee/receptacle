@@ -1,11 +1,11 @@
 memory_uid = "mem_01a19b8d0b557e52af9b27fccce97ce6"
-memory_key = "mem.fact.smut.ci-green-on-macos"
+memory_key = "mem.fact.receptacle.ci-green-on-macos"
 schema_version = 1
 lifespan = "semantic"
 memory_type = "fact"
 status = "active"
-title = "smut's gate runs green on macOS in GitHub Actions — rustup resolves the toolchain file, just comes from taiki-e"
-summary = "CI for smut (CHR-004) is green on ubuntu-latest and macos-latest on the first run; rust-toolchain.toml (channel = beta) is resolved by `rustup show`, `just` arrives via taiki-e/install-action@v2 with `tool: just`, and the fault-injection suite's child-process aborts pass on APFS."
+title = "receptacle's gate runs green on macOS in GitHub Actions — rustup resolves the toolchain file, just comes from taiki-e"
+summary = "CI for receptacle (CHR-004) is green on ubuntu-latest and macos-latest on the first run; rust-toolchain.toml (channel = beta) is resolved by `rustup show`, `just` arrives via taiki-e/install-action@v2 with `tool: just`, and the fault-injection suite's child-process aborts pass on APFS."
 created = "2026-11-02"
 updated = "2026-11-02"
 
@@ -15,7 +15,7 @@ globs = [".github/workflows/**", "rust-toolchain.toml", "justfile"]
 commands = []
 tags = ["ci", "macos", "release", "toolchain"]
 workspace = "default"
-repo = "github.com/davidlee/smut"
+repo = "github.com/davidlee/receptacle"
 repo_id_kind = "remote"
 repo_id_confidence = "high"
 

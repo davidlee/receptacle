@@ -1,16 +1,16 @@
 # ISS-007: A field that holds a reference cannot be filtered by its target id, and the natural spelling answers empty
 
-A relation is stored as `{"smut_id": …}` or an array of them. Comparing such a field
+A relation is stored as `{"rec_id": …}` or an array of them. Comparing such a field
 with an id compares an object with a string, so it matches nothing, at exit 0:
 
 ```
-❯ smut r concerns=ide-040 --ids          # nemesis, 2026-11-21: empty
-❯ smut q basis~d-reference-first --ids    # metanoia: empty; d-internal-value has that basis
+❯ receptacle r concerns=ide-040 --ids          # nemesis, 2026-11-21: empty
+❯ receptacle q basis~d-reference-first --ids    # metanoia: empty; d-internal-value has that basis
 ```
 
 The full specification has a spelling, but it depends on the stored shape:
 
-| stored value | `$eq {"smut_id": X}` | `$contains {"smut_id": X}` |
+| stored value | `$eq {"rec_id": X}` | `$contains {"rec_id": X}` |
 | --- | --- | --- |
 | one reference object | matches | nothing |
 | array of references | nothing | matches |

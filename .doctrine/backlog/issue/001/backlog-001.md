@@ -6,19 +6,19 @@ Found while closing SL-001's audit, after the owner published 0.1.0.
 
 `README.md` carries two relative links:
 
-- `[docs/store-format.md](docs/store-format.md)` — under *What smut promises*, the
+- `[docs/store-format.md](docs/store-format.md)` — under *What receptacle promises*, the
   link that carries the durability guarantee's full statement;
 - `[LICENSE](LICENSE)` — under *License*, on the page of a GPL-licensed crate.
 
 crates.io renders a crate's README against its own paths, so neither resolves;
 both 404 from the published page. This is the same failure the owner already hit
 with the brand image, which was absolutised to
-`https://github.com/davidlee/smut/raw/main/smut.jpg` in `094005f` for exactly this
+`https://github.com/davidlee/receptacle/raw/main/receptacle.jpg` in `094005f` for exactly this
 reason. The two prose links were left behind.
 
 ## Evidence
 
-- Published: crates.io API for `smut` → 0.1.0, created `2026-11-01T08:30:46Z`,
+- Published: crates.io API for `receptacle` → 0.1.0, created `2026-11-01T08:30:46Z`,
   one version, not yanked. The repo's `README.md` at head is the published bytes.
 - `docs/store-format.md` is not in the crate: `cargo package --list` → 37 files,
   and the `.doctrine/`/brief/Nix exclusions are deliberate. So an absolute link
@@ -27,13 +27,13 @@ reason. The two prose links were left behind.
 
 ## Cures, cheapest first
 
-1. **Absolutise both** to `https://github.com/davidlee/smut/blob/main/docs/store-format.md`
+1. **Absolutise both** to `https://github.com/davidlee/receptacle/blob/main/docs/store-format.md`
    and `.../blob/main/LICENSE`. One-line each, no packaging change, follows the
    precedent set for the image.
 2. Ship `docs/` in the crate as well, so a reader of the tarball has the format
    document. Orthogonal to (1): the crates.io renderer would still not resolve a
    relative link.
-3. Link the doc via `smut learn` or docs.rs instead. Rejected as the primary cure:
+3. Link the doc via `receptacle learn` or docs.rs instead. Rejected as the primary cure:
    the guarantee is quoted in the README, so its full statement should be one
    click away from where it is quoted.
 
@@ -49,7 +49,7 @@ check.
 Nothing in the repo detects this. A test in the shape of
 `tests/readme_example.rs` — parse `README.md`, require every link target to be an
 absolute URL or an in-page anchor — would catch the whole class, including the
-next person who adds a relative link. `smut` has no excuse for missing it: the
+next person who adds a relative link. `receptacle` has no excuse for missing it: the
 check is a `select` over the README's own bytes.
 
 ## Related
@@ -61,7 +61,7 @@ check is a `select` over the README's own bytes.
 
 ## Resolution (0.1.1)
 
-Both links absolutised to `https://github.com/davidlee/smut/blob/main/…`, with
+Both links absolutised to `https://github.com/davidlee/receptacle/blob/main/…`, with
 readable anchor text ("the store format document", "the licence text") rather
 than the URL repeated as the label.
 

@@ -3,7 +3,7 @@ version = 1
 
 id = 4
 slug = "edge-attributes"
-title = "Smut has no edge attributes: a reference is an id and nothing else"
+title = "Receptacle has no edge attributes: a reference is an id and nothing else"
 kind = "idea"
 status = "open"
 resolution = ""                 # seeded empty so `backlog edit` sets it in place

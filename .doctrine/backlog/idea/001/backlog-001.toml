@@ -2,8 +2,8 @@ schema = "doctrine.backlog"
 version = 1
 
 id = 1
-slug = "smut-and-cordage-how-they-stack-up-next-to-each-other"
-title = "smut and cordage: how they stack up next to each other"
+slug = "receptacle-and-cordage-how-they-stack-up-next-to-each-other"
+title = "receptacle and cordage: how they stack up next to each other"
 kind = "idea"
 status = "open"
 resolution = ""                 # seeded empty so `backlog edit` sets it in place

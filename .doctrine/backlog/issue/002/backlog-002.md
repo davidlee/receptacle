@@ -6,19 +6,19 @@ one key, and only one of them refuses:
 
 ```
 # id plus siblings: silently declares an entity, and the occurrence becomes a reference
-❯ smut declare '{"id":"x","payload":{"id":"abc","name":"Ext"}}'
+❯ receptacle declare '{"id":"x","payload":{"id":"abc","name":"Ext"}}'
 {"changes":[{"id":"x","previous":null,"status":"created"},
             {"id":"abc","previous":null,"status":"created"}],"ids":["x"],"missing":[]}
-❯ smut get x
+❯ receptacle get x
 {"objects":[{"id":"x","payload":{"id":"abc"}}],…}          # "Ext" moved to entity abc
 
 # id alone: a reference, reported missing when unstored, and nothing created
-❯ smut declare '{"id":"y","payload":{"id":"zzz"}}'
+❯ receptacle declare '{"id":"y","payload":{"id":"zzz"}}'
 {"changes":[{"id":"y","previous":null,"status":"created"}],"ids":["y"],"missing":["zzz"]}
 
 # id of any other type: the whole batch is refused
-❯ smut declare '{"id":"n1","payload":{"id":null,"name":"E"}}'
-smut: invalid entity id: null, and an id must be a nonempty string      # exit 2
+❯ receptacle declare '{"id":"n1","payload":{"id":null,"name":"E"}}'
+receptacle: invalid entity id: null, and an id must be a nonempty string      # exit 2
 ```
 
 That is a likely collision for a store whose whole premise is *permissive*: any
@@ -36,7 +36,7 @@ along, all of them empty of intent.
 
 ## Options, none chosen
 
-1. **Namespace identity: `smut_id`.** Costs a breaking change to every stored
+1. **Namespace identity: `rec_id`.** Costs a breaking change to every stored
    entity and every reference, plus a migration for existing stores, and an
    awkward read of every entity written before the change. Buys back `id` for
    data, which is what a permissive notebook arguably should never have taken.
@@ -49,14 +49,14 @@ along, all of them empty of intent.
    string becomes ordinary data instead of a refusal. Removes the exit-2 case and
    leaves the silent-hoist case untouched — half a fix, and it makes the parse
    rule type-dependent, which is harder to explain than "a string id is identity".
-4. **Accept and document.** No behaviour change; `smut learn` already states that a
+4. **Accept and document.** No behaviour change; `receptacle learn` already states that a
    nested object without an id is ordinary and that an embedded object therefore
    cannot carry `id` as inline metadata. The cost is a documented papercut on the
    most ordinary key in JSON.
 
 ## What decides it
 
-Whether smut's job is to hold *entities a caller authored* (ids are the caller's
+Whether receptacle's job is to hold *entities a caller authored* (ids are the caller's
 vocabulary, `id` is fair to take) or *arbitrary JSON the caller is keeping* (ids
 are one more field, and taking `id` is a hostile default). The brief calls it a
 permissive notebook, which leans toward the second — but the field name is in the
@@ -72,11 +72,11 @@ decided together — one format migration, not two.
 ## Direction recorded — 2026-11-01 (ADR-001 proposed, not yet accepted)
 
 ADR-001 (*proposed*; awaiting the operator's acceptance act) answers this item the
-first way: **the identity key becomes `smut_id`**, in entity files, declarations and
+first way: **the identity key becomes `rec_id`**, in entity files, declarations and
 references, so a caller's own bare `id` is ordinary data at any depth. The operator's
 reasoning, recorded because it is the whole argument: the current collision can
 silently turn an imported payload into graph structure, and namespacing identity is a
-proportionate fix — brevity loses slightly, `smut_id` is not bad to type, and it will
+proportionate fix — brevity loses slightly, `rec_id` is not bad to type, and it will
 never conflict with anything.
 
 What this item asked (is taking `id` worth it) is therefore answered *in direction*,
@@ -90,13 +90,13 @@ Two contract points the ADR settles, so this item does not restate them differen
   reader, no repair path — two spellings of identity is the ambiguity this change
   exists to remove, and the store's standing rule is that validation reports and
   never repairs.
-- **Envelope vocabulary.** An entity object carries `smut_id` wherever it appears —
-  files, `objects[]`, `changes[].previous` — **including `changes[].smut_id`**, which
+- **Envelope vocabulary.** An entity object carries `rec_id` wherever it appears —
+  files, `objects[]`, `changes[].previous` — **including `changes[].rec_id`**, which
   was earlier drafted here as staying `id`. That earlier recommendation is withdrawn:
   a field name also works in `where`/`select`, an envelope name does not, and using
   the wrong one fails silently. Container-named id *values* (`ids`, `deleted`,
   `missing`, `frontier`, `depths`, `edges[].source`/`.target`) keep their names.
 
 The boundaries that survive are recorded in ADR-001 § "The boundaries this leaves":
-`smut_id` is structural at every depth, the `DROP` sentinel still costs one literal,
+`rec_id` is structural at every depth, the `DROP` sentinel still costs one literal,
 and `null` remains an ordinary value.

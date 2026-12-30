@@ -2,8 +2,8 @@ schema = "doctrine.backlog"
 version = 1
 
 id = 21
-slug = "a-schema-gate-is-a-write-seam-in-the-shell-one-shell-two-fronts-and-no-schema-kind-of-smuts-own"
-title = "A schema gate is a write seam in the shell, not a validator beside it: one shell, two fronts, and no schema kind of smut's own"
+slug = "a-schema-gate-is-a-write-seam-in-the-shell-one-shell-two-fronts-and-no-schema-kind-of-receptacles-own"
+title = "A schema gate is a write seam in the shell, not a validator beside it: one shell, two fronts, and no schema kind of receptacle's own"
 kind = "improvement"
 status = "open"
 resolution = ""                 # seeded empty so `backlog edit` sets it in place

@@ -47,7 +47,7 @@ whole pinned line — rather than a count or literal another writer's plan can m
 slices interleave in one file, assume every count in it belongs to someone else.
 
 The same defect one level up is a **criterion** whose literal is stricter than its truth:
-SL-008 PHASE-01/EX-5 said the `.config/smut` segment is joined by `Roots::under` "and nowhere
+SL-008 PHASE-01/EX-5 said the `.config/receptacle` segment is joined by `Roots::under` "and nowhere
 else", while EX-2's own text mandates a second join in `user_root`'s home fallback. The
 criterion sentence was the defect, not the code — and a reviewer following the sentence literally
 would have "fixed" correct code.

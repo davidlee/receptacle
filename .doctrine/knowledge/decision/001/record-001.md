@@ -44,7 +44,7 @@ second complete snapshot; no consumer needs one.
    layer noticed it.
 2. **The shell validates storage structure and identity, but never interprets
    patch, relationship or query semantics.** It checks that indexed ids match
-   stored entity ids, paths stay inside `.smut`, the format version is known and
+   stored entity ids, paths stay inside `.receptacle`, the format version is known and
    the index and files agree. The journal record stays entirely content-blind:
    paths, bytes and a delete list.
 3. **`IdSource` has an explicit collision contract, and the snapshot is an

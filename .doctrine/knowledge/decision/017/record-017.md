@@ -1,6 +1,6 @@
 # Conventions: one set, fixed-id seeds
 
-`smut conventions` ships **one** set in 0.2:
+`receptacle conventions` ships **one** set in 0.2:
 
 - `hygiene` — general structure and relation advice: give every entity `type`
   and `title`; give lifecycle entities a `status` and record the values in use;
@@ -23,13 +23,13 @@ ships only when its edge vocabulary and directions differ from hygiene's.
 
 `--format json` emits **one entity** with a fixed id (`conventions-hygiene`,
 and the same pattern for any later set), `type: "convention"`, `title`, `body`
-and `version` (the smut release). Piping it to `declare` upserts that entity, so
+and `version` (the receptacle release). Piping it to `declare` upserts that entity, so
 a re-install updates the seed rather than duplicating it. It also replaces every
 field the seed supplies, `body` included: the store owns its copy only as an
 ordinary entity it may edit or delete, and an amendment to the seeded body does
 not survive the next install. The binary never re-installs, never reads the copy
 back, never validates it and never selects a set heuristically.
-`smut conventions` with no argument lists the sets and their one-line
+`receptacle conventions` with no argument lists the sets and their one-line
 descriptions.
 
 `learn` keeps its one pointer line and its separate epistemology: descriptive
@@ -40,7 +40,7 @@ and version-bound, where conventions are advisory and domain-bound.
 
 "Adding a later set is a file plus a match arm" described a binary-only world: the
 only way a set could arrive was a file plus a compile-time arm. Since SL-008 a set
-arrives from a project's `.config/smut/<kind>/`, from the user's config home, or from
+arrives from a project's `.config/receptacle/<kind>/`, from the user's config home, or from
 the binary's shipped table — and the arm is now a table read by kind
 (`shipped(kind)` in `src/conventions.rs`). `choice` and `consequences` say so.
 

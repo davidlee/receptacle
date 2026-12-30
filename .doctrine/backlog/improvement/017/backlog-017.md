@@ -1,7 +1,7 @@
 # IMP-017: An installed conventions copy goes stale silently — its version is stored and nothing compares it
 
 Raised 2026-11-02 while designing the epistemic-records set (SL-006), out of a
-discussion of "versioned stamps": should `smut conventions <name> --format json`
+discussion of "versioned stamps": should `receptacle conventions <name> --format json`
 emit something that records *which* convention versions a store follows?
 
 ## What already exists
@@ -10,7 +10,7 @@ The install mechanism already puts a version stamp in the store. Verified on a
 throwaway store, 0.2.0:
 
 ```
-smut conventions hygiene --format json | smut declare
+receptacle conventions hygiene --format json | receptacle declare
 → {"id":"conventions-hygiene","body":"# General hygiene\n…",
    "title":"Conventions: general hygiene","type":"convention","version":"0.2.0"}
 ```
@@ -21,7 +21,7 @@ the version it was installed at is stable, readable and per-set. DEC-028 adds a
 
 So "which version of which set was installed here" is already answerable, one `get`
 per set, without any new mechanism. What is *not* answerable is "**which sets does
-this store have installed**": `smut conventions` with no argument lists the sets
+this store have installed**": `receptacle conventions` with no argument lists the sets
 *available* to load (the config side), not the ones in a store, and the only query
 route is `{"id":{"$contains":"conventions-"}}` — the unsound substring filter IMP-011
 measured. That is the census gap (IDE-003) at small scale, and it is the real

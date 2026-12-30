@@ -14,7 +14,7 @@ Measured afterwards:
 `hygiene` item 1 says exactly the right thing: "Give every entity `type` and
 `title`. The discriminator is what makes `where` usable later." The advice is
 correct and **0 of 3 authors followed it**, because it is reachable only by
-running `smut conventions` and choosing to read it. `declare` never mentions it;
+running `receptacle conventions` and choosing to read it. `declare` never mentions it;
 `learn` points at conventions once, in passing. Advice that must be sought at a
 moment nobody is looking is advice that is not applied.
 
@@ -25,7 +25,7 @@ operator is `$contains` — a substring test, not a prefix test. Measured on the
 water store:
 
 ```
-❯ smut query '{"where":{"id":{"$contains":"p-"},"in_zone":{"$exists":false}},"select":["id"]}'
+❯ receptacle query '{"where":{"id":{"$contains":"p-"},"in_zone":{"$exists":false}},"select":["id"]}'
 ["p-hillcrest-oak","p-oak-millbrook","pump-eastgate-lift","pump-hillcrest-boost"]
 ```
 
@@ -43,8 +43,8 @@ Operator direction, 2026-11-02:
   that it is wrong.)
 - **Delivery runs through the `learn` surface**, three levers: a strong"follow on
   with conventions" recommendation in the guide's existing `Conventions` section
-  at the foot; a flag so an `AGENTS.md` can instruct it once — `smut learn
-  --with-conventions hygiene`; and section retrieval (`smut learn labels`, etc.).
+  at the foot; a flag so an `AGENTS.md` can instruct it once — `receptacle learn
+  --with-conventions hygiene`; and section retrieval (`receptacle learn labels`, etc.).
 - **Conventions are not injected into responses as a rule.** The one edge case
   raised — a stderr warning when a *declaration* carries `kind` but no `type` — is
   now closed by DEC-027 (see below).
@@ -57,7 +57,7 @@ job outranks the legibility one.
 
 - **Delivery, not text.** The sentence is already right; `learn` already carries a
   `Conventions` section (`src/learn.rs:218`) and a pin asserting it names the
-  command and what it is not (`the_guide_points_at_smut_conventions_once`). What
+  command and what it is not (`the_guide_points_at_receptacle_conventions_once`). What
   changes is strength and reach: a recommendation rather than a description, plus
   a flag and section names an `AGENTS.md` can encode. See IMP-008 for the shape
   and for the pin consequences of changing the guide's default print.
@@ -105,4 +105,4 @@ Every entity in three later stores carries `type` and `title`: metanoia 205 of 2
 orrery 84 of 84, deck_of_dwarf 31 of 31. The three stores measured above were written
 by authors who were given no guide. So the advice works once it is read, and the
 delivery problem is narrower than this item assumed: it affects authors never pointed
-at `smut learn`. That lowers the priority of the remaining delivery work.
+at `receptacle learn`. That lowers the priority of the remaining delivery work.

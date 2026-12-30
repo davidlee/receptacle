@@ -1,6 +1,6 @@
 # A shared working tree: commit path-limited, never amend
 
-`/workspace/smut` is worked by more than one agent thread at once, on one branch and one
+`/workspace/receptacle` is worked by more than one agent thread at once, on one branch and one
 index. What that cost, on SL-008:
 
 - Another thread's commit swept an **untracked** file of mine into itself (a

@@ -1,15 +1,16 @@
 # receptacle
 
-![receptacle - cli graph db](https://github.com/davidlee/receptacle/raw/main/receptacle.jpg)
+`receptacle` is the zero-friction local graph database for agents.
 
-`receptacle` is the flagrantly permissive graph database CLI for agents.
+It's a small Rust binary that reads and writes json files in `.receptacle`, in whatever directory you happen to be in. It's schemaless, markdown-first, and designed to make it nearly free to durably record an agent conversation in a durable, densely linked, retrievable and queryable form.
 
-It's schemaless, unceremonious, and apt to make a mess. You choose 
-whether to clean it up, hide it, or just pretend it was someone else's.
+Receptacle is model and harness-agnostic, so you can use it for seamless handovers and shared project memories. It's untyped, but it supplies some useful conventions (or you can establish your own).
 
-There's no server. `receptacle` is private, though it can be shared.
+Databases are automatically partitioned by pwd. `receptacle learn` teaches an agent all it needs to know about using it.
 
-`receptacle` is so easy to use, it's hard to be sure that's a feature.
+The query API also has a nice 'human-friendly' mode, for those of us who don't enjoy writing JSON by hand. Add `.receptacle` to gitignore, or commit it and treat it as an essential part of your project materials.
+
+In short: it takes more effort not to use it.
 
 ## Getting receptacle
 

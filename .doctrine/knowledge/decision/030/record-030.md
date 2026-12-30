@@ -5,7 +5,7 @@ message surface.
 
 ## The contradiction refusal
 
-    smut: field status cannot be satisfied: $eq and $ne are given the same value
+    receptacle: field status cannot be satisfied: $eq and $ne are given the same value
 
 - **One variant.** `Reject::ContradictoryFieldConditions { field, contradiction }`,
   one `Display` arm, one row in the failure boundary table. The detecting branch
@@ -23,8 +23,8 @@ message surface.
 The same `Display` arm was reached from the predicate level and from inside a condition
 object, so a single sentence could not be true of both.
 
-    smut: predicate operator $ne belongs inside a field's condition object: {"<field>": {"$ne": <operand>}}
-    smut: unknown predicate operator: $foo
+    receptacle: predicate operator $ne belongs inside a field's condition object: {"<field>": {"$ne": <operand>}}
+    receptacle: unknown predicate operator: $foo
 
 - **`MisplacedPredicateOperator { operator }`** — the predicate level, when the name is
   one of the five operators. It is not unknown; it is in the wrong place, and the

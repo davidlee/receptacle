@@ -1,4 +1,4 @@
-# IMP-012: `smut learn` teaches what the query surface does and never what it cannot do
+# IMP-012: `receptacle learn` teaches what the query surface does and never what it cannot do
 
 The guide is thorough about the nine keys, the predicate, traversal, the envelope
 and the recipe. It never says where the surface *stops*, and the four stops are
@@ -28,7 +28,7 @@ the ones a real analysis walks into:
 DEC-027 settled the refusal question, and it obliges the guide to say two things it
 would otherwise be free to leave out:
 
-- **Scope the refusal.** Smut refuses *some* provably-false conditions within one
+- **Scope the refusal.** Receptacle refuses *some* provably-false conditions within one
   field's conditions and nothing across `$and`. Without that sentence, absence of a
   refusal reads as assurance and the guide has created a new wrong belief.
 - **A field no entity carries fails every operator**, exactly as a missing field on
@@ -52,7 +52,7 @@ the predicates rather than scattered:
 Constraints:
 
 - **Do not imply a refusal exists where it cannot.** Absence-of-edge is not
-  detectable from a predicate: the predicate is true as written. Saying "smut
+  detectable from a predicate: the predicate is true as written. Saying "receptacle
   will tell you" would be worse than the silence it replaces.
 - **Present tense, no promises either way.** Whether the stops are permanent or a
   roadmap is undecided and deliberately so (operator, 2026-11-02: "future roadmap

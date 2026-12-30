@@ -8,11 +8,11 @@ wording corrections.
 ```
 1.  parse input                              (shell) — invalid input dies here, exit 2,
                                               before any filesystem access
-2.  pre-compute against an EMPTY snapshot    (pure) — only when .smut is absent; this is a
+2.  pre-compute against an EMPTY snapshot    (pure) — only when .receptacle is absent; this is a
                                               pre-check, never authoritative
 3.      empty write set  ────────────────────▶ success, store never created
         non-empty        ────────────────────▶ continue
-4.  mkdir .smut · fsync PARENT dir · open/create lock · flock(LOCK_EX)
+4.  mkdir .receptacle · fsync PARENT dir · open/create lock · flock(LOCK_EX)
 5.  RECOVERY                                 (before any store validation)
 6.  LOAD + VALIDATE store
 7.  RECOMPUTE against the validated snapshot (authoritative — another process may have
@@ -37,7 +37,7 @@ store → store-not-found, exit 1, nothing created.
 - `lock` is opened and created without truncation and never replaced or renamed.
   (Replacing or unlinking it forks the lock domain; truncating does not change its
   inode and serves no purpose, so it is avoided too.)
-- **Any process using a possibly newly created `.smut/` must sync the parent
+- **Any process using a possibly newly created `.receptacle/` must sync the parent
   directory entry itself before acknowledging a write.** It must not rely on the
   process that happened to win `mkdir` surviving long enough to do so.
 
@@ -60,7 +60,7 @@ not explain. After loading:
 
 - mapped file missing · duplicate path mapping · id/content disagreement · unknown
   format version · malformed JSON → exit 1, never repair;
-- **unexpected entry in `.smut/`** (not `lock`, not a journal state directory, not
+- **unexpected entry in `.receptacle/`** (not `lock`, not a journal state directory, not
   `index.json`, not a mapped entity file, not the reserved temporary namespace) →
   the same explicit inconsistency error, naming the entry.
 
@@ -109,7 +109,7 @@ Nothing is promised to a process that does not take the lock.
   disk.
 - Shared read locks with upgrade — rejected: the read path mutates on recovery,
   so the upgrade is the common case, and it adds a race class for no gain.
-- Treating an index-less `.smut/` as an empty store — rejected: a lost index
+- Treating an index-less `.receptacle/` as an empty store — rejected: a lost index
   beside intact entity files would silently orphan every entity in it.
 - Cleaning arbitrary `*.tmp` during recovery — rejected: it is not the protocol's
   namespace to delete, and doing so can destroy the evidence a refusal needs.

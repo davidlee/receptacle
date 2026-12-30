@@ -6,7 +6,7 @@ is missing.
 
 ## Evidence
 
-Counts come from the 2026-12-30 usage sample: 397 shell commands that call smut, across five projects. RFC-001 § *Usage sample* gives the method and limits. 141 commands declare; 82 of them cut, reshape or discard the reply:
+Counts come from the 2026-12-30 usage sample: 397 shell commands that call receptacle, across five projects. RFC-001 § *Usage sample* gives the method and limits. 141 commands declare; 82 of them cut, reshape or discard the reply:
 
 - 27 send it to `/dev/null`;
 - 24 cut it with `head`, typically `head -c 200`;
@@ -19,7 +19,7 @@ mistyped reference.
 ## Shape
 
 A flag that answers with counts by status and the full `missing` list, still as one
-JSON object. `ids` is needed only when smut generated some, so list just those.
+JSON object. `ids` is needed only when receptacle generated some, so list just those.
 
 `declare` keeps its default reply and `--compact` keeps its bytes. DEC-027 forbids
 success-path stderr, so the receipt goes on stdout.

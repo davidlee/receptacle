@@ -15,7 +15,7 @@ SL-005's PHASE-02/EX-1 credits with the property "a sixth operator cannot be add
 and not the other". Comments cannot enforce that, and no test reads both lists.
 
 Drift symptom: add `$regex` to `parse_condition` alone and
-`{"where":{"$regex":"x"}}` renders `smut: unknown predicate operator: $regex` — a false
+`{"where":{"$regex":"x"}}` renders `receptacle: unknown predicate operator: $regex` — a false
 sentence about an operator the language defines, which is precisely the defect RV-026 F-2
 and F-9 removed at this seam for the five current operators.
 

@@ -22,7 +22,7 @@ therefore the six characters it looks like, not the word `open`. (Amended 2026-1
 RV-034 F-6; the choice above already enumerated boolean, null and number, so only this sentence was
 owed.)
 
-The wart is documented where it bites. `smut_id` is identity (ADR-001), so a numeric-looking id
-compared with `=` compares a number; `--ids`, `--from=ID` and `-j` (or `smut query`) are the three
+The wart is documented where it bites. `rec_id` is identity (ADR-001), so a numeric-looking id
+compared with `=` compares a number; `--ids`, `--from=ID` and `-j` (or `receptacle query`) are the three
 ways out, and the guide names them beside the rule rather than in a footnote. (Amended 2026-11-03
-by SL-011, RV-037 F-4: the exactness escape was `smut query`; `-j` reaches it on the same verb.)
+by SL-011, RV-037 F-4: the exactness escape was `receptacle query`; `-j` reaches it on the same verb.)

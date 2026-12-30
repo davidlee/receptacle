@@ -10,7 +10,7 @@ request is validated before the store is opened, so no store exists". It cannot 
 test drives `query`, `Query::creates_store()` is `false` (`src/cli.rs:121-123`), and
 `Store::run` returns `StoreError::Absent` without touching the filesystem when the store is
 absent (`src/store/mod.rs:277-284`). Under *every* ordering of `spec::parse` against
-`store.run`, `.smut` is never created. The ordering that test claimed to prove was actually
+`store.run`, `.receptacle` is never created. The ordering that test claimed to prove was actually
 proved by the neighbouring `assert_eq!(refused.code, 2)`: a request validated after the store
 step exits 1 with `no store at …`.
 

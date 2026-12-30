@@ -5,7 +5,7 @@
 A field condition that matches a regular expression against a string field:
 
 ```console
-$ smut query '{"where":{"title":{"$regex":"^Hand"}}}'
+$ receptacle query '{"where":{"title":{"$regex":"^Hand"}}}'
 ```
 
 The operand is a JSON string carrying the pattern — the same shape `$contains`
@@ -23,7 +23,7 @@ provide.
 
 ## The four gates, in descending authority
 
-1. **The brief bans it by name.** `smut-implementation-brief.org:140` — *"No
+1. **The brief bans it by name.** `receptacle-implementation-brief.org:140` — *"No
    coercion, regex, JSONPath, nested-field syntax, executable predicates or
    Lua."* `src/predicate.rs:6` repeats it as an invariant and SL-002's plan
    asserted it (`EX-2`). So this is a product-authority amendment first: a REQ
@@ -37,7 +37,7 @@ provide.
    `needs` it.
 3. **The DSL cannot carry it.** `(`, `)`, `|`, `[`, `]`, `$` and `*` are all
    shell-active and all banned from the grammar. DEC-034's basis already
-   deferred regex *and* grouping to `smut query` as the complete surface. So the
+   deferred regex *and* grouping to `receptacle query` as the complete surface. So the
    operator is JSON-only by design, and its callers pay the quotes — no
    ergonomics win, only capability.
 4. **It overlaps `$contains`.** `$contains` means substring on a string and
@@ -70,5 +70,5 @@ provide.
   cut that for reintroducing quoting.
 - Not an operator on arrays or embedded objects; that is `$contains`'s member
   equality and it works today.
-- No store-format implication: nothing lands inside `.smut/`, so STD-001/STD-002
+- No store-format implication: nothing lands inside `.receptacle/`, so STD-001/STD-002
   are untouched.
