@@ -14,6 +14,8 @@ Use Rust and concrete JSON values. Prefer straightforward modules and existing l
 * Commands
 #+begin_example
 smut declare [<json>] [--compact]
+smut append <id> <field> [<text>] [--compact]
+smut append <id> <field> --refs <id>[,<id>...] [--compact]
 smut get <id> [<id> ...]
 smut delete <id> [<id> ...]
 smut query [<json>]
@@ -23,7 +25,7 @@ smut render [<json>] [--format markdown|mermaid]
 smut learn
 #+end_example
 
-Declare, query and render accept one JSON argument or one complete JSON value from stdin when the argument is absent (also accept '-' explicitly). Never wait for stdin on an interactive terminal with missing input: issue usage help. Reject trailing non-whitespace input. No newline-delimited JSON stream in v1.
+Declare, query and render accept one JSON argument or one complete JSON value from stdin when the argument is absent (also accept '-' explicitly). Never wait for stdin on an interactive terminal with missing input: issue usage help. Reject trailing non-whitespace input. No newline-delimited JSON stream in v1. Append reads its text by the same rules, as plain text rather than JSON.
 
 Query/render inputs are query specifications, not entity declarations. Reads never upsert. Render executes the same selection pipeline as query; it does not accept query response envelopes in v1.
 
@@ -63,6 +65,9 @@ Previous values are captured once per affected entity from the state before the 
 #+end_src
 
 =counts= gives the number of entities per status, zeros included, counting each declared entity once (nested declarations too). =generated= lists generated IDs in top-level input order; supplied IDs are not echoed. =missing= lists unresolved =smut_id=-only references after the proposed batch, uniquely in encounter order. This does not reject the batch. =previous= holds the full pre-batch value of each updated entity, in deterministic first-encounter order, and is printed last so a reply cut short loses it before =missing=. =--compact= omits =previous= and nothing else (DEC-047).
+
+* Append
+Append extends one top-level field of one stored entity in one locked write and answers with declare's receipt (DEC-048). Text joins existing text with exactly one blank line, line breaks at the join trimmed. =--refs= adds =smut_id=-only references, skipping any the field already lists; a single stored reference becomes an array when another joins it. An absent field is created. An unknown entity, =smut_id= itself, empty text, a field of any other shape, and a result of exactly "DROP" are refused with exit 2. It never creates a store or an entity.
 
 * Storage and recovery
 Store only in =$PWD/.smut=; do not search ancestors. First nonempty mutating declaration creates a store. Reads/deletes against an absent store return a clear store-not-found error without creating it. Empty declaration can succeed without creating a store.

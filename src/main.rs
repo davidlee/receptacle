@@ -206,6 +206,7 @@ mod tests {
         for named in [
             "Usage: smut",
             "declare",
+            "append",
             "get",
             "delete",
             "query",
@@ -283,11 +284,7 @@ mod tests {
 
         assert_eq!(rendered.exit, 2);
         assert_eq!(rendered.stdout, "");
-        assert!(
-            rendered.stderr.contains("no JSON input"),
-            "{}",
-            rendered.stderr
-        );
+        assert!(rendered.stderr.contains("no input"), "{}", rendered.stderr);
         assert!(
             rendered.stderr.contains("Usage: smut"),
             "{}",

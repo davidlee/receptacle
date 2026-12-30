@@ -37,3 +37,12 @@ values, which is what `finding-smut-08` argued against.
   rather than appending; count them before widening the scope.
 
 IMP-003 keeps the other half of its silent-loss cluster, the unstorable `"DROP"`.
+
+## Resolved, 2026-12-30
+
+Built as `smut append` without a slice, on the shape David agreed in DEC-048, which answers
+the *Decide first* list. Counting the replacements showed they outnumber appends (19 of 27
+commands include one), so they are IMP-027.
+
+`src/append.rs` turns an append into an ordinary declaration of the new value, so
+`declare::apply` stays the only write path. Tests: `tests/append.rs`.

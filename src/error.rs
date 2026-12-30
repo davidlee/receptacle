@@ -38,6 +38,31 @@ pub enum Reject {
         /// The top-level field assigned both a value and a drop, or two values.
         field: String,
     },
+    /// `append` named an entity the store does not hold. It never creates one, so
+    /// a mistyped id is refused.
+    UnknownEntity {
+        /// The id asked for.
+        id: String,
+    },
+    /// `append` was pointed at `smut_id`, which is identity and not a field.
+    AppendToIdentity,
+    /// `append` was given text that is empty, or line breaks alone.
+    NothingToAppend,
+    /// The field holds a value `append` cannot extend with what it was given.
+    FieldNotAppendable {
+        /// The entity.
+        id: String,
+        /// The field.
+        field: String,
+        /// What the field would have to hold: `text` or `references`.
+        expected: &'static str,
+    },
+    /// An append would leave a field holding exactly `"DROP"`, which cannot be
+    /// stored as a top-level value (DEC-002).
+    ReservedText {
+        /// The field.
+        field: String,
+    },
     /// A field named in `order` holds an array or an object, which has no
     /// ordering: sort values are `null`, booleans, numbers and strings only.
     UnsortableValue {
@@ -147,12 +172,14 @@ pub enum Reject {
     /// A JSON value is followed by something that is not whitespace. There is no
     /// newline-delimited stream mode in 0.1 (DEC-008).
     TrailingInput,
+    /// The bytes on stdin are not text.
+    InputNotUtf8,
     /// The input is not one JSON value.
     MalformedJson {
         /// What the parser reported, for the message.
         reason: String,
     },
-    /// A command that takes one JSON input was given neither an operand nor
+    /// A command that takes one input was given neither an operand nor
     /// piped input, and stdin is an interactive terminal (DEC-008).
     MissingInput,
     /// The command line is not one the grammar accepts: clap refused it, and its
@@ -347,6 +374,30 @@ impl fmt::Display for Reject {
                 formatter,
                 "conflicting declarations for entity {id} on field {field}"
             ),
+            Reject::UnknownEntity { id } => write!(
+                formatter,
+                "no entity {id}: append extends a stored entity and never creates one"
+            ),
+            Reject::AppendToIdentity => write!(
+                formatter,
+                "smut_id is the entity's identity and cannot be appended to"
+            ),
+            Reject::NothingToAppend => {
+                write!(formatter, "nothing to append: the text is empty")
+            }
+            Reject::FieldNotAppendable {
+                id,
+                field,
+                expected,
+            } => write!(
+                formatter,
+                "field {field} of {id} does not hold {expected}, so {expected} cannot be \
+                 appended to it"
+            ),
+            Reject::ReservedText { field } => write!(
+                formatter,
+                "field {field} cannot hold exactly DROP, which declare reads as removing it"
+            ),
             Reject::UnsortableValue { field, found } => write!(
                 formatter,
                 "cannot order by {field}: {found} has no ordering, and a sort value \
@@ -423,13 +474,14 @@ impl fmt::Display for Reject {
             Reject::TrailingInput => {
                 write!(formatter, "trailing input after the JSON value")
             }
+            Reject::InputNotUtf8 => write!(formatter, "the input is not UTF-8 text"),
             Reject::MalformedJson { reason } => {
                 write!(formatter, "malformed JSON: {reason}")
             }
             Reject::MissingInput => write!(
                 formatter,
-                "no JSON input: pass one JSON argument, pass '-' to read stdin, or pipe \
-                 it in with no argument"
+                "no input: pass it as one argument, pass '-' to read stdin, or pipe it in \
+                 with no argument"
             ),
             Reject::InvalidUsage { message } => formatter.write_str(message),
             Reject::InvalidHeadingLevel { found } => write!(

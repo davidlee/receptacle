@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 48
+slug = "append-extends-one-stored-field-text-or-references-in-one-locked-write"
+title = "append extends one stored field, text or references, in one locked write"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "Extending a body or a reference list meant reading the value and sending all of it back. In local transcripts 27 commands did that to a stored body: 8 only appended and 11 only replaced and 8 did both. A caller adding a reference replaced the whole list three times in one session (IMP-023; IMP-003)."
+choice = "smut append ID FIELD [TEXT] adds text after exactly one blank line. smut append ID FIELD --refs ID[,ID] adds references and skips any the field already lists. A single reference becomes an array when another joins it. An absent field is created. An unknown entity is refused. The reply is the DEC-047 receipt."
+alternatives = ["$append and $remove operators inside declared values", "A separator flag", "Creating an unknown entity", "Removing a list element or replacing part of a body in the same verb"]
+rationale = "A verb keeps operators out of stored values. Nearly every sampled append began with a blank line. Refusing an unknown entity catches a mistyped id. An append becomes an ordinary declaration of the new value so declare::apply stays the only write path."
+consequences = ["Appending text is not idempotent and the guide says so", "One field per call so a script that updated several entities in one declare loses that atomicity if split into appends", "An id containing a comma cannot be given to --refs and needs declare", "Partial replacement stays with IMP-027"]
+decided_by = "David"
+decided_on = "2026-12-30"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "IMP-023"

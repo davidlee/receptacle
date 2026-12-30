@@ -78,6 +78,22 @@ $ smut render '{"from":"principles"}' --show-fields
 - **score:** 5.6
 ```
 
+`append` adds to a field without resending it: text after a blank line, or
+references with `--refs`:
+
+```console
+$ smut append principles body 'Held since the first release.' --compact
+{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[]}
+$ smut render '{"from":"principles","select":["title","body"]}'
+## principles
+
+- one
+- two
+- three
+
+Held since the first release.
+```
+
 An embedded object carrying a `smut_id` is a reference. One declaration can
 carry a whole small graph — the entities, their fields and the references
 between them — and the reference is stored as the id alone:
@@ -297,6 +313,8 @@ Worth knowing, once each:
 | command | what it does |
 | --- | --- |
 | `smut declare [JSON] [-c\|--compact]` | record or amend entities; the only command that creates a store |
+| `smut append <ID> <FIELD> [TEXT] [-c\|--compact]` | add text to one field of a stored entity, after a blank line |
+| `smut append <ID> <FIELD> --refs ID[,ID]` | add references to one field, skipping any it already lists |
 | `smut get <ID>...` | fetch entities by `smut_id`, in the order given, with no limit |
 | `smut delete <ID>...` | remove entities in one batch; incoming references are left untouched |
 | `smut query [JSON]` | select entities with a query specification |
@@ -315,7 +333,8 @@ harness's shell calls and defeats a `smut`-prefixed permission rule.
 `declare`, `query` and `render` take one JSON argument or one complete JSON value
 on stdin, when the argument is absent or is `-`. With no argument and a terminal
 attached you get usage instead of a silent wait. Trailing input after the JSON
-value is refused, and so is a duplicate key inside one object. `q` and `r` take
+value is refused, and so is a duplicate key inside one object. `append` reads its
+text the same way, as plain text rather than JSON. `q` and `r` take
 the same JSON after `-j`, `-` included, in place of their words. `q` or `r` with
 no words answers every entity, capped at 100, rather than waiting or refusing.
 
@@ -483,7 +502,10 @@ and a drawing has no room for either — which is the reason the renderer inside
   `{"smut_id":"x","status":"DROP"}` removes `status`; inside an embedded value
   or an array, the string `"DROP"` is ordinary data. `null` is an ordinary stored
   value everywhere.
-- **A missing store is exit 1, not an empty store.** `get`, `delete` and `query`
+- **Appending text twice adds it twice.** `declare` can be repeated safely and
+  `append` with text cannot, so read the field before repeating an interrupted
+  call. `--refs` skips a reference the field already lists.
+- **A missing store is exit 1, not an empty store.** `get`, `append`, `delete` and `query`
   never create one, and a declaration with nothing to write
   (`smut declare '{}'`) does not either.
 - **A store another `smut` wrote is refused, not migrated.** The store format is

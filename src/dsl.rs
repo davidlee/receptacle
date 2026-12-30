@@ -359,7 +359,7 @@ enum ListKind {
     Values,
     /// A flag's list of field names: `--select title,body`.
     Names,
-    /// `--refers`' list of targets: `concerns=a,b`.
+    /// A list of targets: `--refers concerns=a,b`, or `append`'s `--refs a,b`.
     Ids,
 }
 
@@ -404,13 +404,22 @@ fn members<'a>(raw: &'a str, spelled: &str, kind: ListKind) -> Result<Vec<&'a st
 /// The names a flag's list holds, quoting the list as the caller typed it — the list's
 /// own text, or the flag with `=` when it is empty and there is no text to quote.
 fn flag_names<'a>(flag: &str, raw: &'a str) -> Result<Vec<&'a str>, Reject> {
+    flag_members(flag, raw, ListKind::Names)
+}
+
+/// The ids a flag's list holds, quoted as [`flag_names`] quotes its own.
+pub fn flag_ids<'a>(flag: &str, raw: &'a str) -> Result<Vec<&'a str>, Reject> {
+    flag_members(flag, raw, ListKind::Ids)
+}
+
+fn flag_members<'a>(flag: &str, raw: &'a str, kind: ListKind) -> Result<Vec<&'a str>, Reject> {
     let spelled = if raw.is_empty() {
         format!("{flag}=")
     } else {
         raw.to_owned()
     };
 
-    members(raw, &spelled, ListKind::Names)
+    members(raw, &spelled, kind)
 }
 
 /// A list of field names as the specification spells it: an array, in the order written.

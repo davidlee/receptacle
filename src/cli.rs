@@ -16,8 +16,9 @@ use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{CommandFactory, Parser, Subcommand};
 use serde_json::Value;
 
+use crate::append::{self, Addition};
 use crate::conventions;
-use crate::declare;
+use crate::declare::{self, Batch};
 use crate::dsl::{self, Flags, Line};
 use crate::entity::Form;
 use crate::error::{Error, Reject};
@@ -63,6 +64,8 @@ pub enum Invocation {
 pub enum Request {
     /// Record or amend entities. The only command that may create a store.
     Declare(Declare),
+    /// Extend one field of one entity.
+    Append(Append),
     /// Select entities with a query specification.
     Query(Query),
     /// Render a selection as Markdown.
@@ -76,11 +79,12 @@ pub enum Request {
 impl Request {
     /// DEC-004's steps 2–11: everything after the request was validated.
     ///
-    /// A read or a delete against an absent store is store-not-found, exit 1,
+    /// A read, an append or a delete against an absent store is store-not-found, exit 1,
     /// and creates nothing; only [`Declare`] answers `creates_store`.
     pub fn run(self, store: &Store) -> Result<String, Error> {
         match self {
             Request::Declare(mut command) => store.run(&mut command),
+            Request::Append(mut command) => store.run(&mut command),
             Request::Query(mut command) => store.run(&mut command),
             Request::Render(mut command) => store.run(&mut command),
             Request::Get(mut command) => store.run(&mut command),
@@ -93,7 +97,7 @@ impl Request {
 pub struct Declare {
     /// The declaration, parsed before any store access.
     pub input: Value,
-    /// Whether `previous` is omitted from every change (`--compact`).
+    /// Whether `previous` is omitted from the receipt (`--compact`).
     pub compact: bool,
     /// The batch's only entropy.
     ids: Generated,
@@ -108,17 +112,50 @@ impl Command for Declare {
 
     fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
         let batch = declare::normalize(snapshot.entities(), &self.input, &mut self.ids)?;
-        let outcome = declare::apply(snapshot.entities(), batch)?;
 
-        Ok(Computed {
-            write_set: outcome.write_set,
-            value: outcome.response.to_json(self.compact),
-        })
+        receipt(snapshot, batch, self.compact)
     }
 
     fn prepare_output(&self, value: Self::Value) -> String {
         serialise(&value)
     }
+}
+
+/// `append`: the declaration the append amounts to, applied and reported as
+/// `declare` does (DEC-048).
+pub struct Append {
+    /// The append, validated before any store access.
+    pub append: append::Append,
+    /// Whether `previous` is omitted from the receipt (`--compact`).
+    pub compact: bool,
+}
+
+impl Command for Append {
+    type Value = Value;
+
+    fn creates_store(&self) -> bool {
+        false
+    }
+
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
+        let batch = self.append.declaration(snapshot.entities())?;
+
+        receipt(snapshot, batch, self.compact)
+    }
+
+    fn prepare_output(&self, value: Self::Value) -> String {
+        serialise(&value)
+    }
+}
+
+/// Applies `batch` and answers with its receipt (DEC-047).
+fn receipt(snapshot: &Snapshot, batch: Batch, compact: bool) -> Result<Computed<Value>, Reject> {
+    let outcome = declare::apply(snapshot.entities(), batch)?;
+
+    Ok(Computed {
+        write_set: outcome.write_set,
+        value: outcome.response.to_json(compact),
+    })
 }
 
 /// `query`: the selection pipeline, then the envelope.
@@ -334,7 +371,23 @@ enum Sub {
     Declare {
         /// One object or an array of objects; `-` reads stdin.
         json: Option<String>,
-        /// Omit `previous` from every change.
+        /// Omit `previous` from the reply.
+        #[arg(long, short = 'c')]
+        compact: bool,
+    },
+    /// Extend one field of a stored entity, with text or with references.
+    Append {
+        /// The entity, which must exist; `--` ends flags, so an id may begin with `-`.
+        id: String,
+        /// The field to extend; an absent one is created.
+        field: String,
+        /// The text, joined by one blank line; `-` reads stdin.
+        #[arg(conflicts_with = "refs")]
+        text: Option<String>,
+        /// Add references to these ids instead of text; one already there is kept once.
+        #[arg(long, value_name = "ID[,ID]")]
+        refs: Option<String>,
+        /// Omit `previous` from the reply.
         #[arg(long, short = 'c')]
         compact: bool,
     },
@@ -435,6 +488,28 @@ fn invocation(
                 input,
                 compact,
                 ids: Generated,
+            })))
+        }
+        Sub::Append {
+            id,
+            field,
+            text,
+            refs,
+            compact,
+        } => {
+            let addition = match refs {
+                Some(raw) => Addition::References(
+                    dsl::flag_ids("--refs", &raw)?
+                        .into_iter()
+                        .map(Id::new)
+                        .collect(),
+                ),
+                None => Addition::Text(text_operand(text.as_deref(), stdin_is_terminal, stdin)?),
+            };
+
+            Ok(Invocation::Request(Request::Append(Append {
+                append: append::Append::new(Id::new(id), field, addition)?,
+                compact,
             })))
         }
         Sub::Query { json } => {
@@ -572,9 +647,22 @@ fn operand(
     stdin_is_terminal: bool,
     stdin: &mut dyn Read,
 ) -> Result<Value, Error> {
+    Ok(input::parse(&text_operand(
+        value,
+        stdin_is_terminal,
+        stdin,
+    )?)?)
+}
+
+/// One command's input as text: the operand, or stdin, or the usage refusal.
+fn text_operand(
+    value: Option<&str>,
+    stdin_is_terminal: bool,
+    stdin: &mut dyn Read,
+) -> Result<String, Error> {
     match input::decide(value, stdin_is_terminal) {
-        Action::Operand(text) => Ok(input::parse(text)?),
-        Action::Stdin => Ok(input::parse(&input::read_stdin(stdin)?)?),
+        Action::Operand(text) => Ok(text.to_owned()),
+        Action::Stdin => input::read_stdin(stdin),
         Action::Refuse => Err(Reject::MissingInput.into()),
     }
 }
@@ -775,6 +863,7 @@ mod tests {
 
         for named in [
             "declare",
+            "append",
             "get",
             "delete",
             "query",

@@ -5,6 +5,7 @@
 //! by the phase that builds it.
 
 #![forbid(unsafe_code)]
+pub mod append;
 pub mod cli;
 pub mod conventions;
 pub mod declare;

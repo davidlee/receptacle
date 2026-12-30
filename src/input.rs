@@ -1,4 +1,4 @@
-//! Ingress: the one JSON operand, or stdin, and the strict parse behind it.
+//! Ingress: the one operand, or stdin, and the strict JSON parse behind it.
 
 use std::cell::RefCell;
 use std::fmt;
@@ -10,12 +10,12 @@ use serde_json::{Map, Number, Value};
 
 use crate::error::{Error, Reject, StoreError};
 
-/// What the shell does about a command's one JSON input (DEC-008).
+/// What the shell does about a command's one input (DEC-008).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action<'a> {
-    /// Parse this operand.
+    /// Take this operand.
     Operand(&'a str),
-    /// Read the whole of stdin, then parse it.
+    /// Read the whole of stdin.
     Stdin,
     /// Refuse: there is no operand and stdin is an interactive terminal.
     Refuse,
@@ -37,7 +37,7 @@ pub fn decide(operand: Option<&str>, stdin_is_terminal: bool) -> Action<'_> {
 /// Reads stdin to its end.
 ///
 /// A read that fails is a runtime failure (exit 1); bytes that are not text are
-/// invalid input (exit 2), because no JSON value can be recovered from them.
+/// invalid input (exit 2).
 pub fn read_stdin(reader: &mut dyn Read) -> Result<String, Error> {
     let mut bytes = Vec::new();
 
@@ -49,12 +49,7 @@ pub fn read_stdin(reader: &mut dyn Read) -> Result<String, Error> {
             source,
         })?;
 
-    String::from_utf8(bytes).map_err(|_| {
-        Reject::MalformedJson {
-            reason: "the input is not UTF-8".to_owned(),
-        }
-        .into()
-    })
+    String::from_utf8(bytes).map_err(|_| Reject::InputNotUtf8.into())
 }
 
 /// Parses one JSON value from `text`, refusing a duplicate key as it is read.
@@ -316,12 +311,12 @@ mod tests {
     }
 
     #[test]
-    fn stdin_that_is_not_text_is_malformed_rather_than_a_runtime_failure() {
+    fn stdin_that_is_not_text_is_invalid_input_rather_than_a_runtime_failure() {
         let mut source: &[u8] = &[0x7b, 0xff, 0x7d];
         let error = read_stdin(&mut source).expect_err("invalid UTF-8");
 
         assert!(
-            matches!(error, Error::Reject(Reject::MalformedJson { .. })),
+            matches!(error, Error::Reject(Reject::InputNotUtf8)),
             "{error}"
         );
     }

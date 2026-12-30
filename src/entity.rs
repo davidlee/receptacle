@@ -221,10 +221,7 @@ fn hoist(id: &str, fields: &Map<String, Value>) -> Result<(Value, Vec<Decl>), Re
         nested.extend(declarations);
     }
 
-    let reference = Value::Object(Map::from_iter([(
-        ENTITY_ID.to_owned(),
-        Value::String(id.to_owned()),
-    )]));
+    let reference = reference_to(id);
 
     if ops.is_empty() {
         return Ok((reference, Vec::new()));
@@ -240,7 +237,16 @@ fn hoist(id: &str, fields: &Map<String, Value>) -> Result<(Value, Vec<Decl>), Re
     Ok((reference, declarations))
 }
 
-fn is_drop_sentinel(value: &Value) -> bool {
+/// The stored form of a reference to `id`: an object holding `smut_id` alone.
+pub fn reference_to(id: &str) -> Value {
+    Value::Object(Map::from_iter([(
+        ENTITY_ID.to_owned(),
+        Value::String(id.to_owned()),
+    )]))
+}
+
+/// Whether a top-level field given this value would be removed, not stored.
+pub fn is_drop_sentinel(value: &Value) -> bool {
     matches!(value, Value::String(text) if text == DROP)
 }
 

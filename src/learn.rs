@@ -44,6 +44,8 @@ authority, however it is worded.
 
 Commands
   smut declare [JSON] [-c|--compact]         record or amend entities
+  smut append <ID> <FIELD> [TEXT] [-c]       extend a text field
+  smut append <ID> <FIELD> --refs ID[,ID]    extend a list of references
   smut get <ID>...                           fetch entities by identity, in your order
   smut delete <ID>...                        remove entities, never their references
   smut query [JSON]                          select entities with a query spec
@@ -61,10 +63,11 @@ declare, query and render each take one JSON argument, or one complete JSON
 value on stdin when the argument is absent or is '-'. Nothing is read from an
 interactive terminal: with no argument and a terminal attached you get usage
 instead. Trailing input after the JSON value is refused, and so is a duplicate
-key inside one object. q and r take the same JSON after -j, '-' included, in
-place of their words. q or r with no words answers every entity, capped at 100,
-rather than waiting or refusing. Help, version, learn and conventions need no
-store; the others, q and r included, do.
+key inside one object. append reads its text the same way, as plain text and not
+JSON. q and r take the same JSON after -j, '-' included, in place of their
+words. q or r with no words answers every entity, capped at 100, rather than
+waiting or refusing. Help, version, learn and conventions need no store; the
+others, q and r included, do.
 
 Exit codes
   0  success, including reported missing ids and a truncated result
@@ -87,6 +90,21 @@ Declaring
   Identity is permanent: an entity cannot be renamed, and cannot lose its smut_id.
   A batch that contradicts itself is refused whole, and nothing in it is
   written.
+
+Appending
+  smut append adds to one field of one stored entity, in one locked write. Use it
+  rather than reading a value, editing it and declaring it again: a change made
+  in between is not lost, and a supplied array cannot replace the list you meant
+  to extend.
+  Text goes after the text already there, with one blank line between; line
+  breaks at the join are trimmed. Pipe text that is long or begins with a hyphen:
+    printf '%s\\n' '- a list item' | smut append handover body
+  --refs adds references. One the field already lists is not added again, and a
+  field holding a single reference becomes an array when another joins it.
+  An absent field is created. An entity that is not stored is refused, and so is
+  a field holding anything else. Appending text twice adds it twice: when a call
+  may have been interrupted, read the field before repeating it.
+  To change or remove part of a value, declare the whole new value.
 
 References
   Anywhere in a declaration, an object containing a \"smut_id\" is a reference to
@@ -119,6 +137,7 @@ Batch responses
   The store keeps no history, so this is the only copy of what was replaced.
   --compact omits \"previous\" and changes nothing else. Use it instead of
   cutting or discarding the reply.
+  append answers with the same receipt.
 
 The short form: smut q and smut r
   One rule carries the whole short form: a bare word is a thing, field=value is
@@ -381,6 +400,8 @@ Workflows
   Amend them:
     smut declare '{\"smut_id\":\"q-query\",\"status\":\"resolved\",\"body\":\"Bounded.\"}'
     smut declare '{\"smut_id\":\"q-query\",\"status\":\"DROP\"}'
+    smut append q-query body 'Settled after review.'
+    smut append smut questions --refs q-limit
   Read them back as Markdown:
     smut r q-query --select title,body
     smut render '{\"from\":\"q-query\",\"select\":[\"title\",\"body\"]}'
@@ -480,6 +501,8 @@ mod tests {
     fn the_guide_covers_the_0_1_surface() {
         for named in [
             "smut declare",
+            "smut append",
+            "--refs",
             "smut get",
             "smut delete",
             "smut query",
