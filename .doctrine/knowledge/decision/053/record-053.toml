@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 53
+slug = "share-one-utc-second-across-a-command"
+title = "Share one UTC second across a command"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context      = ""
+choice = "Inject one UTC reading from the shell in YYYY-MM-DDTHH:MM:SSZ form. Resolve ties by identity. Actual changes record the reading even when identical."
+alternatives = []
+rationale = "Fixed width supports lexical order and a shared input keeps the core deterministic."
+consequences = []
+decided_by = "David"
+decided_on   = ""
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "SL-013"

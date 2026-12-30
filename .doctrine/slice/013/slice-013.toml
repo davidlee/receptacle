@@ -1,7 +1,7 @@
 id = 13
 slug = "entity-times"
 title = "Entities record when they were created and last updated"
-status = "proposed"
+status = "plan"
 created = "2026-12-30"
 updated = "2026-12-30"
 tags = []
@@ -16,15 +16,15 @@ intent = "scope-relevant"
 
 [[selector]]
 selector = "src/declare.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/entity.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/select.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/spec.rs"
@@ -32,11 +32,11 @@ intent = "scope-relevant"
 
 [[selector]]
 selector = "src/dsl.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/predicate.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/render_*.rs"
@@ -44,15 +44,15 @@ intent = "scope-relevant"
 
 [[selector]]
 selector = "src/cli.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/learn.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "tests/**"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "docs/**"
@@ -60,11 +60,63 @@ intent = "scope-relevant"
 
 [[selector]]
 selector = "receptacle-implementation-brief.org"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/order.rs"
 intent = "scope-relevant"
+
+[[selector]]
+selector = "Cargo.toml"
+intent = "design-target"
+
+[[selector]]
+selector = "Cargo.lock"
+intent = "design-target"
+
+[[selector]]
+selector = "src/lib.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "src/timestamp.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "src/error.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "src/append.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "src/replace.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "src/render_markdown.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "docs/store-format.md"
+intent = "design-target"
+
+[[selector]]
+selector = "docs/cli.md"
+intent = "design-target"
+
+[[selector]]
+selector = "README.md"
+intent = "design-target"
+
+[[selector]]
+selector = "src/main.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "src/store/mod.rs"
+intent = "design-target"
 
 [[relation]]
 label = "governed_by"

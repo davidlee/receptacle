@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 56
+slug = "allow-timestamp-regression"
+title = "Allow timestamp regression"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context      = ""
+choice = "Use the observed time even when earlier than a stored time."
+alternatives = []
+rationale = "Correcting rollback would invent an observation."
+consequences = []
+decided_by = "David"
+decided_on   = ""
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "SL-013"

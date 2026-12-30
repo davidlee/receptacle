@@ -64,31 +64,19 @@ By reading only, not run: a time stored inside an entity file would survive a 0.
 because `declare::apply` keeps fields it was not given. 0.5.0 would print it as an ordinary
 field and would not advance the update time, leaving it wrong.
 
-## Open questions for the design
+## Settled design questions
 
-- **OQ-1: where the times live.** The main decision; the others follow from it.
-
-  | Home | For | Against |
-  | --- | --- | --- |
-  | Reserved fields in the entity file | `select`, `order` and `where` already work on fields | takes names from authors; must be kept out of equality, `previous` and declarations |
-  | A member of `index.json` | the author's fields are untouched | needs its own way into `select`, `order` and `where` |
-  | A new shape for entity files | separates the author's data from the store's | needs a version bump |
-
-- **OQ-2: how a caller names a time** without colliding with their own `created` or `updated`
-  field, and whether times appear in output that did not ask for them.
-- **OQ-3: what a caller may declare.** Whether a declaration that supplies a time is refused,
-  ignored, or accepted so that a copied store keeps its times.
-- **OQ-4: format and precision** of a time, and whether one batch shares a single time.
-- **OQ-5: a clock that goes backwards**, so that an update could be earlier than the creation.
-- **OQ-6: where undated entities sort**, and whether the existing rule for an absent field
-  covers it.
+DEC-052 through DEC-058 settle the seven questions in the design run. The two
+reserved entity fields sort with ordinary keys. Missing values sort last in
+both directions. Default output omits the times. Older entities acquire only
+an update time on their first actual edit. A command shares one UTC reading
+across its batch and accepts clock rollback.
 
 ## Assumptions
 
-Both are IMP-026's recommendations. The design should confirm them with David.
-
-- An `unchanged` declaration does not move the update time.
-- An entity with no recorded time reports none.
+David assumes his existing stores use neither reserved name at entity roots.
+A collision in another store can hide or overwrite caller data. Document how
+to rename such fields with the older writer before upgrading.
 
 ## Risks
 
@@ -99,17 +87,21 @@ Both are IMP-026's recommendations. The design should confirm them with David.
 
 ## Affected surface
 
-`src/store/`, `src/declare.rs`, `src/entity.rs`, `src/select.rs`, `src/spec.rs`,
-`src/order.rs`, `src/dsl.rs`, `src/predicate.rs`, the renderers, `src/cli.rs`, `src/learn.rs`, `tests/`,
-`docs/` and `receptacle-implementation-brief.org`. Which of these change depends on OQ-1.
+The design's code impact table and design-target selectors name the changes.
+Exercise the store, sort order and JSON specification through existing interfaces.
 
 ## Done when
 
 - A store answers "what changed since T" and "newest first" in one call each, in both the
   JSON and the short form.
-- `append` and `replace` move the update time, and an `unchanged` declaration does not.
-- A store written by 0.5.0 opens, and its entities report no times until they are written.
-  If the design concludes a version bump is needed, that replaces this criterion.
+- Every actual change through `declare`, `append` or `replace` records the command's UTC
+  second, even when equal to or earlier than the previous reading. An unchanged declaration
+  preserves the stored entity.
+- DEC-052 through DEC-058 govern reserved root fields, write refusals, explicit reads,
+  legacy data and like-type number and string ranges in JSON with inclusive `--since` in
+  the short form. Document legacy name collisions and amend ADR-001 and DEC-047.
+- Format 3 stores and committed batches from 0.5.0 open without migration. Entities
+  without either field report neither until an actual edit sets the update time.
 - Tests control the clock rather than read it.
 - `docs/store-format.md` describes what is stored, and the STD-002 obligation is discharged in
   the design.

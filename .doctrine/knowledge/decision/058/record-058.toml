@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 58
+slug = "support-inclusive-change-queries-and-general-ranges"
+title = "Support inclusive change queries and general ranges"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context      = ""
+choice = "Add $gt, $gte, $lt and $lte for like-type strings and numbers. Missing and mismatched values fail. Keep DEC-027. Use --since for inclusive rec_updated with a UTC date or full UTC second."
+alternatives = []
+rationale = "General comparisons support both query forms. Inclusive boundaries allow repeats and exclude entities without an update time."
+consequences = []
+decided_by = "David"
+decided_on   = ""
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "SL-013"

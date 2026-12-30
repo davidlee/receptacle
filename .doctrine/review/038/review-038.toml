@@ -1,0 +1,287 @@
+id    = 38
+slug  = "design-review-of-sl-013"
+title = "design review of SL-013"
+# no status — a review's status is DERIVED from its findings, so
+# it is never stored (the storage rule forbids derived data in authored files).
+
+[review]
+facet     = "design"     # scope|design|plan|phase-plan|implementation|code-review|reconciliation
+raiser    = "raiser"
+responder = "responder"
+rounds_base = 0
+contests_base = 0
+concluded = true
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = "Read design.md, the slice, notes and research against DEC-004/006/019/027/046/047/052-058, ADR-001 and STD-001/002. Read declare, entity, append, replace, predicate, dsl, select, render_markdown, render_tsv, cli and main, Store::run, and the roundtrip and common test harnesses. Ran 0.5.0 in a scratch store for the joint $in case. No tests were run; no implementation exists."
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = "Second pass: re-read the revised design.md against each finding and checked the fixes against src/error.rs, the Command trait, contradiction() and DEC-001. No tests were run; no implementation exists."
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = "Third pass: checked the F-2 and F-8 fixes in design.md against the Command implementers, src/error.rs and the slice selectors. No tests were run; no implementation exists."
+
+[target]                   # the outbound `reviews` edge: RV-NNN ──reviews──▶ <ref>
+ref   = "SL-013"
+
+[[finding]]
+id = "F-1"
+status = "verified"
+severity = "major"
+title = "Interval contradiction checks go beyond DEC-027, which DEC-058 keeps"
+detail = """
+Where: design section 3, "Refusing impossible conditions", steps 2 and 3.
+Evidence: DEC-027 decides only when $eq or $in bounds the field, plus its presence facts. Its table says that with neither, "nothing is provable", and its branch list ends "Nothing else is checked". DEC-058 says "Keep DEC-027". The slice's own research.md concludes that two ranges that exclude each other "stay silent under its rule". Steps 2 and 3 refuse crossed bounds, mixed bound domains, and ranges beside $contains or $refers, with no $eq or $in present. The design calls this "under DEC-027" and lists only ADR-001 and DEC-047 for amendment.
+Inference: this is a new decidability rule. It also gives up the property DEC-027 relies on, that Condition::holds decides every refusal, because steps 2 and 3 reason about types and endpoints separately. It is still partial: {"$lt":""} can match no string and is not refused.
+Recommendation: drop steps 2 and 3. New operators then join the check only through $eq and $in, which needs no amendment, and the guide names contradictory ranges as a remaining silence. If the checks are wanted, amend DEC-027 with David's agreement and list it under Governing changes.
+"""
+disposition = "fix-now"
+route = "review"
+response = "Section 3 now stops at the DEC-027 boundary. Unbounded crossed ranges parse and return no matches. Added pinned equality and negation controls. DEC-058 stays intact."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+route = "review"
+response = "Section 3 now stops at the DEC-027 boundary. Unbounded crossed ranges parse and return no matches. Added pinned equality and negation controls. DEC-058 stays intact."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Unpinned ranges are no longer judged, so DEC-027 stands unamended. The guide sentence this leaves owing is raised as F-8."
+
+[[finding]]
+id = "F-2"
+status = "verified"
+severity = "major"
+title = "The clock has no specified injection seam, so several witnesses cannot be written"
+detail = """
+Where: design section 2, "One reading per command" and "Write witnesses"; section 4, "Design targets".
+Evidence: the design says only the shell reads the clock, it is captured "when dispatching the validated request, before calling Store::run", and tests supply fixed instants with no environment override. That dispatch point is Request::run(self, store) in src/cli.rs, which takes no clock. Its callers are src/main.rs and tests/roundtrip.rs. The Declare command cannot be built outside src/cli.rs, because its ids field is private. The design does not say whether Request::run gains a parameter or reads the clock itself. src/main.rs is neither in the target table nor a selector.
+Consequence: if Request::run reads the clock, "count one clock sample", "reapply at a later instant" and "once at an earlier second" cannot be tested through the command path. tests/roundtrip.rs also compares whole reloaded entities after Request::run, so its expectations break on every created entity. This misses the slice's "Tests control the clock rather than read it".
+Recommendation: name the seam. main.rs already passes `roots` into dispatch as a function so that tests can supply their own; pass the clock the same way, through to Request::run. Add src/main.rs to the targets and selectors, and name tests/roundtrip.rs as a suite whose stored-entity expectations change. State which witnesses run in process, since tests that spawn the binary cannot control its clock.
+"""
+disposition = "fix-now"
+route = "demonstrate"
+response = "Sections 2 and 4 now require the clock directly on Request::run. Main supplies the sole production source. Roundtrip passes a fixed instant and compares complete stored entities. Command::recompute returns Error through Store::run with operational Error::Clock at exit 1. The core keeps Reject at exit 2. Added src/store/mod.rs to the targets and covered the probe, concurrency and durability commands. Demonstrate the writer seam during integration by driving dispatch over both first-store passes with one reading, then an invalid instant with exit 1 and no creation, and a bad cutoff with exit 2."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+route = "demonstrate"
+response = "Section 2 injects a counting clock from main through dispatch and execute to the writer adapter. Section 4 adds src/main.rs and tests/roundtrip.rs coverage. Demonstrate one reading across both first-store evaluations through in-process dispatch during writer integration. Require both fields on reloaded creations before comparing caller data."
+
+[[finding.turn]]
+act = "contest"
+role = "raiser"
+note = """
+The seam itself is right: main passes the clock through dispatch and execute, and src/main.rs is a target and selector. Two parts of the fix need changing.
+1. Clock failure is carried as a Reject that exits 1. Section 2 adds "a dedicated clock refusal in recompute" and maps it to exit 1 in Error::exit_code. Reject is documented as "The user's request is invalid: exit 2" (src/error.rs), exit_code maps the whole class to 2, and DEC-001 rule 1 states the split by failure class. A bad system clock is a runtime failure. The cause is that Command::recompute returns Reject. Let it return Error instead: Store::run already returns Error, From<Reject> exists, and the pure core keeps Reject. The clock failure then takes an operational variant, with no special case in exit_code.
+2. Request::run is kept as a wrapper supplying SystemTime::now. Once main passes its clock, the only remaining caller is tests/roundtrip.rs. That leaves a second production clock read below main, kept for a test, and makes that suite read the real clock, against the slice's "Tests control the clock rather than read it". Give Request::run the clock parameter and drop the wrapper. roundtrip.rs can then pass a fixed instant and compare whole entities including both times, instead of stripping them first.
+"""
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+route = "demonstrate"
+response = "Sections 2 and 4 now require the clock directly on Request::run. Main supplies the sole production source. Roundtrip passes a fixed instant and compares complete stored entities. Command::recompute returns Error through Store::run with operational Error::Clock at exit 1. The core keeps Reject at exit 2. Added src/store/mod.rs to the targets and covered the probe, concurrency and durability commands. Demonstrate the writer seam during integration by driving dispatch over both first-store passes with one reading, then an invalid instant with exit 1 and no creation, and a bad cutoff with exit 2."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = """
+Accepted as a design fix. main holds the only production clock, Request::run takes it, and roundtrip compares whole entities at a fixed instant. Command::recompute returns Error, so Reject keeps exit 2. The named files hold every Command implementer (src/cli.rs, the probe in src/store/mod.rs, tests/concurrency.rs, tests/durability_crash.rs). The witnesses remain to be demonstrated during implementation, as routed. One small thing for then: the doc comment on Error in src/error.rs says "exactly these two classes, and no third"; reword it when Error::Clock joins the operational class.
+"""
+
+[[finding]]
+id = "F-3"
+status = "verified"
+severity = "minor"
+title = "Sampling before the lock lets --since miss a change with no clock rollback"
+detail = """
+Where: design section 2, "One reading per command"; section 3, first example.
+Evidence: Store::lock blocks with no timeout, and recovery runs after it. The reading is taken before both. Example: writer A samples 10:00:00 and waits for the lock. A reader queries at 10:00:05 and keeps that as its next cutoff. A commits at 10:00:06 with the stamp 10:00:00. The reader's next --since 10:00:05 omits A's change.
+Section 2 says lock contention can reverse the order of readings. Section 3 blames missed edits only on a clock that went backwards, so the caller-facing text would be wrong.
+Recommendation: prefer taking the one reading at the first evaluation that needs it, and keeping it for the command. That is under the lock for every write to an existing store, and still one injected reading (DEC-053). Only the first write to an absent store would sample before the lock. If the early sample stays, section 3, the guide and docs/cli.md must name lock waiting as a second cause.
+"""
+disposition = "fix-now"
+response = "Sample on first recompute, under lock for an existing store. Cache across the absent-store precheck and locked pass. Sections 2 and 3 name the remaining publication delay and cutoff risk."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Sample on first recompute, under lock for an existing store. Cache across the absent-store precheck and locked pass. Sections 2 and 3 name the remaining publication delay and cutoff risk."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "The reading is taken at first evaluation, under the lock for an existing store. The caller-facing wording is raised as F-8."
+
+[[finding]]
+id = "F-4"
+status = "verified"
+severity = "minor"
+title = "The joint $in rule refuses queries that are accepted today, and has no wording"
+detail = """
+Where: design section 3, "Refusing impossible conditions", step 1: "require one member satisfying the entire conjunction".
+Evidence: contradiction() in src/predicate.rs tests $contains and $refers separately against the $in members that survive $ne. Run on 0.5.0, this where has a witness for each condition but none for both, and answers empty with exit 0:
+{"v":{"$in":[["x",{"rec_id":"a"}],["y",{"rec_id":"b"}]],"$contains":"x","$refers":"b"}}
+Under step 1 it becomes exit 2, although it uses no new operator. DEC-027's rule ("some member of S must satisfy every other condition") supports that, so the current code is arguably the defect. The design does not mention the change, and says it preserves existing diagnostic precedence.
+The existing sentences each name one operator, so none describes a joint failure. The design gives no sentence for it, nor the place of the new range checks among $ne, $in, $contains and $refers.
+Recommendation: state the behaviour change, give the joint sentence and the full check order, and add this query as a witness.
+"""
+disposition = "fix-now"
+response = "Preserved independent witnesses after exclusion and existing operator precedence. Section 3 adds range wording and the original split-witness exit-0 regression case."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Preserved independent witnesses after exclusion and existing operator precedence. Section 3 adds range wording and the original split-witness exit-0 regression case."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "The order and wording match contradiction() in src/predicate.rs, and the split-witness query keeps exit 0 with a witness."
+
+[[finding]]
+id = "F-5"
+status = "verified"
+severity = "minor"
+title = "The change query is capped at 100 rows and the design never says so"
+detail = """
+Where: design section 3, the opening example and "newest first across the entire store"; the query witnesses; the guide row in section 4.
+Evidence: DEFAULT_LIMIT is 100 in src/spec.rs and applies after ordering. With rec_updated:desc, more than 100 changes returns the newest 100 and drops the oldest.
+Consequence: a caller who then moves the cutoff to the newest time seen never reads the dropped changes. The reply does report truncated: true, so this is not silent, but the taught call is the one that meets it, and one large declare can exceed 100 entities sharing one second.
+Recommendation: teach --limit or a check of `truncated` beside the example, and add a witness with more than 100 changed entities. Correct "across the entire store".
+"""
+disposition = "fix-now"
+response = "Both taught queries now state the 100-row default, omitted oldest match, truncation check and larger limit. Added the 101-row witness."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Both taught queries now state the 100-row default, omitted oldest match, truncation check and larger limit. Added the 101-row witness."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "The cap, the truncation check and the 101-row witness are stated."
+
+[[finding]]
+id = "F-6"
+status = "verified"
+severity = "minor"
+title = "One reservation rule is enforced at five sites"
+detail = """
+Where: design section 2, "Refuse caller operations before merging".
+Evidence: the design guards entity::hoist, Append::new, Replace::new, Decl::set and the operations entering the fold. Every write reaches declare::apply, which calls fold first, before any write set exists. For declare, normalize and apply run back to back in one recompute, so a fold guard gives the same exit code and the same atomic refusal as a hoist guard. Decl::set is called only by append and replace, whose constructors already refuse.
+Inference: hoist and Decl::set add no protection. They affect only which error is reported when a request has several defects.
+Recommendation: keep the fold guard, which no core caller can bypass, and the two constructor guards, which refuse before the store is opened. Drop the other two, or state the error precedence that needs them.
+"""
+disposition = "fix-now"
+response = "Section 2 keeps fold and the two target constructors. Removed extraction and single-field constructor checks. The fold examines the operation key before merging."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Section 2 keeps fold and the two target constructors. Removed extraction and single-field constructor checks. The fold examines the operation key before merging."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "The fold and the two constructors remain. Every declaration reaches the fold before a write set exists."
+
+[[finding]]
+id = "F-7"
+status = "verified"
+severity = "nit"
+title = "The unverified premise can be checked, and two sentences need repair"
+detail = """
+1. Section 1 says no inventory established that David's stores avoid both names, and section 4 calls this the one unverified premise. A read-only search of David's home directory (7 levels deep, one filesystem, .cache skipped) found 57 stores and no file containing "rec_created" or "rec_updated" as a key. All 57 are .smut directories from before the rename; it found no .receptacle directory. This supports the assumption within that search. Record the result instead of "no inventory".
+2. Section 4, "General comparisons": "Ensure a before-only legacy field cannot satisfy a missing update condition" has no clear meaning. If it means that an entity without rec_updated fails every range on it, $lt included, say that.
+3. Section 3 introduces the examples as asking for "the same notes", but neither call filters by type. They return every changed entity.
+"""
+disposition = "fix-now"
+response = "Recorded the corrected reviewer count of 58 pre-rename stores and the search limitations as reported evidence. Fixed the example population and all four missing-field comparisons."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Recorded the corrected reviewer count of 58 pre-rename stores and the search limitations as reported evidence. Fixed the example population and all four missing-field comparisons."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "The count is corrected to 58 with its limits, and both sentences are repaired."
+
+[[finding]]
+id = "F-8"
+status = "verified"
+severity = "minor"
+title = "Two caller-facing statements do not match the revised design"
+detail = """
+1. Guide scope for contradictions. DEC-027 requires the guide to name the contradictions that stay silent. Section 3 now leaves contradictory unpinned ranges, and separately witnessed $in conditions, as exit 0 with no rows. The learn and docs/cli.md row in section 4 does not ask for that to be taught. Add it.
+2. Lock-wait caveat. Section 3 says "A command that started before the cutoff can publish afterwards, especially on initialisation", and asks learn and docs/cli.md to teach this. After the F-3 fix, a write to an existing store samples under the lock, and every reader takes the same lock. With an accurate clock, a reader at a later time therefore sees that write. The gap remains only for a declare that began when no store existed. Section 2 says this correctly. Limit the section 3 sentence to that case. It does not merit guide space beside the limit; clock rollback is the caveat callers need.
+"""
+disposition = "fix-now"
+response = "Sections 3 and 4 require both guides to name unpinned crossed bounds and separate membership witnesses as silent empty answers. Only declare can precheck an absent store. The publication race is scoped to that precheck. Guides teach rollback and truncation, leaving the lock detail in the design."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Sections 3 and 4 require both guides to name unpinned crossed bounds and separate membership witnesses as silent empty answers. Only declare can precheck an absent store. The publication race is scoped to that precheck. Guides teach rollback and truncation, leaving the lock detail in the design."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Both guides now name the silent contradictions, and the lock-wait gap is limited to a declare that observed an absent store and left out of the guide work."
+
+# Findings are append-only `[[finding]]` tables, added by `review raise`.
+# Empty here at creation — a fresh review is Active, awaiting the raiser.
