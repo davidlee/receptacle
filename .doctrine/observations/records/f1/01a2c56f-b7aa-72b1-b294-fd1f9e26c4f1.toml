@@ -1,0 +1,18 @@
+schema = "doctrine.observation"
+schema_version = 1
+uid = "01a2c56f-b7aa-72b1-b294-fd1f9e26c4f1"
+recorded_at = "2026-12-30T05:32:42.794801737Z"
+kind = "friction"
+summary = "PHASE-05's list of expected test failures missed two tests"
+detail = "SL-013: PHASE-01 had added two tests pinning an unchanged rec_updated after an edit, which stamping reverses. The planning-time list of 17 predated them, so the worker stopped to ask."
+
+[facets.execution]
+schema_version = 1
+interface = "cli"
+interface_origin = "automatic"
+product_surface = "doctrine"
+product_surface_origin = "automatic"
+command = "observation record"
+command_origin = "automatic"
+repository_context = "primary"
+repository_context_origin = "automatic"

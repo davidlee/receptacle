@@ -126,6 +126,14 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
   `CREATED_TIME` and `UPDATED_TIME`, so the filter has no second literal (decided).
 - PHASE-04, the final gate ran with `TMPDIR` under `/var/tmp`, because something else on the host was creating `/tmp/.git`
   (decided).
+- PHASE-05, the three writers share one `Command` adapter, `Stamped`, in `src/cli.rs`, which owns the clock reading; each
+  writer supplies its batch. The design asks for one adapter; this also removes three near-identical impls (decided).
+- PHASE-05, two PHASE-01 assertions outside the planned 17 changed, in `tests/cli_contract.rs` and
+  `tests/compatibility.rs`. Both name the times and expected `rec_updated` to survive an edit, which EX-4 and DEC-057
+  reverse. They still compare `rec_created` exactly. No default-output assertion changed (decided).
+- PHASE-05, the clock is read and checked before the batch is computed, as sec-2 words it. So with an unrepresentable
+  clock, a declaration that is also invalid at that step exits 1, not 2 (decided).
+- PHASE-05, the test harness's stdin write can race a binary that exits without reading it: ISS-009 (deferred).
 
 ### PHASE-01 results
 
@@ -182,3 +190,25 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
 - Four mutation probes, run by the worker, each failed tests and were reverted: `$gt` for `$gte`; `rec_created` for
   `rec_updated`; the flag not passed on in `src/cli.rs`; always routing to `where`. Tie-breaking was not probed.
 - `src/learn.rs`, `docs/cli.md` and the README do not mention `--since` yet (PHASE-07).
+
+### PHASE-05 results
+
+- Two Sonnet workers, no Opus. Two code commits: `cda2885` (the error seam) and `1bb6163` (clock, stamping and
+  `docs/store-format.md`). `just check` exits 0 at each, with `TMPDIR` under `/var/tmp`.
+- `cda2885` read alone (VA-1): 19 lines in and 19 out, all signatures, tails and imports. No assertion or message changed.
+- RV-038 F-2 is demonstrated in process in `src/main.rs`: `a_first_write_reads_the_clock_once` and
+  `an_unrepresentable_clock_exits_one_and_writes_nothing`, which holds the bad cutoff as its exit-2 control.
+- `common::take_time(&mut entity, name)` removes a time a subprocess recorded and checks its shape. `run_json_at` in
+  `tests/roundtrip.rs` runs a request at a chosen instant. In-process tests in `src/main.rs` use a clock that panics if read.
+- The planned list of 17 breakages held, plus the two PHASE-01 assertions in the autonomy log.
+- Sampling after the lock is taken on an existing store is not tested here; it is PHASE-06's.
+- Mutation probes (VA-1), run by the worker and edited back:
+
+| Probe | Failed |
+| --- | --- |
+| stamp before the equality branch | 7 in `src/declare.rs` (2 of them properties), 2 in `tests/roundtrip.rs`; more when the real clock crosses a second |
+| read the clock on every evaluation | `a_first_write_reads_the_clock_once`, which also shows that both passes ran |
+| set `rec_created` on an update | 7 in `src/declare.rs`, 5 in `tests/roundtrip.rs`, 1 in `tests/cli_contract.rs`, 1 in `tests/compatibility.rs` |
+
+- During the first probe `an_empty_r_line_renders_the_empty_specification` failed once in one feature run. The worker could
+  not reproduce it in 30 runs. Reading the harness suggests a broken pipe on stdin; that cause is inferred.

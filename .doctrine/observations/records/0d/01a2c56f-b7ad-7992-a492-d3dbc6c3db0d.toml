@@ -1,0 +1,18 @@
+schema = "doctrine.observation"
+schema_version = 1
+uid = "01a2c56f-b7ad-7992-a492-d3dbc6c3db0d"
+recorded_at = "2026-12-30T05:32:42.797728213Z"
+kind = "friction"
+summary = "A mutation probe that fails a property test leaves proptest-regressions/ in the worktree"
+detail = "SL-013 PHASE-05: the seed file is untracked and not ignored, so it must be removed by hand after a probe."
+
+[facets.execution]
+schema_version = 1
+interface = "cli"
+interface_origin = "automatic"
+product_surface = "doctrine"
+product_surface_origin = "automatic"
+command = "observation record"
+command_origin = "automatic"
+repository_context = "primary"
+repository_context_origin = "automatic"
