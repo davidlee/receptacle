@@ -1,0 +1,18 @@
+schema = "doctrine.observation"
+schema_version = 1
+uid = "01a2c566-d4f2-7493-94e5-526e229c5b59"
+recorded_at = "2026-12-30T05:23:00.466400772Z"
+kind = "friction"
+summary = "A transient /tmp/.git reddens just check"
+detail = "SL-013 PHASE-04: tests/conventions.rs and conventions::tests panic when /tmp/.git exists. It appeared for moments beside .codex, .agents and codex-bwrap-synthetic-mount-targets-1000, so a concurrent Codex sandbox is the likely source. Run the gate with TMPDIR outside /tmp and outside any checkout, e.g. a fresh directory under /var/tmp."
+
+[facets.execution]
+schema_version = 1
+interface = "cli"
+interface_origin = "automatic"
+product_surface = "doctrine"
+product_surface_origin = "automatic"
+command = "observation record"
+command_origin = "automatic"
+repository_context = "primary"
+repository_context_origin = "automatic"

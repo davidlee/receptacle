@@ -122,6 +122,10 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
 - PHASE-01, a traversal's `edges` still names the field a reference sits under, so a legacy reference stored under a reserved name shows that name, not its value. The design does not mention it; left as is, for audit (deferred).
 - PHASE-03, `time` is used through its built-in RFC 3339 format, so `macros` stays off. A cutoff's byte shape is checked
   first, and it must format back to itself, which refuses second 60 (decided).
+- PHASE-04, a bad cutoff reuses `Reject::UnreadableToken`, and `RESERVED_TIMES` now lists two named constants,
+  `CREATED_TIME` and `UPDATED_TIME`, so the filter has no second literal (decided).
+- PHASE-04, the final gate ran with `TMPDIR` under `/var/tmp`, because something else on the host was creating `/tmp/.git`
+  (decided).
 
 ### PHASE-01 results
 
@@ -164,3 +168,17 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
 - Three mutation probes, run by the worker, each failed a test and were reverted: truncating toward zero, dropping the
   shape check, dropping the format-back check.
 - Tests build year 10000 from the epoch with checked addition. They have not been run on macOS.
+
+### PHASE-04 results
+
+- One Sonnet worker, no Opus. `just check` exits 0 with `TMPDIR` set to a fresh directory under `/var/tmp`.
+- With the default `TMPDIR` the gate failed once for the worker and once for the orchestrator (eight tests in
+  `tests/conventions.rs`), each time saying it found `/tmp/.git`. That entry came and went beside `.codex`, `.agents` and
+  `codex-bwrap-synthetic-mount-targets-1000`, so a concurrent Codex sandbox is the likely source. No code here is involved.
+- `Filter::add_since` in `src/dsl.rs`, read after `--refers` and before `--from`. The refusal reads `cannot read "<value>":
+  --since takes a date YYYY-MM-DD or a time YYYY-MM-DDTHH:MM:SSZ, both UTC`.
+- The exit-2 control for RV-038 F-2 is `a_bad_cutoff_is_refused_before_the_store` in `tests/cli_contract.rs`. In the same
+  test a good cutoff against the missing store exits 1.
+- Four mutation probes, run by the worker, each failed tests and were reverted: `$gt` for `$gte`; `rec_created` for
+  `rec_updated`; the flag not passed on in `src/cli.rs`; always routing to `where`. Tie-breaking was not probed.
+- `src/learn.rs`, `docs/cli.md` and the README do not mention `--since` yet (PHASE-07).
