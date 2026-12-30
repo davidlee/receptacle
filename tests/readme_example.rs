@@ -499,7 +499,7 @@ fn every_readme_link_is_absolute_or_an_anchor() {
     }
 
     assert!(
-        checked >= 3,
+        checked >= 2,
         "the README still carries its links: {checked}"
     );
 }

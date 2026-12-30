@@ -11,10 +11,10 @@ keywords = ["json", "graph", "cli", "markdown", "notes"]
 categories = ["command-line-utilities", "database"]
 # Project governance, the implementation brief, the Nix devshell and the CI
 # harness are not part of the crate; the code, its tests, its documents, the gate
-# they are held to (`justfile`) and the README image are. `rust-toolchain.toml`
+# they are held to (`justfile`) are. `rust-toolchain.toml`
 # is excluded on purpose: shipped inside the tarball it would pin a downstream
 # `cargo install` to a beta compiler.
-exclude = [".doctrine/", ".pi/", ".github/", "AGENTS.md", "receptacle-implementation-brief.org", "receptacle.jpg", "flake.nix", "flake.lock", "rust-toolchain.toml"]
+exclude = [".doctrine/", ".pi/", ".github/", "AGENTS.md", "receptacle-implementation-brief.org", "flake.nix", "flake.lock", "rust-toolchain.toml"]
 
 [lib]
 name = "receptacle"

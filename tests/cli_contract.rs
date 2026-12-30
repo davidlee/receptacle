@@ -461,8 +461,9 @@ fn help_and_version_exit_zero_and_touch_no_store() {
     // `tests/readme_example.rs` grew the harness that executes its transcripts, so
     // the binary is 0.2.1's binary and the bump is again a patch. Moved to 0.3.0
     // with the version bump in 04cce16, to 0.4.0 with the one in a3d3cf2,
-    // and to 0.4.1 when `append` joined the surface (IMP-023): additive, so a patch.
-    assert_eq!(version.stdout, "receptacle 0.4.1\n");
+    // to 0.4.1 when `append` joined the surface (IMP-023): additive, so a patch,
+    // and to 0.5.0 with the version bump in 09defeb, after the rename to `receptacle`.
+    assert_eq!(version.stdout, "receptacle 0.5.0\n");
 
     assert!(
         !scratch.has_store(),
