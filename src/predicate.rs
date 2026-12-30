@@ -5,8 +5,9 @@
 //! (DEC-046). Which is [`crate::select`]'s business: the whole surface here is one
 //! JSON [`Value`] in and a `bool` out. There is no coercion, regex,
 //! JSONPath, nested-field syntax or executable predicate: a field name addresses
-//! a top-level member of the object, and the six operators plus the three
-//! clauses are the whole language.
+//! a top-level member of the object, and the ten operators (`$eq`, `$ne`, `$in`,
+//! `$exists`, `$contains`, `$refers`, `$gt`, `$gte`, `$lt`, `$lte`) plus the
+//! three clauses are the whole language.
 //!
 //! This module and everything it reaches touch neither the store, nor the clock,
 //! nor the filesystem (VA-1): there is no `crate::store`, no `std::fs` and no
@@ -18,10 +19,13 @@
 //! object: a literal object carrying operator-shaped keys is reachable only as
 //! an explicit `$eq` operand.
 
-use serde_json::{Map, Value};
+use std::cmp::Ordering;
+
+use serde_json::{Map, Number, Value};
 
 use crate::entity::references;
 use crate::error::Reject;
+use crate::numeric;
 
 /// A predicate over one entity's top-level fields (§6.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +57,50 @@ pub enum Condition {
     /// Holding a reference to one of these ids, at any depth of the field: the
     /// rule a walk follows, so a filter and a traversal agree on what refers.
     Refers(Vec<String>),
+    /// Of the limit's type, and on the admitted side of it.
+    Bound {
+        side: Side,
+        inclusive: bool,
+        limit: Limit,
+    },
+}
+
+/// Which side of its limit a bound admits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// The limit is a lower bound.
+    Above,
+    /// The limit is an upper bound.
+    Below,
+}
+
+/// A bound's operand: the two JSON types that have an order here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Limit {
+    Number(Number),
+    String(String),
+}
+
+impl Limit {
+    fn new(operand: &Value) -> Option<Self> {
+        match operand {
+            Value::Number(number) => Some(Self::Number(number.clone())),
+            Value::String(text) => Some(Self::String(text.clone())),
+            _ => None,
+        }
+    }
+
+    /// How `value` orders against this limit; `None` across types, which have no
+    /// order here. Strings compare by their UTF-8 bytes.
+    fn order(&self, value: &Value) -> Option<Ordering> {
+        match (value, self) {
+            (Value::Number(value), Self::Number(limit)) => Some(numeric::compare(value, limit)),
+            (Value::String(value), Self::String(limit)) => {
+                Some(value.as_bytes().cmp(limit.as_bytes()))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The operators a field condition may use, before their operands are read.
@@ -63,6 +111,7 @@ enum Operator {
     Exists,
     Contains,
     Refers,
+    Bound(Side, bool),
 }
 
 impl Operator {
@@ -76,6 +125,10 @@ impl Operator {
             "$exists" => Some(Self::Exists),
             "$contains" => Some(Self::Contains),
             "$refers" => Some(Self::Refers),
+            "$gt" => Some(Self::Bound(Side::Above, false)),
+            "$gte" => Some(Self::Bound(Side::Above, true)),
+            "$lt" => Some(Self::Bound(Side::Below, false)),
+            "$lte" => Some(Self::Bound(Side::Below, true)),
             _ => None,
         }
     }
@@ -226,6 +279,13 @@ fn parse_condition(name: &str, operand: &Value) -> Result<Condition, Reject> {
         Operator::Refers => ids(operand)
             .map(Condition::Refers)
             .ok_or_else(|| invalid_predicate(name, "an id or an array of ids")),
+        Operator::Bound(side, inclusive) => Limit::new(operand)
+            .map(|limit| Condition::Bound {
+                side,
+                inclusive,
+                limit,
+            })
+            .ok_or_else(|| invalid_predicate(name, "a number or a string")),
     }
 }
 
@@ -299,9 +359,15 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
         return Some("$exists: false beside any other condition".to_owned());
     }
 
+    let mut ranked: Vec<_> = conditions
+        .iter()
+        .filter_map(|condition| Some((condition.rank()?, condition)))
+        .collect();
+    ranked.sort_by_key(|((place, _), _)| *place);
+
     // 3. `$eq` pins the field to one value, so the rest is decided by evaluating
-    //    it, in the fixed `$ne`, `$in`, `$contains`, `$refers` order.
-    //    `$exists:true` cannot fail on a present value, so it needs no sentence.
+    //    it: `$ne`, `$in`, then the ranked operators. `$exists:true` cannot fail
+    //    on a present value, so it needs no sentence.
     if let Some(pinned) = conditions.iter().find_map(|condition| match condition {
         Condition::Eq(value) => Some(value),
         _ => None,
@@ -320,21 +386,16 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
             return Some("$in does not list the $eq value".to_owned());
         }
 
-        if failed(|condition| matches!(condition, Condition::Contains(_))) {
-            return Some("$contains is not satisfied by the $eq value".to_owned());
-        }
-
-        if failed(|condition| matches!(condition, Condition::Refers(_))) {
-            return Some("$refers is not satisfied by the $eq value".to_owned());
-        }
-
-        return None;
+        return ranked
+            .iter()
+            .find(|(_, condition)| !condition.holds(Some(pinned)))
+            .map(|((_, operator), _)| format!("{operator} is not satisfied by the $eq value"));
     }
 
     // 4. `$in` bounds the field to a finite set, so some member of it must
     //    survive the remaining conditions. With neither `$eq` nor `$in` the
-    //    field is unbounded and nothing is provable — `$contains` and `$refers`
-    //    included.
+    //    field is unbounded and nothing is provable, crossed bounds included.
+    //    Each condition may find its witness in a different member.
     let members = conditions.iter().find_map(|condition| match condition {
         Condition::In(values) => Some(values),
         _ => None,
@@ -351,25 +412,15 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
         return Some("$ne contradicts every value $in lists".to_owned());
     }
 
-    for condition in conditions {
-        let operator = match condition {
-            Condition::Contains(_) => "$contains",
-            Condition::Refers(_) => "$refers",
-            _ => continue,
-        };
-
-        if !members
-            .iter()
-            .filter(|member| survives(member))
-            .any(|member| condition.holds(Some(member)))
-        {
-            return Some(format!(
-                "{operator} is not satisfied by any value $in lists"
-            ));
-        }
-    }
-
-    None
+    ranked
+        .iter()
+        .find(|(_, condition)| {
+            !members
+                .iter()
+                .filter(|member| survives(member))
+                .any(|member| condition.holds(Some(member)))
+        })
+        .map(|((_, operator), _)| format!("{operator} is not satisfied by any value $in lists"))
 }
 
 /// Walks the parsed predicate carrying whether it must hold, and judges a
@@ -426,8 +477,8 @@ impl Condition {
     /// when the entity does not carry it.
     ///
     /// Missing is distinct from present-`null`: only `$exists` can hold of a
-    /// missing field, and its boolean decides. Equality is `serde_json`'s, so no
-    /// comparator is introduced here.
+    /// missing field, and its boolean decides. Equality is `serde_json`'s; only
+    /// the bounds order values, and there `1` and `1.0` are one.
     fn holds(&self, field: Option<&Value>) -> bool {
         match self {
             Condition::Eq(operand) => field.is_some_and(|value| value == operand),
@@ -455,6 +506,36 @@ impl Condition {
                             .any(|target| ids.iter().any(|id| id == target))
                     })
             }
+            Condition::Bound {
+                side,
+                inclusive,
+                limit,
+            } => field
+                .and_then(|value| limit.order(value))
+                .is_some_and(|order| match order {
+                    Ordering::Less => *side == Side::Below,
+                    Ordering::Equal => *inclusive,
+                    Ordering::Greater => *side == Side::Above,
+                }),
+        }
+    }
+
+    /// This condition's place among those `contradiction` judges after `$ne` and
+    /// `$in`, with the operator it names; `None` for the four decided earlier.
+    /// Exhaustive, so a new condition cannot be left out unnoticed.
+    fn rank(&self) -> Option<(u8, &'static str)> {
+        match self {
+            Condition::Contains(_) => Some((0, "$contains")),
+            Condition::Refers(_) => Some((1, "$refers")),
+            Condition::Bound {
+                side, inclusive, ..
+            } => Some(match (side, inclusive) {
+                (Side::Above, false) => (2, "$gt"),
+                (Side::Above, true) => (3, "$gte"),
+                (Side::Below, false) => (4, "$lt"),
+                (Side::Below, true) => (5, "$lte"),
+            }),
+            Condition::Eq(_) | Condition::Ne(_) | Condition::In(_) | Condition::Exists(_) => None,
         }
     }
 }
@@ -623,8 +704,8 @@ mod tests {
     fn parse_refuses_an_unknown_operator_at_either_level() {
         // §6.2: a name the language does not define is unknown at either level —
         // `$foo` at the predicate level, and the three clauses inside a condition
-        // object, because a clause is not an operator. The five operators out of
-        // place at the predicate level are refused as misplaced, not unknown.
+        // object, because a clause is not an operator. A defined operator out of
+        // place at the predicate level is refused as misplaced, not unknown.
         for (input, operator) in [
             (json!({"$foo": 1}), "$foo"),
             (json!({"x": {"$foo": 1}}), "$foo"),
@@ -974,5 +1055,169 @@ mod tests {
             .expect("an unbounded `$contains` is not provable either way");
         parse(&json!({ "f": { "$contains": "zzz", "$ne": 1 } }))
             .expect("`$ne` does not bound the field to a value");
+    }
+
+    const OPERATORS: [&str; 4] = ["$gt", "$gte", "$lt", "$lte"];
+
+    fn contradicted(conditions: Value) -> String {
+        match refused(json!({ "f": conditions })) {
+            Reject::ContradictoryFieldConditions { contradiction, .. } => contradiction,
+            other => panic!("expected a contradiction, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_bound_takes_only_a_number_or_a_string() {
+        for operator in OPERATORS {
+            for operand in [json!(null), json!(true), json!([1]), json!({"a": 1})] {
+                let condition = json!({ "f": { operator: operand } });
+
+                for input in [condition.clone(), json!({ "$not": condition })] {
+                    assert_eq!(
+                        refused(input.clone()),
+                        Reject::InvalidPredicateValue {
+                            operator: operator.to_owned(),
+                            expected: "a number or a string".to_owned(),
+                        },
+                        "{input}"
+                    );
+                }
+            }
+
+            // Out of place it is a defined operator, not an unknown name.
+            assert_eq!(
+                refused(json!({ operator: 1 })),
+                Reject::MisplacedPredicateOperator {
+                    operator: operator.to_owned(),
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_pinned_value_must_satisfy_each_bound() {
+        for (conditions, sentence) in [
+            (
+                json!({ "$eq": 2, "$gt": 2 }),
+                "$gt is not satisfied by the $eq value",
+            ),
+            (
+                json!({ "$eq": 2, "$gte": 3 }),
+                "$gte is not satisfied by the $eq value",
+            ),
+            (
+                json!({ "$eq": 2, "$lt": 2 }),
+                "$lt is not satisfied by the $eq value",
+            ),
+            (
+                json!({ "$eq": 2, "$lte": 1 }),
+                "$lte is not satisfied by the $eq value",
+            ),
+            // A bound never holds across types.
+            (
+                json!({ "$eq": "2", "$gt": 1 }),
+                "$gt is not satisfied by the $eq value",
+            ),
+            (
+                json!({ "$eq": 2, "$ne": 2, "$gt": 2 }),
+                "$eq and $ne are given the same value",
+            ),
+            (
+                json!({ "$eq": 2, "$in": [1], "$gt": 2 }),
+                "$in does not list the $eq value",
+            ),
+        ] {
+            assert_eq!(contradicted(conditions.clone()), sentence, "{conditions}");
+        }
+    }
+
+    #[test]
+    fn some_listed_value_must_satisfy_each_bound() {
+        for (conditions, sentence) in [
+            (
+                json!({ "$in": [1, 2], "$gt": 2 }),
+                "$gt is not satisfied by any value $in lists",
+            ),
+            (
+                json!({ "$in": [1, 2], "$gte": 3 }),
+                "$gte is not satisfied by any value $in lists",
+            ),
+            (
+                json!({ "$in": [1, 2], "$lt": 1 }),
+                "$lt is not satisfied by any value $in lists",
+            ),
+            (
+                json!({ "$in": [1, 2], "$lte": 0 }),
+                "$lte is not satisfied by any value $in lists",
+            ),
+            // Only the members `$ne` leaves are witnesses.
+            (
+                json!({ "$in": [1, 9], "$ne": 9, "$gt": 2 }),
+                "$gt is not satisfied by any value $in lists",
+            ),
+            (
+                json!({ "$in": [9], "$ne": 9, "$gt": 2 }),
+                "$ne contradicts every value $in lists",
+            ),
+        ] {
+            assert_eq!(contradicted(conditions.clone()), sentence, "{conditions}");
+        }
+    }
+
+    #[test]
+    fn the_first_failed_operator_in_the_fixed_order_is_named_however_they_are_listed() {
+        // Every condition here fails of "a". Dropping them from the front, one at
+        // a time, walks the whole order. A JSON object cannot permute its keys,
+        // so the condition list is reversed directly.
+        let order = [
+            ("$contains", json!("zz")),
+            ("$refers", json!("b")),
+            ("$gt", json!("b")),
+            ("$gte", json!("b")),
+            ("$lt", json!("a")),
+            ("$lte", json!("0")),
+        ];
+
+        for (pin, operand, ending) in [
+            ("$eq", json!("a"), "the $eq value"),
+            ("$in", json!(["a"]), "any value $in lists"),
+        ] {
+            for start in 0..order.len() {
+                let mut members = Map::from_iter([(pin.to_owned(), operand.clone())]);
+                members.extend(
+                    order[start..]
+                        .iter()
+                        .map(|(name, value)| ((*name).to_owned(), value.clone())),
+                );
+                let mut conditions = members
+                    .iter()
+                    .map(|(name, value)| parse_condition(name, value).expect("a valid operand"))
+                    .collect::<Vec<_>>();
+                let sentence = format!("{} is not satisfied by {ending}", order[start].0);
+
+                assert_eq!(contradiction(&conditions), Some(sentence.clone()));
+                conditions.reverse();
+                assert_eq!(contradiction(&conditions), Some(sentence));
+            }
+        }
+    }
+
+    #[test]
+    fn a_bound_is_refused_only_where_it_cannot_be_witnessed_and_is_demanded() {
+        for conditions in [
+            json!({ "$eq": 2, "$gte": 2, "$lte": 2 }),
+            // Each condition finds its own witness.
+            json!({ "$in": [1, 9], "$gt": 2, "$lt": 8 }),
+            // Crossed bounds with nothing to bound the field: false, not refused.
+            json!({ "$gt": 8, "$lt": 2 }),
+            json!({ "$ne": 1, "$gt": 8, "$lt": 2 }),
+        ] {
+            parse(&json!({ "f": conditions })).expect("not provably impossible");
+        }
+
+        let impossible = json!({ "n": { "$eq": 2, "$gt": 2 } });
+        refused(impossible.clone());
+        parse(&json!({ "$not": impossible })).expect("one negation undemands the field");
+        refused(json!({ "$not": { "$not": impossible } }));
     }
 }

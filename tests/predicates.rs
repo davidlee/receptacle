@@ -12,8 +12,7 @@
 //! behaviour and the message text a user sees, because the refusal variants are
 //! the implementation's to choose.
 //!
-//! Three cases run the binary — `a_malformed_predicate_…`, `a_misplaced_operator_…`
-//! and `a_where_query_…` — because the properties they fix are process-level
+//! Some cases run the binary, because the properties they fix are process-level
 //! promises no in-crate call can see: "the whole request is validated before the
 //! store is opened" (EX-6), the refusal's exact stderr line, and "a valid `where`
 //! returns the filtered objects".
@@ -23,7 +22,7 @@ use receptacle::spec;
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, parse, receptacle, store};
+use common::{Scratch, hand_built, parse, receptacle, store};
 
 fn selected<'a>(selection: &'a Selection<'a>) -> Vec<&'a str> {
     selection.ids.iter().map(|id| id.as_str()).collect()
@@ -313,8 +312,8 @@ fn an_in_or_exists_operand_of_the_wrong_shape_is_refused() {
 fn an_unknown_operator_and_a_clause_inside_a_field_condition_are_refused() {
     // §6.2: a `$` key the language does not define is an unknown operator at
     // either level — `$foo` at the predicate level, and all three clauses inside a
-    // condition object, because a clause is not a field operator. The five
-    // operators out of place at the predicate level are a different refusal:
+    // condition object, because a clause is not a field operator. A defined
+    // operator out of place at the predicate level is a different refusal:
     // misplaced, not unknown. Both refusals name the key that caused them.
     //
     // Discharged by `sibling_keys_and_nested_not_hold_conjunctively`, which
@@ -631,4 +630,166 @@ fn a_where_query_through_the_cli_returns_the_filtered_objects() {
             "truncation_reasons": []
         })
     );
+}
+
+// ── range bounds: `$gt`, `$gte`, `$lt`, `$lte` ──────────────────────────────
+
+/// One field across both ordered domains and every other shape. Ids sort in the
+/// order listed, which is the order an answer comes back in.
+fn ranged() -> Vec<Value> {
+    let mut entities: Vec<Value> = [
+        ("n1", json!(-2)),
+        ("n2", json!(-1.5)),
+        ("n3", json!(0)),
+        ("n4", json!(1)),
+        ("n5", json!(1.0)),
+        ("n6", json!(2)),
+        ("n7", json!(9007199254740992_u64)),
+        ("n8", json!(9007199254740992.0_f64)),
+        ("n9", json!(9007199254740993_u64)),
+        ("s1", json!("1")),
+        ("s2", json!("B")),
+        ("s3", json!("a")),
+        ("s4", json!("ab")),
+        ("s5", json!("z")),
+        ("s6", json!("é")),
+        ("x1", json!(null)),
+        ("x2", json!(true)),
+        ("x3", json!([1])),
+        ("x4", json!(["a"])),
+        ("x5", json!({"a": 1})),
+    ]
+    .into_iter()
+    .map(|(id, v)| json!({"rec_id": id, "v": v}))
+    .collect();
+    entities.push(json!({"rec_id": "x6"}));
+
+    entities
+}
+
+#[test]
+fn a_bound_selects_like_typed_values_on_its_side_of_the_operand() {
+    let cases: &[(Value, &[&str])] = &[
+        (json!({"$gt": 1}), &["n6", "n7", "n8", "n9"]),
+        (json!({"$gte": 1}), &["n4", "n5", "n6", "n7", "n8", "n9"]),
+        (json!({"$lt": 1}), &["n1", "n2", "n3"]),
+        (json!({"$lte": 1}), &["n1", "n2", "n3", "n4", "n5"]),
+        // `1.0` bounds as `1` does, though `$eq` tells them apart.
+        (json!({"$gte": 1.0}), &["n4", "n5", "n6", "n7", "n8", "n9"]),
+        (json!({"$lte": 1.0}), &["n1", "n2", "n3", "n4", "n5"]),
+        (json!({"$eq": 1}), &["n4"]),
+        // Negatives.
+        (
+            json!({"$gt": -2}),
+            &["n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9"],
+        ),
+        (json!({"$gte": -1.5, "$lt": 0}), &["n2"]),
+        (json!({"$lte": -1.5}), &["n1", "n2"]),
+        (json!({"$lt": -2}), &[]),
+        // Around 2^53, where rounding through `f64` would merge neighbours.
+        (json!({"$gt": 9007199254740992_u64}), &["n9"]),
+        (json!({"$gt": 9007199254740992.0_f64}), &["n9"]),
+        (json!({"$gte": 9007199254740992_u64}), &["n7", "n8", "n9"]),
+        (
+            json!({"$lt": 9007199254740992_u64}),
+            &["n1", "n2", "n3", "n4", "n5", "n6"],
+        ),
+        (
+            json!({"$lte": 9007199254740992.0_f64}),
+            &["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"],
+        ),
+        (json!({"$gte": 9007199254740993_u64}), &["n9"]),
+        (
+            json!({"$lt": 9007199254740993_u64}),
+            &["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"],
+        ),
+        (json!({"$gt": 9007199254740993_u64}), &[]),
+        // Strings, by UTF-8 bytes: capitals before lower case, and `é` after `z`.
+        (json!({"$gt": "a"}), &["s4", "s5", "s6"]),
+        (json!({"$gte": "a"}), &["s3", "s4", "s5", "s6"]),
+        (json!({"$lt": "a"}), &["s1", "s2"]),
+        (json!({"$lte": "a"}), &["s1", "s2", "s3"]),
+        (json!({"$gt": "z"}), &["s6"]),
+        (json!({"$lt": "é"}), &["s1", "s2", "s3", "s4", "s5"]),
+    ];
+
+    for (condition, expected) in cases {
+        assert_eq!(
+            selected_ids(&ranged(), json!({"where": {"v": condition}})),
+            *expected,
+            "{condition}"
+        );
+    }
+}
+
+#[test]
+fn negating_a_bound_keeps_everything_it_failed() {
+    // Absent and other-typed fields fail the condition, so `$not` admits them.
+    assert_eq!(
+        selected_ids(&ranged(), json!({"where": {"$not": {"v": {"$gte": -2}}}})),
+        [
+            "s1", "s2", "s3", "s4", "s5", "s6", "x1", "x2", "x3", "x4", "x5", "x6"
+        ]
+    );
+}
+
+#[test]
+fn an_impossible_or_ill_typed_bound_is_refused_before_the_store() {
+    // There is no store, so reaching it would exit 1.
+    let scratch = Scratch::new();
+
+    for (specification, named) in [
+        (
+            r#"{"where":{"n":{"$eq":2,"$gt":2}}}"#,
+            "field n cannot be satisfied: $gt is not satisfied by the $eq value",
+        ),
+        (
+            r#"{"where":{"n":{"$in":[1,2],"$gte":3}}}"#,
+            "field n cannot be satisfied: $gte is not satisfied by any value $in lists",
+        ),
+        (r#"{"where":{"n":{"$lt":null}}}"#, "$lt"),
+        (r#"{"where":{"$not":{"n":{"$lte":[1]}}}}"#, "$lte"),
+    ] {
+        let refused = receptacle(&scratch, &["query", specification]);
+
+        assert_eq!(refused.code, 2, "{specification}: {}", refused.stderr);
+        assert_eq!(refused.stdout, "", "{specification}");
+        assert!(
+            refused.stderr.contains(named),
+            "{specification}: {}",
+            refused.stderr
+        );
+    }
+}
+
+#[test]
+fn bounds_that_are_not_provably_impossible_answer_with_exit_zero() {
+    let scratch = hand_built(json!([
+        {"rec_id": "a", "n": 1},
+        {"rec_id": "b", "n": 2},
+        {"rec_id": "c", "n": 9, "v": ["x", {"rec_id": "a"}]},
+    ]));
+
+    for (specification, expected) in [
+        // Each bound has its own `$in` witness, and no value has both.
+        (
+            r#"{"where":{"n":{"$in":[1,9],"$gt":2,"$lt":8}}}"#,
+            json!([]),
+        ),
+        (r#"{"where":{"n":{"$gt":8,"$lt":2}}}"#, json!([])),
+        (
+            r#"{"where":{"v":{"$in":[["x",{"rec_id":"a"}],["y",{"rec_id":"b"}]],"$contains":"x","$refers":"b"}}}"#,
+            json!([]),
+        ),
+        // One negation leaves the field undemanded.
+        (
+            r#"{"where":{"$not":{"n":{"$eq":2,"$gt":2}}},"select":[]}"#,
+            json!([{"rec_id": "a"}, {"rec_id": "b"}, {"rec_id": "c"}]),
+        ),
+    ] {
+        let answered = receptacle(&scratch, &["query", specification]);
+
+        assert_eq!(answered.code, 0, "{specification}: {}", answered.stderr);
+        assert_eq!(answered.json()["objects"], expected, "{specification}");
+    }
 }
