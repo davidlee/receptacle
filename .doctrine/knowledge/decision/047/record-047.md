@@ -9,3 +9,9 @@ anything, so reconsider it if one appears.
 
 `changes[]` was also where DEC-027, IMP-008, IMP-010 and IMP-011 would put a future
 authoring advisory. If one is revived it needs a new home in the receipt.
+
+
+> **Amended 2026-12-30 (DEC-055, for SL-013).** `previous` omits the root fields
+> `rec_created` and `rec_updated`; it held each updated entity in full before. Receptacle
+> maintains both and refuses them from callers, so an entry printed with them could not
+> be declared again. The same names inside an embedded object are kept.
