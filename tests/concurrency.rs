@@ -17,7 +17,7 @@ use std::process::{Child, Output, Stdio};
 use serde_json::{Value, json};
 
 use receptacle::declare::{Entities, WriteSet};
-use receptacle::error::Reject;
+use receptacle::error::Error;
 use receptacle::id::{Id, IdSource, Occupied};
 use receptacle::store::journal::{COMMIT_STATE, MANIFEST_FORMAT_VERSION};
 use receptacle::store::{
@@ -489,7 +489,7 @@ impl Command for StalePrecheck<'_> {
         true
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Error> {
         if self.passes.is_empty() {
             // Step 2: the store does not exist yet, and this snapshot is empty.
             assert!(

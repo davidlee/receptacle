@@ -419,7 +419,7 @@ pub trait Command {
     /// Steps 2 and 7: compute against a snapshot. Step 2 runs against an empty
     /// snapshot and is never authoritative; step 7 runs against the validated one
     /// and is.
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Self::Value>, Reject>;
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Self::Value>, Error>;
 
     /// Step 9: the bytes this command writes to stdout, prepared in full while
     /// the lock is still held (§5.3).
@@ -970,7 +970,7 @@ use serde_json::Value;
 
 use crate::declare::{Entities, WriteSet};
 use crate::entity::{ENTITY_ID, reference_id};
-use crate::error::{Error, Reject, StoreError};
+use crate::error::{Error, StoreError};
 use crate::store::boundary::Boundary;
 use crate::store::fs as durable;
 use crate::store::index::Index;
@@ -1341,7 +1341,7 @@ mod store_tests {
             self.creates
         }
 
-        fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<usize>, Reject> {
+        fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<usize>, Error> {
             Ok(self.probe(snapshot))
         }
 

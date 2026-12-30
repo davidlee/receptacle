@@ -29,7 +29,7 @@ use std::process::{Command as Process, ExitStatus};
 use serde_json::{Value, json};
 
 use receptacle::declare::WriteSet;
-use receptacle::error::Reject;
+use receptacle::error::Error;
 use receptacle::id::Id;
 use receptacle::store::boundary::Boundary;
 use receptacle::store::fault;
@@ -219,7 +219,7 @@ impl Command for Batch {
         true
     }
 
-    fn recompute(&mut self, _snapshot: &Snapshot) -> Result<Computed<()>, Reject> {
+    fn recompute(&mut self, _snapshot: &Snapshot) -> Result<Computed<()>, Error> {
         Ok(Computed {
             write_set: self.write_set.clone(),
             value: (),
@@ -242,7 +242,7 @@ impl Command for Read {
         false
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<usize>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<usize>, Error> {
         Ok(Computed {
             write_set: WriteSet::default(),
             value: snapshot.entities().len(),

@@ -120,10 +120,10 @@ impl Command for Declare {
         true
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
         let batch = declare::normalize(snapshot.entities(), &self.input, &mut self.ids)?;
 
-        receipt(snapshot, batch, self.compact)
+        Ok(receipt(snapshot, batch, self.compact)?)
     }
 
     fn prepare_output(&self, value: Self::Value) -> String {
@@ -147,10 +147,10 @@ impl Command for Append {
         false
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
         let batch = self.append.declaration(snapshot.entities())?;
 
-        receipt(snapshot, batch, self.compact)
+        Ok(receipt(snapshot, batch, self.compact)?)
     }
 
     fn prepare_output(&self, value: Self::Value) -> String {
@@ -174,10 +174,10 @@ impl Command for Replace {
         false
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
         let batch = self.replace.declaration(snapshot.entities())?;
 
-        receipt(snapshot, batch, self.compact)
+        Ok(receipt(snapshot, batch, self.compact)?)
     }
 
     fn prepare_output(&self, value: Self::Value) -> String {
@@ -208,7 +208,7 @@ impl Command for Query {
         false
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
         let selection = select::select(snapshot.entities(), &self.spec)?;
 
         Ok(Computed {
@@ -246,7 +246,7 @@ impl Command for Render {
         false
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Error> {
         let selection = select::select(snapshot.entities(), &self.spec)?;
 
         Ok(Computed {
@@ -276,7 +276,7 @@ impl Command for Get {
         false
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
         let selection = select::get(snapshot.entities(), &self.ids);
 
         Ok(Computed {
@@ -306,7 +306,7 @@ impl Command for GetField {
     }
 
     /// Refuses an absent entity or field: bare text has nowhere to report one.
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Error> {
         let entity = declare::stored_entity(snapshot.entities(), &self.id)?;
         let value = entity.get(&self.field).ok_or_else(|| Reject::NoSuchField {
             id: self.id.to_string(),
@@ -337,7 +337,7 @@ impl Command for Delete {
         false
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
         let (response, write_set) = declare::plan_delete(snapshot.entities(), &self.ids);
 
         Ok(Computed {
