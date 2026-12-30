@@ -6,13 +6,15 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: 2026-12-30 · plan · beab481
+fresh-as-of: 2026-12-30 · ready, no phase started · ffd926e plus REV-004
 
 ### Produced
 
 - SL-013 — design.md and its code-impact selectors
 - RV-038 — adversarial review and writer integration evidence requirement
 - plan.toml, plan.md — seven phases; RV-038 F-2 is transcribed as PHASE-05/EX-5
+- REV-004 — ADR-001 amended to reserve the two names
+- ISS-008 — flake fileset omits docs/ (outside this slice)
 
 ### Learned
 
@@ -22,7 +24,7 @@ fresh-as-of: 2026-12-30 · plan · beab481
 ### Open
 
 - DEC-052 through DEC-058 — design commitments for planning
-- ADR-001 and DEC-047 — amendments for reserved fields and receipt projection
+- DEC-047 — amendment for the receipt projection, in PHASE-01
 - RV-038 F-2 — demonstrate the injected clock across both command evaluations
 
 ## Design triage
@@ -79,4 +81,26 @@ Evidence from probes of `time` 0.3.47 on the pinned toolchain: its conversion fr
 `SystemTime` panics at year 10000, checked arithmetic does not, and its year
 parser accepts a sign. Building a year-10000 `SystemTime` was not run on macOS.
 
-PHASE-01 needs the user's approval of the revision to ADR-001 before its code.
+The user approved the ADR-001 amendment; REV-004 landed it. That half of
+PHASE-01/EX-1 is met.
+
+## Implementation run
+
+User rulings, 2026-12-30:
+
+- Execution runs under `/super-orchestrator` with **Anthropic subagents as the
+  workers**. This replaces that skill's default of quotient pi workers at every
+  tier, including the `sub-orchestrator` agent, whose own file defaults to pi.
+- ADR-001 is amended as approved (REV-004). DEC-055, accepted by the user, directs
+  the DEC-047 amendment, so making it in PHASE-01 needs no further approval.
+- The `time` crate is an accepted new runtime dependency: the locked design names
+  it. Any other new dependency is the user's decision.
+
+Facts checked at the slice base:
+
+- Slice base for PHASE-01/EN-2: `ffd926e`. `just check` exits 0 there, on the host,
+  in both feature configurations. Host gate command: `just check`.
+- `receptacle` on PATH is the published 0.5.0 from crates.io, at
+  `~/.cargo/bin/receptacle`. PHASE-06/EX-1 needs it to write the fixture, so do not
+  install over it. To try new behaviour use `target/debug/receptacle`.
+- The tree was clean apart from this slice's planning files.

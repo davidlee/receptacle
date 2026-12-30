@@ -74,5 +74,5 @@ points were loose, and the plan fixes a reading for each:
   `assert_refused` read through a default `get` and cannot see the times. Tests
   about times read the file or name the field. Seeding goes through the on-disk
   helper PHASE-01 adds, because the CLI refuses the names.
-- **User approval in PHASE-01.** Amending ADR-001 needs the user's approval of a
-  revision. An unattended run stops there unless it is given beforehand.
+- **ADR-001 amendment: settled.** The user approved it on 2026-12-30 and REV-004
+  landed it before PHASE-01. DEC-047's amendment remains in that phase.
