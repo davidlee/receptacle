@@ -104,3 +104,14 @@ Facts checked at the slice base:
   `~/.cargo/bin/receptacle`. PHASE-06/EX-1 needs it to write the fixture, so do not
   install over it. To try new behaviour use `target/debug/receptacle`.
 - The tree was clean apart from this slice's planning files.
+
+Seat preflight, 2026-12-30:
+
+- `just check` exits 0 on the host at `b41e67a` (about 10 s warm). No quotient forms are needed.
+- Background tasks are not disabled: spawns run in the background and wake the parent.
+- No other writer was active and the tree was clean at the start.
+- Standing exclusions: no push, no `doctrine install`, no install over the PATH `receptacle`.
+
+## Autonomy log
+
+One line per envelope decision: phase, what, why, tier (decided / deferred / escalated).
