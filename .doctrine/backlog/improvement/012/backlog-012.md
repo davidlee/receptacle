@@ -103,3 +103,10 @@ failing or over-answering.
 
 It also settles a conventions question from the other side: a store that writes one
 field in two shapes pays in query shape, and the payment is invisible.
+
+## Update, 2026-12-30: two of these limits now have their own items
+
+A filter beside a traversal (ISS-006) and a filter on a reference field (ISS-007) both
+answer empty when written the natural way. An agent met both in consecutive commands.
+The roots-only rule was already in the guide and was read only afterwards, so for
+these two the guide sentence supplements a fix and does not replace it.

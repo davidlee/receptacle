@@ -66,3 +66,14 @@ vocabulary, and bounded rendering. `learn` stays one document.
 
 
 
+
+## Reopened, 2026-12-30
+
+Reopened by David, on the evidence in RFC-001 § *Usage sample* and ISS-006. The choice
+rejected "a richer query so one call suffices" on the premise that callers would compose
+two calls. In 397 sampled commands no clear instance of the recipe was found, and an
+agent that wrote the one-call form got an empty answer and gave up.
+
+In question: only that a filter on what a walk reached must be a second call. Not in
+question: `learn` as the single home for the recipe, the completeness guard, and the
+direction rule. Until a successor is accepted, shipped behaviour and the guide stand.

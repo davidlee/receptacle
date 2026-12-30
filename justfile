@@ -26,3 +26,6 @@ check: build lint fmt test
 # keeps one definition of the gate rather than a second one that can drift.
 gate: check
 prove: check
+
+wip:
+    doctrine backlog list --status triaged,started

@@ -138,3 +138,11 @@ RFC-001 ranks the *selector* seventh of ten; after the operator's 2026-11-02
 decision the *delivery* half of this item carries the top-ranked finding
 (IMP-011) instead, which is why the two halves are sequenced rather than ranked
 together.
+
+## Update, 2026-12-30: the guide has grown, and agents slice it by line number
+
+`smut learn` is now 21,002 bytes, up from the 13,469 measured above. In the usage
+sample (RFC-001 § *Usage sample*) 49 of 397 commands read the guide and 21 of those
+cut it with `head`, `sed -n` or `grep`. A nemesis agent read lines 85–150 and then
+150–205 to find one rule: a section selector made by hand. This supports the
+legibility half on its own merits; RFC-001 had found no independent support for it.

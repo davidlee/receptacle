@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 46
+slug = "keep-filters-what-a-walk-reached-a-short-form-condition-always-filters-the-answer"
+title = "keep filters what a walk reached; a short-form condition always filters the answer"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "DEC-016 made a filter on discovered entities a second call. Sampled agent use shows no clear instance of that recipe and one agent misled by the one-call form (ISS-006; RFC-001 usage sample)."
+choice = "Add a specification key keep: a predicate with where's grammar that filters what the walk reached, roots included, before order and limit. In q and r a condition compiles to keep when --follow or --backlinks is present and to where otherwise. where stays roots-only."
+alternatives = ["Refuse a condition beside a root and a direction", "Route conditions by whether an explicit root is present", "A separate short-form flag for the second filter", "Keep the two-call recipe as the only answer"]
+rationale = "The natural spelling then gives the right answer. One rule covers the short form: a condition always filters the answer. Existing JSON calls do not change."
+consequences = ["q and r lines that combine a condition with a direction change meaning", "Choosing walk roots by condition needs -j", "The filtered root drops out of the answer", "learn keeps the single home for the recipe and teaches one call first"]
+decided_by = "David"
+decided_on = "2026-12-30"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = ["DEC-016"]   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "ISS-006"

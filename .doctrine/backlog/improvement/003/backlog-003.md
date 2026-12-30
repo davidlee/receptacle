@@ -80,3 +80,13 @@ command IMP-001 scopes.
 Product evidence, not audit evidence: RV-004's triage of the same store found no
 0.1 conformance defect, and recorded that verdict in
 `.doctrine/slice/001/notes.md` § Harvest → *External use evidence*.
+
+## Update, 2026-12-30: two parts split out, one gains evidence
+
+- Array replacement in cluster 1 is now **IMP-023** (append to a field). The
+  unstorable `"DROP"` stays here.
+- Cluster 2 (time) is now **IMP-026**.
+- Cluster 3 (legibility) stays, with new evidence for readable filenames. In the
+  usage sample (RFC-001 § *Usage sample*) metanoia agents searched `.smut/` with `rg`
+  for an id to find which file held it, at least five times. IMP-025 needs the same
+  reference formatter as `--show-fields`.

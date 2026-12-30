@@ -98,3 +98,11 @@ Usability exercise RFC-001 § evidence: three stores, 34 entities each,
 independently authored, 18 questions. Not a defect report — every behaviour above
 is design-conformant. Operator decisions of 2026-11-02 recorded in RFC-001
 § Outcome.
+
+## Update, 2026-12-30: agents who read the guide do follow the advice
+
+Every entity in three later stores carries `type` and `title`: metanoia 205 of 205,
+orrery 84 of 84, deck_of_dwarf 31 of 31. The three stores measured above were written
+by authors who were given no guide. So the advice works once it is read, and the
+delivery problem is narrower than this item assumed: it affects authors never pointed
+at `smut learn`. That lowers the priority of the remaining delivery work.

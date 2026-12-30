@@ -34,3 +34,11 @@ it is a cost, not a failure, and the ranking in RFC-001 places it last.
 
 Usability exercise RFC-001: three stores, 34 entities each, surveyed by prefix and
 field inspection.
+
+## Update, 2026-12-30: observed in real use, still a cost and not a failure
+
+At least six commands in the usage sample (RFC-001 § *Usage sample*) list the whole
+store by `type` in order to survey it, usually with `--limit 500` and a `jq` or Python
+tally. metanoia also keeps `start-here` and `vocab` entities by hand, which serve the
+same purpose and add meaning a census could not. A listing format (IMP-025) covers
+part of this.
