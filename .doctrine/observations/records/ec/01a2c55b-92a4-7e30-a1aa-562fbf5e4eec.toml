@@ -1,0 +1,18 @@
+schema = "doctrine.observation"
+schema_version = 1
+uid = "01a2c55b-92a4-7e30-a1aa-562fbf5e4eec"
+recorded_at = "2026-12-30T05:10:42.596685459Z"
+kind = "friction"
+summary = "target/debug/receptacle was stale while cargo reported it fresh"
+detail = "SL-013 PHASE-01: a worker found the debug binary lacked replace and get --field although cargo build said Fresh, even after touching sources. cargo clean -p receptacle and a rebuild fixed it. Cause not established."
+
+[facets.execution]
+schema_version = 1
+interface = "cli"
+interface_origin = "automatic"
+product_surface = "doctrine"
+product_surface_origin = "automatic"
+command = "observation record"
+command_origin = "automatic"
+repository_context = "primary"
+repository_context_origin = "automatic"

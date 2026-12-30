@@ -115,3 +115,21 @@ Seat preflight, 2026-12-30:
 ## Autonomy log
 
 One line per envelope decision: phase, what, why, tier (decided / deferred / escalated).
+
+- PHASE-01, the DEC-047 amendment changes `choice` and appends a dated note; the original context and rationale stand (decided).
+- PHASE-01, with no field list, a time named as the Markdown heading is shown there although the shared visibility rule hides it; with a list, the list decides. This is EX-4 as written, applied in `heading` alone (decided).
+- PHASE-01, `docs/store-format.md` gives the rename as one declaration; it was run with the published 0.5.0 binary (decided).
+- PHASE-01, a traversal's `edges` still names the field a reference sits under, so a legacy reference stored under a reserved name shows that name, not its value. The design does not mention it; left as is, for audit (deferred).
+
+### PHASE-01 results
+
+- One Sonnet worker, no Opus. `just check` exits 0.
+- Test seeding: `common::hand_built(entities: Value) -> Scratch` in `tests/common/mod.rs` writes a JSON array of
+  entities straight to disk as `0.json`, `1.json`, and so on, with the index and an empty `lock`. `Scratch::tree()`,
+  moved there from `tests/durability_crash.rs`, gives every store file's bytes.
+- The names live in `src/entity.rs` (`RESERVED_TIMES`, `is_reserved_time`, `refuse_reserved_time`); visibility is
+  `Selection::shows` in `src/select.rs`; the receipt's copy is `without_reserved_times` in `src/declare.rs`.
+- Seven mutation probes each failed a test and were reverted: the guard removed from declare, append and replace;
+  `previous` left whole; Markdown attributes unfiltered; the heading exception removed; the heading ignoring a list.
+- The worker found `target/debug/receptacle` stale while cargo called it fresh; `cargo clean -p receptacle` fixed it.
+  Cause unknown. Check `--help` before probing by hand.
