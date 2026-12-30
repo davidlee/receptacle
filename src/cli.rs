@@ -24,6 +24,7 @@ use crate::entity::Form;
 use crate::error::{Error, Reject};
 use crate::id::{HYPHEN_FREE, Id, IdSource};
 use crate::input::{self, Action};
+use crate::learn;
 use crate::plain::plain;
 use crate::render_markdown::{self, Options};
 use crate::render_tsv;
@@ -52,8 +53,8 @@ pub enum Invocation {
     Help(String),
     /// Version text for stdout, answered without a store.
     Version(String),
-    /// The embedded guide, answered without a store.
-    Learn,
+    /// The embedded guide or one section of it, answered without a store.
+    Learn(&'static str),
     /// The conventions sets, answered without a store: the listing, one set's
     /// prose, or one set's declaration. The ask is the question — the name the
     /// caller typed — answered against the layers, so nothing here has read a
@@ -523,8 +524,11 @@ enum Sub {
         #[command(flatten)]
         display: DisplayArgs,
     },
-    /// Print the embedded guide.
-    Learn,
+    /// Print the embedded guide, or one section of it.
+    Learn {
+        /// The section's heading, or its first words; omit it for the whole guide.
+        section: Option<String>,
+    },
     /// Print the conventions sets: the listing, one set's prose, or its
     /// declaration. A set comes from the project, then the user config home,
     /// then the binary.
@@ -572,7 +576,10 @@ fn invocation(
     stdin: &mut dyn Read,
 ) -> Result<Invocation, Error> {
     match subcommand {
-        Sub::Learn => Ok(Invocation::Learn),
+        Sub::Learn { section } => Ok(Invocation::Learn(match section {
+            Some(name) => learn::section(&name)?,
+            None => learn::GUIDE,
+        })),
         Sub::Conventions { name, format } => Ok(Invocation::Conventions(conventions::resolve(
             name.as_deref(),
             format.as_deref(),
@@ -1062,7 +1069,7 @@ mod tests {
     fn learn_is_answered_without_a_store() {
         assert!(matches!(
             parse_of(&["learn"]).expect("learn"),
-            Invocation::Learn
+            Invocation::Learn(learn::GUIDE)
         ));
     }
 

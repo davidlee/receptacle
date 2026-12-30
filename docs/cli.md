@@ -178,7 +178,7 @@ Worth knowing, once each:
 | `receptacle render [JSON]` | the same selection, printed as Markdown, or as a listing with `-f tsv` |
 | `receptacle r [TOKEN]... [-j\|--json JSON]` | the same line of words, printed as Markdown (with render's display flags) |
 | `receptacle conventions [NAME] [-f\|--format json]` | list the built-in conventions sets, print one, or print it as a declaration |
-| `receptacle learn` | print the embedded guide |
+| `receptacle learn [SECTION]` | print the embedded guide, or the section whose heading starts with the given words: `receptacle learn exit-codes` |
 
 `receptacle -C <dir> <command>` runs any command as if receptacle was started in `<dir>`:
 the store is `<dir>/.receptacle/`, and conventions come from the checkout `<dir>` is

@@ -106,3 +106,9 @@ orrery 84 of 84, deck_of_dwarf 31 of 31. The three stores measured above were wr
 by authors who were given no guide. So the advice works once it is read, and the
 delivery problem is narrower than this item assumed: it affects authors never pointed
 at `receptacle learn`. That lowers the priority of the remaining delivery work.
+
+## Update, 2026-12-30: what IMP-008 delivered
+
+Section retrieval shipped as `receptacle learn [SECTION]`, and `--with-conventions` was
+dropped (DEC-051). Of the three levers above, only a stronger recommendation in the guide's
+`Conventions` section is left, and it belongs to this item.

@@ -441,6 +441,42 @@ fn learn_prints_the_guide_on_stdout_and_touches_no_store() {
 }
 
 #[test]
+fn learn_prints_one_section_and_touches_no_store() {
+    let scratch = Scratch::new();
+
+    let ran = receptacle(&scratch, &["learn", "exit-codes"]);
+
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    assert!(ran.stderr.is_empty(), "{}", ran.stderr);
+    assert!(ran.stdout.starts_with("Exit codes\n"), "{:?}", ran.stdout);
+    assert!(ran.stdout.ends_with('\n'), "{:?}", ran.stdout);
+    assert!(!ran.stdout.ends_with("\n\n"), "{:?}", ran.stdout);
+    let guide = receptacle(&scratch, &["learn"]).stdout;
+    assert!(
+        guide.contains(&ran.stdout),
+        "a section is the guide's own bytes"
+    );
+    assert!(!scratch.has_store());
+}
+
+#[test]
+fn learn_refuses_an_unknown_section_and_lists_the_sections() {
+    let scratch = Scratch::new();
+
+    let ran = receptacle(&scratch, &["learn", "nope"]);
+
+    assert_eq!(ran.code, 2);
+    assert!(ran.stdout.is_empty(), "{}", ran.stdout);
+    assert!(
+        ran.stderr.starts_with(
+            "receptacle: unknown guide section nope; the sections are: Commands; Exit codes; "
+        ),
+        "{}",
+        ran.stderr
+    );
+}
+
+#[test]
 fn help_and_version_exit_zero_and_touch_no_store() {
     let scratch = Scratch::new();
 

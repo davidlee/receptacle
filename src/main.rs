@@ -10,7 +10,6 @@ use std::process::ExitCode;
 use receptacle::cli::{self, CommandLine, Invocation};
 use receptacle::conventions::{self, Roots, project_root, user_root};
 use receptacle::error::{Error, Reject, STORE_FAILURE, SUCCESS, StoreError};
-use receptacle::learn;
 use receptacle::store::Store;
 
 fn main() -> ExitCode {
@@ -110,7 +109,7 @@ fn execute(
 
     match invocation {
         Invocation::Help(text) | Invocation::Version(text) => Ok(text),
-        Invocation::Learn => Ok(learn::GUIDE.to_owned()),
+        Invocation::Learn(text) => Ok(text.to_owned()),
         Invocation::Conventions(ask) => conventions::answer(
             &roots(start.as_deref().unwrap_or(Path::new("."))),
             "conventions",
@@ -179,6 +178,8 @@ fn diagnostic(error: &Error) -> String {
 
 #[cfg(test)]
 mod tests {
+    use receptacle::learn;
+
     use super::*;
 
     fn dispatch_of(arguments: &[&str]) -> Rendered {

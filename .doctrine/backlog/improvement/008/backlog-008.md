@@ -146,3 +146,17 @@ sample (RFC-001 § *Usage sample*) 49 of 397 commands read the guide and 21 of t
 cut it with `head`, `sed -n` or `grep`. A nemesis agent read lines 85–150 and then
 150–205 to find one rule: a section selector made by hand. This supports the
 legibility half on its own merits; RFC-001 had found no independent support for it.
+
+## Resolved, 2026-12-30
+
+Built as `receptacle learn [SECTION]` without a slice, on the shape David agreed in DEC-051.
+`src/learn.rs` holds the cut and its tests; `tests/cli_contract.rs` holds the command.
+
+Three statements above did not survive:
+
+- The proposed `frontier` wording blamed `budget`. Under a budget alone, `objects` still
+  carries every id in `frontier`; `limit` and `keep` are what remove them. The guide now
+  says that.
+- `--with-conventions` is dropped, not deferred: `receptacle learn && receptacle conventions
+  NAME` does the same.
+- The rest of the delivery half stays with IMP-011.

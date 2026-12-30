@@ -28,6 +28,11 @@
 //! row); a hand-written example therefore cannot drift from the store's
 //! direction. The guide ends with exactly one newline, like every other thing
 //! the shell writes.
+//!
+//! [`section`] cuts one section out of the same bytes (DEC-051), so a section and
+//! the whole guide cannot disagree.
+
+use crate::error::Reject;
 
 /// The guide, as the bytes `learn` prints.
 pub const GUIDE: &str = "\
@@ -60,7 +65,7 @@ Commands
   receptacle render [JSON] -f tsv                  list a selection, one line each
   receptacle conventions [NAME]                    print a conventions set
   receptacle conventions NAME -f|--format json     print it as a declaration
-  receptacle learn                                 this guide
+  receptacle learn [SECTION]                       this guide, or one section of it
 
 declare, replace, query and render each take one JSON argument, or one complete JSON
 value on stdin when the argument is absent or is '-'. Nothing is read from an
@@ -69,8 +74,9 @@ instead. Trailing input after the JSON value is refused, and so is a duplicate
 key inside one object. append reads its text the same way, as plain text and not
 JSON. q and r take the same JSON after -j, '-' included, in place of their
 words. q or r with no words answers every entity, capped at 100, rather than
-waiting or refusing. Help, version, learn and conventions need no store; the
-others, q and r included, do.
+waiting or refusing. learn takes a section's heading or its first words, as in
+receptacle learn exit-codes. Help, version, learn and conventions need no store;
+the others, q and r included, do.
 
 Exit codes
   0  success, including reported missing ids and a truncated result
@@ -157,7 +163,8 @@ Batch responses
   cutting or discarding the reply.
   append and replace answer with the same receipt.
 
-The short form: receptacle q and receptacle r
+Short form
+  receptacle q and receptacle r take a query as words instead of JSON.
   One rule carries the whole short form: a bare word is a thing, field=value is
   a filter, and --word is structure. The tokens need no flags, and nothing the
   grammar invents needs a shell quote.
@@ -307,11 +314,13 @@ Traversal
       included when both of its endpoints are returned.
     \"frontier\": every rec_id the walk discovered and did not expand, in
       discovery order, not cut by the limit.
-  depths and edges describe the result; frontier and dangling describe the walk,
-  so frontier may name identities that objects does not carry. That is the point:
-  it records what the walk declined to do. keep narrows the result and never the
-  walk's account, so an answer keep emptied can still carry traversal_budget: the
-  walk stopped early, and what it did not reach was never tested.
+  depths and edges describe the result; frontier and dangling describe the walk.
+  When depth stops the walk, frontier is the deepest entities it reached, and
+  objects normally carries them too. limit and keep cut objects and never
+  frontier, so frontier may then name identities that objects does not carry.
+  keep narrows the result and never the walk's account, so an answer keep emptied
+  can still carry traversal_budget: the walk stopped early, and what it did not
+  reach was never tested.
   edges never needed a traversal. It is derived from the returned objects after
   the limit, out of their whole stored values, so a where that asks the graph a
   question gets its answer with edges: true — no walk, no budget, no truncation
@@ -507,6 +516,62 @@ pub const EXAMPLE_RENDER: &str = r#"{"from":"q-query","select":["title","body"]}
 /// `receptacle r q-query --select title,body` with no quotes and no display flags.
 pub const EXAMPLE_RENDER_R: &str = "q-query --select title,body";
 
+/// The section whose heading starts with the words of `name`, heading included.
+///
+/// Case is ignored, and spaces, dashes and underscores all separate words
+/// (DEC-028, DEC-051). No two headings share a first word, so at most one
+/// heading matches.
+pub fn section(name: &str) -> Result<&'static str, Reject> {
+    let asked = words(name);
+    let sections = sections();
+
+    sections
+        .iter()
+        .copied()
+        .find(|section| !asked.is_empty() && words(heading(section)).starts_with(&asked))
+        .ok_or_else(|| Reject::UnknownGuideSection {
+            found: name.to_owned(),
+            sections: sections.iter().copied().map(heading).collect(),
+        })
+}
+
+/// The guide's sections in order, each ending in one newline.
+///
+/// A heading is an unindented line directly above an indented one. The
+/// introduction has no heading, so it is in no section.
+fn sections() -> Vec<&'static str> {
+    let mut starts = Vec::new();
+    let mut offset = 0;
+    let mut lines = GUIDE.split_inclusive('\n').peekable();
+    while let Some(line) = lines.next() {
+        let above_indented = lines.peek().is_some_and(|next| next.starts_with(' '));
+        if above_indented && !line.starts_with([' ', '\n']) {
+            starts.push(offset);
+        }
+        offset += line.len();
+    }
+
+    let ends = starts.iter().copied().skip(1).chain([GUIDE.len()]);
+    starts
+        .iter()
+        .zip(ends)
+        .map(|(&start, end)| &GUIDE[start..start + GUIDE[start..end].trim_end().len() + 1])
+        .collect()
+}
+
+/// A section's first line.
+fn heading(section: &str) -> &str {
+    section.lines().next().unwrap_or_default()
+}
+
+/// The lowercased words of a heading, or of a name typed for one.
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| c.is_whitespace() || c == '-' || c == '_')
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -678,6 +743,110 @@ mod tests {
             guide().contains("incoming"),
             "backlinks is the incoming direction"
         );
+    }
+
+    /// The names `receptacle learn SECTION` takes. Renaming a heading breaks a
+    /// caller who wrote its name down, so the list is pinned to make that a
+    /// decision (DEC-051).
+    #[test]
+    fn the_guide_has_exactly_these_sections() {
+        let headings: Vec<&str> = sections().into_iter().map(heading).collect();
+
+        assert_eq!(
+            headings,
+            [
+                "Commands",
+                "Exit codes",
+                "Declaring",
+                "Appending",
+                "Replacing",
+                "References",
+                "Batch responses",
+                "Short form",
+                "Querying",
+                "Traversal",
+                "Filtering what a walk reached",
+                "Reading only what you need",
+                "Labels and rendering",
+                "Conventions",
+                "Rendering",
+                "Opaque ids",
+                "Workflows",
+            ]
+        );
+    }
+
+    /// [`section`] takes the first heading that matches, which is sound only
+    /// while no two headings share a first word.
+    #[test]
+    fn no_two_headings_share_a_first_word() {
+        let first_words: std::collections::BTreeSet<String> = sections()
+            .into_iter()
+            .map(|section| words(heading(section)).swap_remove(0))
+            .collect();
+
+        assert_eq!(first_words.len(), sections().len(), "{first_words:?}");
+    }
+
+    #[test]
+    fn a_section_runs_from_its_heading_to_the_next_one() {
+        let printed = section("exit codes").expect("a section");
+
+        assert!(printed.starts_with("Exit codes\n  "), "{printed}");
+        // The unindented paragraph belongs to the section it follows.
+        assert!(printed.contains("\nJSON goes to stdout"), "{printed}");
+        assert!(!printed.contains("Declaring"), "{printed}");
+    }
+
+    #[test]
+    fn the_sections_are_the_guide_after_its_introduction() {
+        let joined = sections().join("\n");
+
+        assert!(GUIDE.ends_with(&joined));
+        assert!(GUIDE[..GUIDE.len() - joined.len()].ends_with("worded.\n\n"));
+    }
+
+    #[test]
+    fn a_section_name_ignores_case_and_separators_and_may_stop_after_any_word() {
+        for (name, expected) in [
+            ("traversal", "Traversal"),
+            ("EXIT_CODES", "Exit codes"),
+            ("exit-codes", "Exit codes"),
+            ("labels", "Labels and rendering"),
+            ("rendering", "Rendering"),
+            ("filtering what", "Filtering what a walk reached"),
+            ("short", "Short form"),
+        ] {
+            assert_eq!(heading(section(name).expect(name)), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_name_no_heading_starts_with_is_refused_with_the_headings() {
+        // Part of a word, a later word, more words than the heading, no words.
+        for name in ["trav", "codes", "traversal depth", "", "-"] {
+            let Err(Reject::UnknownGuideSection { found, sections }) = section(name) else {
+                panic!("{name:?} names no section");
+            };
+
+            assert_eq!(found, name);
+            assert_eq!(sections.len(), super::sections().len());
+            assert!(sections.contains(&"Traversal"), "{sections:?}");
+        }
+    }
+
+    /// `limit` and `keep` are what part `frontier` from `objects`;
+    /// `tests/selection.rs` and `tests/keep.rs` hold the behaviour.
+    #[test]
+    fn traversal_says_when_frontier_and_objects_differ() {
+        let section = flattened_section("\nTraversal\n", "\nFiltering what a walk reached\n");
+
+        for claim in [
+            "When depth stops the walk, frontier is the deepest entities it reached, and objects normally carries them too.",
+            "limit and keep cut objects and never frontier, so frontier may then name identities that objects does not carry.",
+        ] {
+            assert!(section.contains(claim), "Traversal omits: {claim}");
+        }
     }
 
     #[test]
@@ -952,7 +1121,7 @@ mod tests {
 
     /// The heading that opens the short-form section, and the heading that ends
     /// it: the specification chapter's.
-    const SHORT_FORM_HEADING: &str = "The short form: receptacle q and receptacle r";
+    const SHORT_FORM_HEADING: &str = "\nShort form\n";
     const QUERYING_HEADING: &str = "\nQuerying\n";
 
     /// The recipe section's heading. DEC-046 replaced the two-call recipe with one

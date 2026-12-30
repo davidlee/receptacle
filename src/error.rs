@@ -251,6 +251,13 @@ pub enum Reject {
         /// that did not load.
         sets: Vec<String>,
     },
+    /// `learn` was given a name no heading of the guide starts with (DEC-051).
+    UnknownGuideSection {
+        /// The name asked for.
+        found: String,
+        /// The guide's headings, in order.
+        sections: Vec<&'static str>,
+    },
     /// `conventions --format` takes `text` and `json` only (§9.1).
     UnknownConventionFormat {
         /// The format's name.
@@ -565,6 +572,11 @@ impl fmt::Display for Reject {
                 "unknown conventions set {found}; the sets are: {}",
                 sets.join("; ")
             ),
+            Reject::UnknownGuideSection { found, sections } => write!(
+                formatter,
+                "unknown guide section {found}; the sections are: {}",
+                sections.join("; ")
+            ),
             Reject::UnknownConventionFormat { format } => write!(
                 formatter,
                 "unknown --format {format} for conventions, which writes text or json"
@@ -768,7 +780,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 34] = [
+        let cases: [(Error, u8); 35] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -906,6 +918,14 @@ mod tests {
                 Reject::UnknownConvention {
                     found: "epistemic-records".to_owned(),
                     sets: vec!["hygiene (binary)".to_owned()],
+                }
+                .into(),
+                INVALID_INPUT,
+            ),
+            (
+                Reject::UnknownGuideSection {
+                    found: "nope".to_owned(),
+                    sections: vec!["Commands"],
                 }
                 .into(),
                 INVALID_INPUT,

@@ -43,7 +43,8 @@ so prevention is cheap and the message can teach the rule:
 A pinned grammar, implemented later:
 
 - **normalised match** — case-insensitive, spaces, dashes and underscores
-  interchangeable;
+  interchangeable; the name may be the heading's first whole words rather than all of
+  them, and an exact match wins (DEC-051);
 - **ambiguity refuses**, naming both headings — never first-match;
 - **`--format json` with a section is a usage error**: a section is not a
   declaration, the same reasoning that makes `json` without a name a usage error

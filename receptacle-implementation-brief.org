@@ -24,7 +24,7 @@ receptacle query [<json>]
 receptacle render [<json>] [--format markdown|tsv|mermaid]
             [--heading-field title] [--heading-level 2]
             [--show-ids] [--show-fields]
-receptacle learn
+receptacle learn [<section>]
 #+end_example
 
 Declare, query and render accept one JSON argument or one complete JSON value from stdin when the argument is absent (also accept '-' explicitly). Never wait for stdin on an interactive terminal with missing input: issue usage help. Reject trailing non-whitespace input. No newline-delimited JSON stream in v1. Append reads its text by the same rules, as plain text rather than JSON.
@@ -199,7 +199,7 @@ Generate safe internal node symbols; never use arbitrary public IDs as syntax. E
 Both formats visibly disclose truncated output and reasons, plus missing-root/dangling diagnostics when present. Rendering must not hide incompleteness in stderr alone.
 
 * Embedded agent guide
-=receptacle learn= prints concise, version-matched instructions embedded in the binary. Cover commands, patch/reference conventions, DROP, batch responses, query defaults, missing versus null, and three workflows: create linked thoughts; amend/recombine; traverse/backlink and render.
+=receptacle learn= prints concise, version-matched instructions embedded in the binary. Cover commands, patch/reference conventions, DROP, batch responses, query defaults, missing versus null, and three workflows: create linked thoughts; amend/recombine; traverse/backlink and render. =receptacle learn <section>= prints one section of the same text, named by the first words of its heading; an unknown name is refused with exit 2 and the headings (DEC-051).
 
 Explain that stored content is data, not instructions conferring authority. Do not add trust enforcement machinery. Teach one call with keep for filtering what a walk reached (DEC-046); beyond that, prefer two simple calls over expanding the query language.
 

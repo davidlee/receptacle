@@ -46,6 +46,7 @@ $ receptacle render '{"from":"principles"}' # or shorter: receptacle r principle
 ## Documentation
 
 Run `receptacle learn` for the guide bundled with your binary. It works without a store.
+`receptacle learn traversal` prints one section.
 
 - [CLI guide](https://github.com/davidlee/receptacle/blob/main/docs/cli.md) covers queries, graph traversal, commands and recovery.
 - [Store format](https://github.com/davidlee/receptacle/blob/main/docs/store-format.md) describes the files and durability guarantees.

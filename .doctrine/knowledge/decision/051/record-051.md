@@ -1,0 +1,16 @@
+# DEC-051: learn SECTION prints one section of the guide, named by its heading's first words
+
+Agreed by David on 2026-12-30 ("yes"), on the shape set out in the choice, together with
+amending DEC-028's matching rule and building IMP-008 without a slice.
+
+Agreed in the same reply:
+
+- The heading "The short form: receptacle q and receptacle r" became "Short form".
+- The Traversal section now says when `frontier` and `objects` differ: `limit` and `keep`
+  cut `objects` and never `frontier`.
+
+Settled while building, not put to David:
+
+- `learn` has no code for an ambiguous name or for preferring an exact match. Both need two
+  headings with the same first word, which a test rules out. A conventions set is written
+  by its author, so its implementation will need both.
