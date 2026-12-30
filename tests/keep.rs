@@ -11,7 +11,7 @@ use receptacle::select::{envelope, select};
 use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, parse, receptacle, run, store};
+use common::{Ran, Scratch, hand_built, parse, receptacle, run, store};
 
 /// The envelope `specification` answers with over `entities`.
 fn answer(entities: &Entities, specification: Value) -> Value {
@@ -266,4 +266,46 @@ fn a_bad_keep_is_refused_as_a_bad_where_is_before_any_store_is_opened() {
             "{predicate}"
         );
     }
+}
+
+#[test]
+fn a_walk_finds_a_recent_child_beyond_entities_without_times() {
+    // The root and the section have no times, as an older writer left them.
+    let scratch = hand_built(json!([
+        {"rec_id": "doc"},
+        {"rec_id": "section", "part-of": {"rec_id": "doc"}},
+        {"rec_id": "recent", "part-of": {"rec_id": "section"}, "rec_updated": "2026-12-30T00:00:00Z"},
+        {"rec_id": "stale", "part-of": {"rec_id": "section"}, "rec_updated": "2026-12-01T00:00:00Z"},
+    ]));
+    let walk = |key: &str| {
+        let mut specification = json!({"from": ["doc"], "backlinks": ["part-of"], "depth": 2});
+        specification[key] = json!({"rec_updated": {"$gte": "2026-12-29T00:00:00Z"}});
+        let ran = receptacle(&scratch, &["query", &specification.to_string()]);
+        assert_eq!(ran.code, 0, "{specification}: {}", ran.stderr);
+
+        ran
+    };
+
+    let q = receptacle(
+        &scratch,
+        &[
+            "q",
+            "doc",
+            "--backlinks",
+            "part-of",
+            "--depth",
+            "2",
+            "--since",
+            "2026-12-29",
+        ],
+    );
+    q.assert_one_json_line("the short form");
+    assert_eq!(ids(&q.json()), ["recent"], "`stale` is reached and dropped");
+    assert_eq!(q.stdout, walk("keep").stdout);
+
+    assert_eq!(
+        walk("where").json()["objects"],
+        json!([]),
+        "as `where` the predicate refuses the root, and nothing is walked"
+    );
 }

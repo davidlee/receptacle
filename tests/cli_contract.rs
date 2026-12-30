@@ -2145,6 +2145,7 @@ fn json_beside_a_selection_is_refused_by_name() {
         // empty-list check, so this is the conflict's sentence and not the
         // empty-select refusal.
         &["q", "--select=", "-j", "{}"][..],
+        &["q", "--since", "2026-12-29", "-j", "{}"][..],
     ] {
         let refused = receptacle(&scratch, arguments);
 
@@ -2397,6 +2398,7 @@ fn json_beside_a_selection_is_refused_on_r() {
         &["r", "a", "-j", "{}"][..],
         &["r", "--ids", "-j", "{}"][..],
         &["r", "--depth", "2", "-j", "{}"][..],
+        &["r", "--since", "2026-12-29", "-j", "{}"][..],
     ] {
         let refused = receptacle(&scratch, arguments);
 
@@ -2903,4 +2905,197 @@ fn an_edit_beside_stored_times_keeps_them() {
             "rec_created": STORED_TIME, "rec_updated": STORED_TIME,
         }])
     );
+}
+
+// ── SL-013: --since ─────────────────────────────────────────────────────────
+
+/// Two updates tied on a second, one later, one on a midnight and one a second
+/// before it, and one entity an older writer left without times. Written in an
+/// order that is neither id order nor time order.
+fn updated_store() -> Scratch {
+    hand_built(json!([
+        {"rec_id": "m-tie", "rec_updated": "2026-12-29T09:00:00Z"},
+        {"rec_id": "z-midnight", "rec_updated": "2026-12-29T00:00:00Z"},
+        {"rec_id": "a-legacy"},
+        {"rec_id": "k-later", "rec_updated": "2026-12-30T08:00:00Z"},
+        {"rec_id": "c-before", "rec_updated": "2026-12-28T23:59:59Z"},
+        {"rec_id": "b-tie", "rec_updated": "2026-12-29T09:00:00Z"},
+    ]))
+}
+
+#[test]
+fn since_answers_what_the_json_range_answers() {
+    let scratch = updated_store();
+
+    for (cutoff, full, expected) in [
+        (
+            "2026-12-29T09:00:00Z",
+            "2026-12-29T09:00:00Z",
+            &["b-tie", "k-later", "m-tie"][..],
+        ),
+        (
+            "2026-12-29",
+            "2026-12-29T00:00:00Z",
+            &["b-tie", "k-later", "m-tie", "z-midnight"][..],
+        ),
+    ] {
+        let answered = same_answer(
+            &scratch,
+            &["q", "--since", cutoff],
+            &json!({"where": {"rec_updated": {"$gte": full}}}).to_string(),
+        );
+
+        assert_eq!(selected_ids(&answered.json()), expected, "{cutoff}");
+    }
+
+    let newest_first = same_answer(
+        &scratch,
+        &["q", "--order", "rec_updated:desc"],
+        r#"{"order":[{"field":"rec_updated","direction":"desc"}]}"#,
+    );
+    assert_eq!(
+        selected_ids(&newest_first.json()),
+        [
+            "k-later",
+            "b-tie",
+            "m-tie",
+            "z-midnight",
+            "c-before",
+            "a-legacy"
+        ]
+    );
+}
+
+#[test]
+fn each_range_operator_bounds_each_reserved_time() {
+    // The two times run in different orders, so reading the other field fails.
+    let scratch = hand_built(json!([
+        {"rec_id": "a", "rec_created": "2026-12-01T00:00:00Z", "rec_updated": "2026-12-20T00:00:00Z"},
+        {"rec_id": "b", "rec_created": "2026-12-10T00:00:00Z", "rec_updated": "2026-12-10T00:00:00Z"},
+        {"rec_id": "c", "rec_created": "2026-12-20T00:00:00Z", "rec_updated": "2026-12-30T00:00:00Z"},
+        {"rec_id": "legacy"},
+    ]));
+
+    for (field, cutoff, operator, expected) in [
+        ("rec_created", "2026-12-10T00:00:00Z", "$gt", &["c"][..]),
+        ("rec_created", "2026-12-10T00:00:00Z", "$gte", &["b", "c"]),
+        ("rec_created", "2026-12-10T00:00:00Z", "$lt", &["a"]),
+        ("rec_created", "2026-12-10T00:00:00Z", "$lte", &["a", "b"]),
+        ("rec_updated", "2026-12-20T00:00:00Z", "$gt", &["c"]),
+        ("rec_updated", "2026-12-20T00:00:00Z", "$gte", &["a", "c"]),
+        ("rec_updated", "2026-12-20T00:00:00Z", "$lt", &["b"]),
+        ("rec_updated", "2026-12-20T00:00:00Z", "$lte", &["a", "b"]),
+    ] {
+        let specification = json!({"where": {field: {operator: cutoff}}}).to_string();
+        let answered = receptacle(&scratch, &["query", &specification]);
+
+        assert_eq!(answered.code, 0, "{specification}: {}", answered.stderr);
+        assert_eq!(selected_ids(&answered.json()), expected, "{specification}");
+    }
+}
+
+#[test]
+fn since_reports_the_result_limit() {
+    // 101 updates a second apart, the oldest `e000`.
+    let id = |second: usize| format!("e{second:03}");
+    let entities: Vec<Value> = (0..101)
+        .map(|second| {
+            let time = format!("2026-12-29T00:{:02}:{:02}Z", second / 60, second % 60);
+            json!({"rec_id": id(second), "rec_updated": time})
+        })
+        .collect();
+    let scratch = hand_built(Value::Array(entities));
+    let newest = |limit: &[&str]| {
+        let mut words = vec!["q", "--since", "2026-12-29", "--order", "rec_updated:desc"];
+        words.extend_from_slice(limit);
+        let ran = receptacle(&scratch, &words);
+        assert_eq!(ran.code, 0, "{words:?}: {}", ran.stderr);
+
+        ran.json()
+    };
+
+    let capped = newest(&[]);
+    assert_eq!(
+        selected_ids(&capped),
+        (1..101).rev().map(id).collect::<Vec<_>>()
+    );
+    assert_eq!(capped["truncated"], json!(true));
+    assert_eq!(capped["truncation_reasons"], json!(["result_limit"]));
+
+    let complete = newest(&["--limit", "101"]);
+    assert_eq!(
+        selected_ids(&complete),
+        (0..101).rev().map(id).collect::<Vec<_>>()
+    );
+    assert_eq!(complete["truncated"], json!(false));
+}
+
+#[test]
+fn a_bad_cutoff_is_refused_before_the_store() {
+    // No store exists, so exit 2 rather than 1 is the ordering evidence.
+    let scratch = Scratch::new();
+    let refused = |arguments: &[&str]| {
+        let ran = receptacle(&scratch, arguments);
+
+        assert_eq!(ran.code, 2, "{arguments:?}: {}", ran.stderr);
+        assert_eq!(ran.stdout, "", "{arguments:?}");
+        assert!(!scratch.has_store(), "{arguments:?} creates nothing");
+
+        ran.stderr
+    };
+
+    for verb in ["q", "r"] {
+        for cutoff in [
+            "2026-02-29",
+            "2026-13-01",
+            "2026-12-29T24:00:00Z",
+            "2026-12-29T00:00:60Z",
+            "2026-12-29T00:00:00+10:00",
+            "2026-12-29T00:00:00.5Z",
+            "2026-12-29T00:00:00",
+            "2026-12-29 00:00:00Z",
+            "2026-12-29t00:00:00Z",
+            "2026-12-29T00:00:00z",
+            " 2026-12-29",
+            "2026-12-29 ",
+            "2026-12-29Z",
+            "+2024-02-29",
+            "-2024-02-29",
+            "",
+        ] {
+            let flag = format!("--since={cutoff}");
+            let quoted = if cutoff.is_empty() { &flag } else { cutoff };
+
+            assert_eq!(
+                refused(&[verb, &flag]),
+                format!(
+                    "receptacle: cannot read \"{quoted}\": --since takes a date YYYY-MM-DD \
+                     or a time YYYY-MM-DDTHH:MM:SSZ, both UTC\n"
+                ),
+                "{verb} {flag}"
+            );
+        }
+
+        let repeated = refused(&[verb, "--since", "2026-12-29", "--since", "2026-12-29"]);
+        assert!(
+            repeated.lines().any(|line| line
+                == "error: the argument '--since <SINCE>' cannot be used multiple times"),
+            "{verb}: {repeated:?}"
+        );
+
+        assert_eq!(
+            refused(&[verb, "--missing", "rec_updated", "--since", "2026-12-29"]),
+            "receptacle: field rec_updated cannot be satisfied: \
+             $exists: false beside any other condition\n",
+            "{verb}"
+        );
+
+        // The control: a good cutoff gets as far as looking for the store.
+        for cutoff in ["2024-02-29", "2026-12-29T23:59:59Z"] {
+            let ran = receptacle(&scratch, &[verb, "--since", cutoff]);
+
+            assert_eq!(ran.code, 1, "{verb} {cutoff}: {}", ran.stderr);
+            assert!(ran.stderr.contains("no store"), "{}", ran.stderr);
+        }
+    }
 }

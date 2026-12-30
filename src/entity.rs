@@ -20,7 +20,11 @@ pub const ENTITY_ID: &str = "rec_id";
 /// case-sensitively: no caller operation targets one, and no reply shows one the
 /// request did not name (DEC-052, DEC-055). An embedded ordinary object may use
 /// them freely.
-pub const RESERVED_TIMES: [&str; 2] = ["rec_created", "rec_updated"];
+pub const RESERVED_TIMES: [&str; 2] = [CREATED_TIME, UPDATED_TIME];
+/// The reserved field holding when an entity was created.
+pub const CREATED_TIME: &str = "rec_created";
+/// The reserved field holding when an entity's contents last changed.
+pub const UPDATED_TIME: &str = "rec_updated";
 
 /// Whether `field`, at an entity's root, is one of [`RESERVED_TIMES`].
 pub fn is_reserved_time(field: &str) -> bool {

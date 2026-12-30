@@ -418,6 +418,9 @@ pub struct SelectionArgs {
     /// One field and the ids it may refer to: `field=id[,id]`.
     #[arg(long)]
     refers: Option<String>,
+    /// Only what was updated at or after a UTC `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SSZ`.
+    #[arg(long)]
+    since: Option<String>,
     /// The root escape for an id the grammar cannot carry bare.
     #[arg(long)]
     from: Option<String>,
@@ -699,6 +702,7 @@ impl SelectionArgs {
             has: self.has,
             missing: self.missing,
             refers: self.refers,
+            since: self.since,
             from: self.from,
         };
 

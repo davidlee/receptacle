@@ -61,6 +61,7 @@ fn argv(printed: &str) -> (Vec<String>, Flags) {
             "missing" => flags.missing = take(),
             "refers" => flags.refers = take(),
             "from" => flags.from = take(),
+            "since" => flags.since = take(),
             "ids" => flags.ids = true,
             "edges" => flags.edges = true,
             other => panic!("the guide prints no --{other}"),
@@ -473,7 +474,7 @@ fn a_condition_needs_a_field_but_a_value_may_be_empty() {
 // ---------------------------------------------------------------------------
 // PHASE-04: the flag surface and the refusal catalogue.
 //
-// The compiler's core is proved above; these are the thirteen flags, the one
+// The compiler's core is proved above; these are the fourteen flags, the one
 // comma-list rule over the seven consumers that take a list, the two strictness
 // rules, the two shorthand conflicts, and every sentence §3 fixes — carried as a
 // table so a sentence cannot drift one row at a time.
@@ -558,6 +559,44 @@ fn a_flag_sets_the_key_it_names() {
         json!({"from": ["session", "other"]}),
     );
     equals("--from=1", json!({"from": ["1"]}));
+}
+
+#[test]
+fn since_is_an_inclusive_bound_on_the_update_time() {
+    let midnight = "2026-12-29T00:00:00Z";
+
+    equals(
+        "--since 2026-12-29",
+        json!({"where": {"rec_updated": {"$gte": midnight}}}),
+    );
+    equals(
+        "--since 2026-12-29T10:30:05Z",
+        json!({"where": {"rec_updated": {"$gte": "2026-12-29T10:30:05Z"}}}),
+    );
+
+    // One predicate: the bound joins whatever else constrains the field.
+    equals(
+        "--has rec_updated --since 2026-12-29",
+        json!({"where": {"rec_updated": {"$exists": true, "$gte": midnight}}}),
+    );
+    equals(
+        "rec_updated!=never status=open --since 2026-12-29",
+        json!({"where": {
+            "rec_updated": {"$gte": midnight, "$ne": "never"},
+            "status": {"$eq": "open"},
+        }}),
+    );
+
+    for direction in ["follow", "backlinks"] {
+        equals(
+            &format!("a --{direction} part-of --since 2026-12-29"),
+            json!({
+                "from": ["a"],
+                direction: ["part-of"],
+                "keep": {"rec_updated": {"$gte": midnight}},
+            }),
+        );
+    }
 }
 
 // Reddens if a list flag emits a scalar (a comma list read as one name), or if an
@@ -693,6 +732,30 @@ fn every_refusal_names_what_was_typed_and_never_a_field_it_invented() {
             "--from=",
             r#"cannot read "--from=": --from carries one id, and none was given"#,
         ),
+        (
+            "--since=2026-02-29",
+            r#"cannot read "2026-02-29": --since takes a date YYYY-MM-DD or a time YYYY-MM-DDTHH:MM:SSZ, both UTC"#,
+        ),
+        (
+            "--since=2026-12-29T00:00:00+10:00",
+            r#"cannot read "2026-12-29T00:00:00+10:00": --since takes a date YYYY-MM-DD or a time YYYY-MM-DDTHH:MM:SSZ, both UTC"#,
+        ),
+        (
+            "--since=2026-12-29T00:00:00.5Z",
+            r#"cannot read "2026-12-29T00:00:00.5Z": --since takes a date YYYY-MM-DD or a time YYYY-MM-DDTHH:MM:SSZ, both UTC"#,
+        ),
+        (
+            "--since=2026-12-29T00:00:00",
+            r#"cannot read "2026-12-29T00:00:00": --since takes a date YYYY-MM-DD or a time YYYY-MM-DDTHH:MM:SSZ, both UTC"#,
+        ),
+        (
+            "--since=2026-12-29T00:00:60Z",
+            r#"cannot read "2026-12-29T00:00:60Z": --since takes a date YYYY-MM-DD or a time YYYY-MM-DDTHH:MM:SSZ, both UTC"#,
+        ),
+        (
+            "--since=",
+            r#"cannot read "--since=": --since takes a date YYYY-MM-DD or a time YYYY-MM-DDTHH:MM:SSZ, both UTC"#,
+        ),
     ] {
         assert_eq!(refused(line).to_string(), sentence, "{line}");
     }
@@ -717,6 +780,19 @@ fn the_same_two_defects_refuse_the_same_one_every_time() {
         "--depth needs a direction: add --follow, --backlinks, or drop it",
         "the flag table's order decides, and depth precedes limit in it"
     );
+
+    // `--since` sits after `--refers` and before `--from` in that order.
+    for (line, token) in [
+        ("--since never --refers concerns", "concerns"),
+        ("--from= --since never", "never"),
+    ] {
+        let refusal = refused(line).to_string();
+
+        assert!(
+            refusal.starts_with(&format!("cannot read \"{token}\"")),
+            "{line}: {refusal}"
+        );
+    }
 
     // Asking three times is asking the same question.
     let once = refused("--depth 2");

@@ -19,7 +19,9 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
+use crate::entity::UPDATED_TIME;
 use crate::error::Reject;
+use crate::timestamp::parse_cutoff;
 
 /// One `receptacle q` argument line, already lexed by the shell and cut into flags by
 /// clap.
@@ -30,7 +32,7 @@ pub struct Line<'a> {
     pub flags: Flags,
 }
 
-/// The flags `receptacle q` accepts: one per promoted specification key, plus five
+/// The flags `receptacle q` accepts: one per promoted specification key, plus six
 /// shorthands.
 ///
 /// The numeric and enumeration flags arrive as text, so that no numeric refusal is
@@ -62,6 +64,8 @@ pub struct Flags {
     pub missing: Option<String>,
     /// `--refers`: one field and the ids it may refer to, which is `$refers`.
     pub refers: Option<String>,
+    /// `--since`: the earliest update time wanted, which is `$gte` on `rec_updated`.
+    pub since: Option<String>,
     /// `--from`: the root escape for an id the grammar cannot carry bare.
     pub from: Option<String>,
 }
@@ -70,9 +74,9 @@ pub struct Flags {
 ///
 /// Tokens are read first, in source order, and then the flags in the fixed order
 /// `follow`, `backlinks`, `depth`, `budget`, `select`, `ids`, `order`, `limit`,
-/// `edges`, `has`, `missing`, `refers`, `from` — the design's table order, not the
-/// order they were written. So a line with two defects always reports the same one,
-/// however it was spelled on the command line — the discipline
+/// `edges`, `has`, `missing`, `refers`, `since`, `from` — the design's table order,
+/// not the order they were written. So a line with two defects always reports the
+/// same one, however it was spelled on the command line — the discipline
 /// [`crate::spec::parse`] already keeps.
 pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     let mut roots: Vec<Value> = Vec::new();
@@ -113,8 +117,8 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     }
 
     // The flags are read in the order below and no other — follow, backlinks, depth,
-    // budget, select, ids, order, limit, edges, has, missing, refers, from. A line with
-    // two flag defects reports the one earliest in that table, so the order the
+    // budget, select, ids, order, limit, edges, has, missing, refers, since, from. A line
+    // with two flag defects reports the one earliest in that table, so the order the
     // caller typed them in never decides what they are told.
     if let Some(raw) = &flags.follow {
         spec.insert("follow".to_owned(), traversal("--follow", raw)?);
@@ -207,6 +211,10 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         filter.add_refers(raw)?;
     }
 
+    if let Some(raw) = &flags.since {
+        filter.add_since(raw)?;
+    }
+
     // The escape is one id and not a list — a comma may be part of the id it carries —
     // and it appends to the roots in write order, after the bare ones.
     if let Some(raw) = &flags.from {
@@ -270,6 +278,8 @@ const EXISTS: &str = "$exists";
 /// whatever the field stores, and a punctuation of its own would change how existing
 /// tokens read (ISS-007).
 const REFERS: &str = "$refers";
+/// The operator `--since` supplies.
+const AT_LEAST: &str = "$gte";
 /// What a comma list on `=` denotes.
 const IN: &str = "$in";
 /// The operator that carries a comma list, spelled as the caller types it.
@@ -413,13 +423,17 @@ pub fn flag_ids<'a>(flag: &str, raw: &'a str) -> Result<Vec<&'a str>, Reject> {
 }
 
 fn flag_members<'a>(flag: &str, raw: &'a str, kind: ListKind) -> Result<Vec<&'a str>, Reject> {
-    let spelled = if raw.is_empty() {
+    members(raw, &quoted(flag, raw), kind)
+}
+
+/// How a refusal quotes a flag's value: as typed, or the flag with `=` when the value is
+/// empty and there is no text to quote.
+fn quoted(flag: &str, raw: &str) -> String {
+    if raw.is_empty() {
         format!("{flag}=")
     } else {
         raw.to_owned()
-    };
-
-    members(raw, &spelled, kind)
+    }
 }
 
 /// A list of field names as the specification spells it: an array, in the order written.
@@ -586,6 +600,26 @@ impl Filter {
                 spelled: spelled.to_owned(),
                 key: REFERS,
                 operand,
+            },
+        )
+    }
+
+    /// Adds the lower bound `--since` carries on the update time.
+    fn add_since(&mut self, spelled: &str) -> Result<(), Reject> {
+        let cutoff = parse_cutoff(spelled).ok_or_else(|| {
+            unreadable(
+                quoted("--since", spelled),
+                "--since takes a date YYYY-MM-DD or a time YYYY-MM-DDTHH:MM:SSZ, both UTC",
+            )
+        })?;
+
+        self.insert(
+            UPDATED_TIME,
+            AT_LEAST,
+            Condition {
+                spelled: spelled.to_owned(),
+                key: AT_LEAST,
+                operand: Value::String(cutoff),
             },
         )
     }
