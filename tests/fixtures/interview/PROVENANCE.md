@@ -59,7 +59,7 @@ the operator's own viewing of *Slow Horses*, which the ruling above names
 explicitly as inside the consent. This scan is recorded as a check on the
 waiver's premise, **not** as a second verdict: the verdict is the owner's.
 
-One further note for a reader of the data: `finding-smut-10` quotes opaque store
+One further note for a reader of the data: `finding-receptacle-10` quotes opaque store
 filenames (`-AZOyWBemhRVhHYbmAiuv.json`, `EuFCJR-M-Pwd51pseMOlP.json`) as
 examples of unreadable filenames. They are store-generated identifiers, not
 credentials.
@@ -71,7 +71,7 @@ The array is the only copy of this data in the repository. Nothing derived from
 committed or referenced.
 
 1. **One array.** A single JSON array of entity objects, top-level, `[]`-rooted;
-   it is valid input to `smut declare`.
+   it is valid input to `receptacle declare`.
 2. **Deterministic order.** Entities sorted by `id`, ascending, byte order.
 3. **Field order.** Each entity keeps the store's own serialisation order: `id`
    first, then its remaining top-level keys lexically. Nested objects are
@@ -109,6 +109,17 @@ Nothing else in this record moved. The source-snapshot facts, the counts and the
 privacy ruling with its quotation are as they were, and the historical
 quotations the array carries still read in their original spelling.
 
+## Adaptation for the project rename
+
+The project was renamed from `smut` to `receptacle`, and the array was respelled
+with it: `smut_id` -> `rec_id`, then `smut` -> `receptacle` and `Smut` ->
+`Receptacle` everywhere, id values and prose included. The array was then sorted
+by identity again, because the renamed ids fall in a different place. Values are
+therefore no longer verbatim from the source store, and the byte-identity claim in
+the section above holds only for the array as it stood before this rename. The
+sections above name the source store, its command and its key as they were then;
+entity ids are given in their current spelling, and `rec_id` is the identity key.
+
 ## Counts of the committed array
 
 Measured from `entities.json` itself when it was committed (SL-002 PHASE-04), not
@@ -133,7 +144,7 @@ Two qualifications an auditor should read rather than re-derive:
 
 - **No cluster references another cluster.** Every `type: cluster` entity's only
   reference is `part-of` to `session`, so the "mutually-referencing" property the
-  suite pins is a pair of non-cluster entities — `finding-smut-17` and
+  suite pins is a pair of non-cluster entities — `finding-receptacle-17` and
   `prop-conventions-library`, verified in both directions. Design §2 and EX-3
   describe the source store as holding mutually-referencing clusters; the data
   does not, and the noun is recorded here rather than quietly changed. The design

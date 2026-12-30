@@ -4,14 +4,14 @@
 //! `tests/fixtures/interview/entities.json` is one committed, normalised array
 //! of the first-use store's entities, and the only copy of that data in the
 //! repository (DEC-018). [`Declared`] reads it, declares it into an empty scratch
-//! directory with `smut declare -`, and hands back both the store and the parsed
+//! directory with `receptacle declare -`, and hands back both the store and the parsed
 //! array, so every test derives its facts from the data instead of restating
 //! them. Assertions are on entities and never on the store's vocabulary prose:
 //! the `vocab` entity is stale in two directions, which is exactly why the
 //! evidence is read from the entities themselves (design §2).
 //!
 //! Every invocation is a real process run in its own scratch directory, as
-//! `tests/cli_contract.rs` keeps it, so the store found is the one `$PWD/.smut`
+//! `tests/cli_contract.rs` keeps it, so the store found is the one `$PWD/.receptacle`
 //! names. The guide's own example constants are executed here as well, so the
 //! shipped recipe and this suite cannot drift (PHASE-06, EX-5 / VT-2).
 
@@ -21,13 +21,13 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use smut::learn::{
+use receptacle::learn::{
     EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP,
     EXAMPLE_KEEP_Q, EXAMPLE_RENDER, EXAMPLE_RENDER_R, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
 };
 
 mod common;
-use common::{Scratch, run, smut};
+use common::{Scratch, receptacle, run};
 
 /// The committed array, relative to the crate root. It is the only data source
 /// these tests read: no store internals, no second copy.
@@ -94,17 +94,17 @@ impl Declared {
         Self { scratch, entities }
     }
 
-    /// Runs `smut query` with `request` against the declared store and returns
+    /// Runs `receptacle query` with `request` against the declared store and returns
     /// the whole envelope; a refusal is a test failure, not a branch.
     fn query(&self, request: &Value) -> Value {
         let argument = request.to_string();
-        let ran = smut(&self.scratch, &["query", &argument]);
+        let ran = receptacle(&self.scratch, &["query", &argument]);
         assert_eq!(ran.code, 0, "query {argument}: {}", ran.stderr);
 
         ran.json()
     }
 
-    /// Runs `smut q` with `line` and returns the whole envelope; a refusal is a
+    /// Runs `receptacle q` with `line` and returns the whole envelope; a refusal is a
     /// test failure, not a branch.
     ///
     /// The translation is the whole of the short form's front end: the line the
@@ -114,13 +114,13 @@ impl Declared {
         let mut arguments = vec!["q"];
         arguments.extend(line.split_whitespace());
 
-        let ran = smut(&self.scratch, &arguments);
+        let ran = receptacle(&self.scratch, &arguments);
         assert_eq!(ran.code, 0, "q {line}: {}", ran.stderr);
 
         ran.json()
     }
 
-    /// Runs `smut r` with `line` and returns the Markdown it printed; a refusal
+    /// Runs `receptacle r` with `line` and returns the Markdown it printed; a refusal
     /// is a test failure, not a branch.
     ///
     /// The translation is the same as [`Self::q`]'s, because the two verbs take
@@ -131,25 +131,25 @@ impl Declared {
         let mut arguments = vec!["r"];
         arguments.extend(line.split_whitespace());
 
-        let ran = smut(&self.scratch, &arguments);
+        let ran = receptacle(&self.scratch, &arguments);
         assert_eq!(ran.code, 0, "r {line}: {}", ran.stderr);
 
         ran.stdout
     }
 
-    /// Runs `smut render` with `request` and returns the Markdown it printed; a
+    /// Runs `receptacle render` with `request` and returns the Markdown it printed; a
     /// refusal is a test failure, not a branch.
     ///
     /// This is the JSON spelling `r`'s line has to agree with, byte for byte.
     fn render(&self, request: &Value) -> String {
         let argument = request.to_string();
-        let ran = smut(&self.scratch, &["render", &argument]);
+        let ran = receptacle(&self.scratch, &["render", &argument]);
         assert_eq!(ran.code, 0, "render {argument}: {}", ran.stderr);
 
         ran.stdout
     }
 
-    /// The ids a `select: ["smut_id"]` query returned, in result order.
+    /// The ids a `select: ["rec_id"]` query returned, in result order.
     fn ids(&self, request: &Value) -> Vec<String> {
         ids_of(&self.query(request))
     }
@@ -166,14 +166,14 @@ impl Declared {
     }
 }
 
-/// The ids a `select: ["smut_id"]` query returned, in result order.
+/// The ids a `select: ["rec_id"]` query returned, in result order.
 fn ids_of(envelope: &Value) -> Vec<String> {
     envelope["objects"]
         .as_array()
         .unwrap_or_else(|| panic!("a query envelope carries objects: {envelope}"))
         .iter()
         .map(|object| {
-            object["smut_id"]
+            object["rec_id"]
                 .as_str()
                 .unwrap_or_else(|| panic!("every returned object names its id: {object}"))
                 .to_owned()
@@ -184,7 +184,7 @@ fn ids_of(envelope: &Value) -> Vec<String> {
 /// One id list as an order-free comparison.
 ///
 /// Roots are answered in the order written and the JSON twin filters in
-/// `smut_id` order, so the two spellings of a request agree on the set they
+/// `rec_id` order, so the two spellings of a request agree on the set they
 /// select and not on its order — which is the only claim the guide makes for them
 /// (RV-031 F-6), and the only one asserted here.
 fn sorted_ids(ids: &[String]) -> Vec<String> {
@@ -200,17 +200,17 @@ fn sorted_ids(ids: &[String]) -> Vec<String> {
 /// off, and a cluster names the session — so "which questions hang off this
 /// session" is the set of incoming `part-of` references at depth 2: `backlinks`.
 fn reached_from_session() -> Value {
-    json!({"from": ["session"], "backlinks": ["part-of"], "depth": 2, "select": ["smut_id"]})
+    json!({"from": ["session"], "backlinks": ["part-of"], "depth": 2, "select": ["rec_id"]})
 }
 
-/// Every reference target in one stored entity's fields: the entity's `smut_id`
+/// Every reference target in one stored entity's fields: the entity's `rec_id`
 /// is its name, not a reference to itself.
 fn targets_of(entity: &Value) -> BTreeSet<&str> {
     let mut found = BTreeSet::new();
 
     if let Some(fields) = entity.as_object() {
         for (label, child) in fields {
-            if label != "smut_id" {
+            if label != "rec_id" {
                 collect_references(child, &mut found);
             }
         }
@@ -221,12 +221,12 @@ fn targets_of(entity: &Value) -> BTreeSet<&str> {
 
 /// Adds every reference target under `value` to `found`.
 ///
-/// A reference is an object carrying a string `smut_id`, at any depth; an object
+/// A reference is an object carrying a string `rec_id`, at any depth; an object
 /// that is itself a reference is not descended into, exactly as
 /// `entity::scan_refs` treats one.
 fn collect_references<'a>(value: &'a Value, found: &mut BTreeSet<&'a str>) {
     match value {
-        Value::Object(fields) => match fields.get("smut_id") {
+        Value::Object(fields) => match fields.get("rec_id") {
             Some(Value::String(id)) => {
                 found.insert(id);
             }
@@ -279,20 +279,20 @@ fn the_committed_array_declares_into_a_store_that_reads_back_the_same_entities()
     // And the fixture's own reference walk is held to the crate's. This is a
     // regression guard, not independent evidence about this data: both walks
     // encode the same rule and collapse to unordered target sets, and the
-    // committed array's references are flat `[{"smut_id": ...}, ...]` lists, a shape on
+    // committed array's references are flat `[{"rec_id": ...}, ...]` lists, a shape on
     // which the two definitions cannot differ. It would catch either algorithm
     // changing, which is what it is for (RV-020 F-6, correcting RV-019 F-2's
     // overstated disposition).
     for entity in &declared.entities {
         let mine = targets_of(entity);
-        let theirs: BTreeSet<&str> = smut::entity::scan_refs(entity)
+        let theirs: BTreeSet<&str> = receptacle::entity::scan_refs(entity)
             .map(|(_, target)| target)
             .collect();
         assert_eq!(
             mine, theirs,
             "the fixture's reference walk agrees with `entity::scan_refs` on {}:
              two definitions of a reference would make these properties vacuous",
-            entity["smut_id"]
+            entity["rec_id"]
         );
     }
 }
@@ -305,7 +305,7 @@ fn the_array_holds_entities_nothing_points_at_including_a_focus() {
     let unreferenced: BTreeSet<&str> = declared
         .entities
         .iter()
-        .filter_map(|entity| entity["smut_id"].as_str())
+        .filter_map(|entity| entity["rec_id"].as_str())
         .filter(|id| !targets.contains(*id))
         .collect();
 
@@ -324,45 +324,45 @@ fn the_array_holds_entities_nothing_points_at_including_a_focus() {
 #[test]
 fn the_superseded_finding_is_retired_in_place_rather_than_removed() {
     let declared = Declared::new();
-    let retired = declared.entity("finding-smut-16");
+    let retired = declared.entity("finding-receptacle-16");
 
     assert_eq!(
         retired["status"],
         json!("superseded"),
-        "finding-smut-16 is still stored and carries its superseded status: {retired}"
+        "finding-receptacle-16 is still stored and carries its superseded status: {retired}"
     );
 }
 
 #[test]
 fn a_settled_finding_is_stored_with_its_own_type() {
     let declared = Declared::new();
-    let settled = declared.entity("finding-smut-20");
+    let settled = declared.entity("finding-receptacle-20");
 
     assert_eq!(
         settled["status"],
         json!("settled"),
-        "finding-smut-20 is stored as settled: {settled}"
+        "finding-receptacle-20 is stored as settled: {settled}"
     );
     assert_eq!(
         settled["type"],
         json!("finding"),
-        "finding-smut-20 keeps its own type: {settled}"
+        "finding-receptacle-20 keeps its own type: {settled}"
     );
 }
 
 #[test]
-fn finding_smut_17_and_the_conventions_proposal_reference_each_other() {
+fn finding_receptacle_17_and_the_conventions_proposal_reference_each_other() {
     let declared = Declared::new();
-    let finding = declared.entity("finding-smut-17");
+    let finding = declared.entity("finding-receptacle-17");
     let proposal = declared.entity("prop-conventions-library");
 
     assert!(
         targets_of(&finding).contains("prop-conventions-library"),
-        "finding-smut-17 references the conventions proposal: {finding}"
+        "finding-receptacle-17 references the conventions proposal: {finding}"
     );
     assert!(
-        targets_of(&proposal).contains("finding-smut-17"),
-        "the conventions proposal references finding-smut-17: {proposal}"
+        targets_of(&proposal).contains("finding-receptacle-17"),
+        "the conventions proposal references finding-receptacle-17: {proposal}"
     );
 }
 
@@ -370,7 +370,7 @@ fn finding_smut_17_and_the_conventions_proposal_reference_each_other() {
 fn the_clusters_are_exactly_the_five_this_slice_walks() {
     let declared = Declared::new();
 
-    let mut clusters = declared.ids(&json!({"where": {"type": "cluster"}, "select": ["smut_id"]}));
+    let mut clusters = declared.ids(&json!({"where": {"type": "cluster"}, "select": ["rec_id"]}));
     clusters.sort();
 
     assert_eq!(
@@ -384,7 +384,7 @@ fn the_clusters_are_exactly_the_five_this_slice_walks() {
 fn no_entity_in_the_store_is_retracted() {
     let declared = Declared::new();
 
-    let retracted = declared.ids(&json!({"where": {"status": "retracted"}, "select": ["smut_id"]}));
+    let retracted = declared.ids(&json!({"where": {"status": "retracted"}, "select": ["rec_id"]}));
 
     assert!(
         retracted.is_empty(),
@@ -431,8 +431,8 @@ fn filtering_the_reached_ids_for_open_status_names_the_eight_questions() {
 
     let reached = ids_of(&declared.query(&reached_from_session()));
     let ids = declared.ids(&json!({
-        "where": {"smut_id": {"$in": reached}, "status": "open"},
-        "select": ["smut_id"],
+        "where": {"rec_id": {"$in": reached}, "status": "open"},
+        "select": ["rec_id"],
     }));
 
     assert_eq!(
@@ -482,7 +482,7 @@ enum Guarded {
 /// clause: `truncated` and `truncation_reasons` are read **before** any id is
 /// extracted, so a truncated envelope can never be reported as a whole answer.
 ///
-/// It is client-side: nothing here is passed back to smut, and smut is never
+/// It is client-side: nothing here is passed back to receptacle, and receptacle is never
 /// told what the first call said (§9.4, invariant 13).
 fn guarded(envelope: &Value) -> Guarded {
     let truncated = envelope["truncated"]
@@ -559,7 +559,7 @@ fn filter_over_words(ids: &[String]) -> String {
 #[test]
 fn the_guide_prints_the_example_this_suite_executes() {
     let declared = Declared::new();
-    let printed = smut(&declared.scratch, &["learn"]).stdout;
+    let printed = receptacle(&declared.scratch, &["learn"]).stdout;
 
     for printed_example in [
         EXAMPLE_KEEP,
@@ -570,7 +570,7 @@ fn the_guide_prints_the_example_this_suite_executes() {
     ] {
         assert!(
             printed.contains(printed_example),
-            "smut learn prints the example verbatim, so the shipped recipe is the tested one: {printed_example}"
+            "receptacle learn prints the example verbatim, so the shipped recipe is the tested one: {printed_example}"
         );
     }
 }
@@ -578,7 +578,7 @@ fn the_guide_prints_the_example_this_suite_executes() {
 #[test]
 fn the_guide_prints_the_token_lines_this_suite_executes() {
     let declared = Declared::new();
-    let printed = smut(&declared.scratch, &["learn"]).stdout;
+    let printed = receptacle(&declared.scratch, &["learn"]).stdout;
 
     for constant in [
         EXAMPLE_KEEP_Q,
@@ -586,10 +586,10 @@ fn the_guide_prints_the_token_lines_this_suite_executes() {
         EXAMPLE_FOLLOW_Q,
         EXAMPLE_FILTER_Q,
     ] {
-        let line = format!("smut q {constant}");
+        let line = format!("receptacle q {constant}");
         assert!(
             printed.lines().any(|twin| twin.trim() == line),
-            "smut learn prints `{line}` as a line of its own, so the shipped recipe is the tested one"
+            "receptacle learn prints `{line}` as a line of its own, so the shipped recipe is the tested one"
         );
 
         // And the line splits into a token list the verb accepts: the printed
@@ -599,10 +599,10 @@ fn the_guide_prints_the_token_lines_this_suite_executes() {
         declared.q(constant);
     }
 
-    let render_line = format!("smut r {EXAMPLE_RENDER_R}");
+    let render_line = format!("receptacle r {EXAMPLE_RENDER_R}");
     assert!(
         printed.lines().any(|twin| twin.trim() == render_line),
-        "smut learn prints `{render_line}` as a line of its own, so the shipped recipe is the tested one"
+        "receptacle learn prints `{render_line}` as a line of its own, so the shipped recipe is the tested one"
     );
 }
 
@@ -652,7 +652,7 @@ fn the_two_call_recipe_runs_in_both_spellings() {
         sorted_ids(&reached),
         sorted_ids(&quoted),
         "both spellings select the same ids; roots are answered in the order written \
-         and the JSON twin filters in smut_id order, so only the set is claimed"
+         and the JSON twin filters in rec_id order, so only the set is claimed"
     );
 
     // The wrong direction, both ways: the session alone, and visibly not the set
@@ -757,7 +757,7 @@ fn the_completeness_guard_reads_both_reasons_before_it_extracts_any_id() {
     // matter: the guard names each one rather than reporting a whole answer.
     for reason in ["result_limit", "traversal_budget"] {
         let first = json!({
-            "objects": [{"smut_id": "q-split"}],
+            "objects": [{"rec_id": "q-split"}],
             "missing": [],
             "dangling": [],
             "truncated": true,
@@ -787,7 +787,7 @@ fn the_completeness_guard_reads_both_reasons_before_it_extracts_any_id() {
     // An envelope is whole only when both fields say so, and no reason is
     // manufactured when nothing was cut.
     let whole = json!({
-        "objects": [{"smut_id": "q-split"}],
+        "objects": [{"rec_id": "q-split"}],
         "missing": [],
         "dangling": [],
         "truncated": false,
@@ -812,7 +812,7 @@ fn a_complete_looking_second_envelope_is_no_evidence_about_the_first() {
         "from": ["session"],
         "backlinks": ["part-of"],
         "depth": 2,
-        "select": ["smut_id"],
+        "select": ["rec_id"],
         "limit": 3,
     }));
     let Guarded::Partial { ids, reasons } = guarded(&capped) else {
@@ -847,32 +847,32 @@ fn a_complete_looking_second_envelope_is_no_evidence_about_the_first() {
 /// The graph above the default cap: `session`, 120 resolved answers, and one
 /// open question that sorts past them (`answer-000` … `answer-119` < `z-`).
 fn over_cap_graph() -> Vec<Value> {
-    let mut entities = vec![json!({"smut_id": "session", "type": "session"})];
+    let mut entities = vec![json!({"rec_id": "session", "type": "session"})];
 
     for number in 0..120 {
         entities.push(json!({
-            "smut_id": format!("answer-{number:03}"),
+            "rec_id": format!("answer-{number:03}"),
             "type": "answer",
             "status": "resolved",
-            "part-of": [{"smut_id": "session"}],
+            "part-of": [{"rec_id": "session"}],
         }));
     }
 
     entities.push(json!({
-        "smut_id": "z-question",
+        "rec_id": "z-question",
         "type": "question",
         "status": "open",
         "title": "The one open question the cap cuts",
-        "part-of": [{"smut_id": "session"}],
+        "part-of": [{"rec_id": "session"}],
     }));
 
     entities
 }
 
-/// Runs `smut query` with `request` against `scratch` and returns the envelope.
+/// Runs `receptacle query` with `request` against `scratch` and returns the envelope.
 fn query(scratch: &Scratch, request: &Value) -> Value {
     let argument = request.to_string();
-    let ran = smut(scratch, &["query", &argument]);
+    let ran = receptacle(scratch, &["query", &argument]);
     assert_eq!(ran.code, 0, "query {argument}: {}", ran.stderr);
 
     ran.json()
@@ -898,14 +898,14 @@ fn an_over_cap_graph_makes_the_naive_composition_answer_no_open_questions() {
 
     // The target exists and is open: the trap is a real omission, not an empty
     // store answering honestly.
-    let stored = smut(&scratch, &["get", "z-question"]);
+    let stored = receptacle(&scratch, &["get", "z-question"]);
     assert_eq!(stored.code, 0, "{}", stored.stderr);
     assert_eq!(stored.json()["objects"][0]["status"], json!("open"));
 
     // First call: the shipped first call, unchanged, over a graph above the cap.
     let first = query(
         &scratch,
-        &json!({"from": ["session"], "backlinks": ["part-of"], "select": ["smut_id"]}),
+        &json!({"from": ["session"], "backlinks": ["part-of"], "select": ["rec_id"]}),
     );
     let received = ids_of(&first);
 
@@ -968,7 +968,7 @@ fn an_over_cap_graph_makes_the_naive_composition_answer_no_open_questions() {
     // fails here.
     let truth = ids_of(&query(
         &scratch,
-        &json!({"where": {"type": "question", "status": "open"}, "select": ["smut_id"]}),
+        &json!({"where": {"type": "question", "status": "open"}, "select": ["rec_id"]}),
     ));
     assert_eq!(
         truth,
@@ -1004,7 +1004,7 @@ fn an_over_cap_graph_makes_the_naive_composition_answer_no_open_questions() {
         &json!({
             "from": ["session"],
             "backlinks": ["part-of"],
-            "select": ["smut_id"],
+            "select": ["rec_id"],
             "depth": 2,
             "budget": 3,
         }),
@@ -1052,7 +1052,7 @@ fn an_over_cap_graph_makes_the_naive_composition_answer_no_open_questions() {
 
 /// The entities one render printed, read out of its Markdown.
 ///
-/// A request that selects `smut_id` alone prints each result as a paragraph
+/// A request that selects `rec_id` alone prints each result as a paragraph
 /// holding nothing but its id in backticks, which is the only shape this helper
 /// claims to read; the missing notice and any heading fall through untouched.
 /// Two spellings of one filter answer in different orders (RV-031 F-6), so a
@@ -1084,7 +1084,7 @@ fn the_render_recipe_reads_the_same_both_ways() {
     // spellings would render only the missing notice and a defect in `r` could
     // never fail the equality below: `## Query design` is what shows the request
     // found the entity.
-    let text = r#"{"smut_id":"q-query","type":"question","title":"Query design","body":"Keep selection small."}"#;
+    let text = r#"{"rec_id":"q-query","type":"question","title":"Query design","body":"Keep selection small."}"#;
     let seeded = run(&declared.scratch, &["declare", "-"], Some(text));
     assert_eq!(seeded.code, 0, "declaring q-query: {}", seeded.stderr);
 
@@ -1093,7 +1093,7 @@ fn the_render_recipe_reads_the_same_both_ways() {
 
     assert_eq!(
         words, json,
-        "`smut r` and `smut render` print one request as the same Markdown"
+        "`receptacle r` and `receptacle render` print one request as the same Markdown"
     );
     assert!(
         words.contains("## Query design"),
@@ -1116,7 +1116,7 @@ fn the_traversal_recipes_render_the_same_both_ways() {
 
         assert_eq!(
             words, json,
-            "`smut r {line}` prints the same Markdown as its JSON twin: a client may carry \
+            "`receptacle r {line}` prints the same Markdown as its JSON twin: a client may carry \
              either spelling and read the same answer"
         );
         assert!(
@@ -1140,10 +1140,10 @@ fn the_other_hot_paths_render_the_same_as_their_json_twins() {
             json!({"where": {"title": {"$contains": "graph"}}}),
         ),
         (
-            "type=question status=open --select smut_id,title",
+            "type=question status=open --select rec_id,title",
             json!({
                 "where": {"type": "question", "status": "open"},
-                "select": ["smut_id", "title"],
+                "select": ["rec_id", "title"],
             }),
         ),
         (
@@ -1161,7 +1161,7 @@ fn the_other_hot_paths_render_the_same_as_their_json_twins() {
 
         assert_eq!(
             words, json,
-            "`smut r {line}` prints the same Markdown as {twin}"
+            "`receptacle r {line}` prints the same Markdown as {twin}"
         );
         assert!(
             words.lines().any(|heading| heading.starts_with("## ")),
@@ -1182,7 +1182,7 @@ fn the_filter_recipe_renders_the_same_set_both_ways() {
 
     // The second call, both ways. These are deliberately not byte-identical:
     // bare roots are answered in the order written and the `$in` twin filters in
-    // `smut_id` order, so the claim is about the set (RV-031 F-6).
+    // `rec_id` order, so the claim is about the set (RV-031 F-6).
     let line = filter_over_words(&reached);
     let words = declared.r(&line);
     let json = declared.render(&filter_over(&reached));

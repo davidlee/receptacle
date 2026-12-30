@@ -4,37 +4,37 @@
 //! DEC-008).
 //!
 //! Every invocation is a real process in its own scratch directory, so the
-//! store it finds (or does not find) is the one `$PWD/.smut` names. The one
+//! store it finds (or does not find) is the one `$PWD/.receptacle` names. The one
 //! branch a spawned process cannot reach is stdin-is-a-terminal; that decision is
 //! a pure function, unit-tested for both terminal states in `src/input.rs`.
 
 use std::fs;
 
-use serde_json::{Value, json};
-use smut::learn::{
+use receptacle::learn::{
     EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_TRAVERSE,
     EXAMPLE_TRAVERSE_Q,
 };
+use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, counts, run, smut};
+use common::{Ran, Scratch, counts, receptacle, run};
 
 fn store_of_three(scratch: &Scratch) {
-    let declared = smut(
+    let declared = receptacle(
         scratch,
         &[
             "declare",
-            r#"{"smut_id":"a","title":"Alpha","body":"First.","priority":3}"#,
+            r#"{"rec_id":"a","title":"Alpha","body":"First.","priority":3}"#,
         ],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
     for (id, title) in [("b", "Beta"), ("c", "Gamma")] {
-        let declared = smut(
+        let declared = receptacle(
             scratch,
             &[
                 "declare",
-                &format!(r#"{{"smut_id":"{id}","title":"{title}"}}"#),
+                &format!(r#"{{"rec_id":"{id}","title":"{title}"}}"#),
             ],
         );
         assert_eq!(declared.code, 0, "{}", declared.stderr);
@@ -47,11 +47,11 @@ fn store_of_three(scratch: &Scratch) {
 fn declare_writes_its_envelope_to_stdout_and_exits_zero() {
     let scratch = Scratch::new();
 
-    let ran = smut(
+    let ran = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"smut","title":"Smut","questions":[{"smut_id":"q-query","type":"question"}]}"#,
+            r#"{"rec_id":"receptacle","title":"Receptacle","questions":[{"rec_id":"q-query","type":"question"}]}"#,
         ],
     );
 
@@ -78,19 +78,18 @@ fn declare_writes_its_envelope_to_stdout_and_exits_zero() {
 #[test]
 fn a_projected_entity_is_serialised_by_the_same_wrapper_as_a_stored_one() {
     // DEC-007: one shared wrapper, "used for stored entity files and for
-    // projected entities alike", so a response's entity roots name `smut_id`
+    // projected entities alike", so a response's entity roots name `rec_id`
     // first
     // and their remaining keys lexically — the same bytes rule as the file.
     let scratch = Scratch::new();
     store_of_three(&scratch);
 
-    let ran = smut(&scratch, &["get", "a"]);
+    let ran = receptacle(&scratch, &["get", "a"]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert!(
-        ran.stdout.contains(
-            r#""objects":[{"smut_id":"a","body":"First.","priority":3,"title":"Alpha"}]"#
-        ),
+        ran.stdout
+            .contains(r#""objects":[{"rec_id":"a","body":"First.","priority":3,"title":"Alpha"}]"#),
         "{}",
         ran.stdout
     );
@@ -107,7 +106,7 @@ fn query_reads_its_specification_from_a_pipe_on_stdin_and_exits_zero() {
         assert_eq!(ran.code, 0, "{arguments:?}: {}", ran.stderr);
         let envelope = ran.json();
         assert_eq!(
-            envelope["objects"][0]["smut_id"],
+            envelope["objects"][0]["rec_id"],
             json!("b"),
             "{arguments:?}"
         );
@@ -122,14 +121,14 @@ fn declare_reads_its_declaration_from_a_pipe_on_stdin_and_exits_zero() {
     let ran = run(
         &scratch,
         &["declare"],
-        Some(r#"{"smut_id":"piped","title":"Piped"}"#),
+        Some(r#"{"rec_id":"piped","title":"Piped"}"#),
     );
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(ran.json()["counts"], counts(1, 0, 0));
     // An operand present means stdin is never read, and `-` asks for it
     // explicitly even where a terminal is attached.
-    let explicit = run(&scratch, &["declare", "-"], Some(r#"{"smut_id":"dashed"}"#));
+    let explicit = run(&scratch, &["declare", "-"], Some(r#"{"rec_id":"dashed"}"#));
     assert_eq!(explicit.code, 0, "{}", explicit.stderr);
     assert_eq!(explicit.json()["missing"], json!(["dashed"]));
 }
@@ -139,7 +138,7 @@ fn a_declaration_with_nothing_to_write_succeeds_without_creating_a_store() {
     let scratch = Scratch::new();
 
     for arguments in [vec!["declare", "[]"], vec!["declare", "{}"]] {
-        let ran = smut(&scratch, &arguments);
+        let ran = receptacle(&scratch, &arguments);
 
         assert_eq!(ran.code, 0, "{arguments:?}: {}", ran.stderr);
         assert_eq!(ran.json()["counts"], counts(0, 0, 0), "{arguments:?}");
@@ -154,7 +153,7 @@ fn a_declaration_with_nothing_to_write_succeeds_without_creating_a_store() {
 fn an_id_only_reference_on_an_absent_store_is_missing_and_creates_nothing() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["declare", r#"{"smut_id":"ghost"}"#]);
+    let ran = receptacle(&scratch, &["declare", r#"{"rec_id":"ghost"}"#]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(
@@ -182,7 +181,7 @@ fn an_empty_pipe_is_malformed_json_and_exits_two() {
 fn query_against_an_absent_store_exits_one_and_creates_nothing() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["query", "{}"]);
+    let ran = receptacle(&scratch, &["query", "{}"]);
 
     assert_eq!(ran.code, 1, "{}", ran.stderr);
     assert_eq!(ran.stdout, "", "a failure prints no success envelope");
@@ -194,7 +193,7 @@ fn query_against_an_absent_store_exits_one_and_creates_nothing() {
 fn get_against_an_absent_store_exits_one_and_invents_no_missing_list() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["get", "nope"]);
+    let ran = receptacle(&scratch, &["get", "nope"]);
 
     assert_eq!(ran.code, 1, "{}", ran.stderr);
     assert_eq!(ran.stdout, "");
@@ -206,7 +205,7 @@ fn get_against_an_absent_store_exits_one_and_invents_no_missing_list() {
 fn render_against_an_absent_store_exits_one_and_creates_nothing() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["render", "{}"]);
+    let ran = receptacle(&scratch, &["render", "{}"]);
 
     assert_eq!(ran.code, 1, "{}", ran.stderr);
     assert_eq!(ran.stdout, "");
@@ -217,7 +216,7 @@ fn render_against_an_absent_store_exits_one_and_creates_nothing() {
 fn trailing_json_input_exits_two_before_any_store_exists() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["declare", r#"{"smut_id":"a"} {"smut_id":"b"}"#]);
+    let ran = receptacle(&scratch, &["declare", r#"{"rec_id":"a"} {"rec_id":"b"}"#]);
 
     assert_eq!(ran.code, 2, "{}", ran.stderr);
     assert_eq!(ran.stdout, "");
@@ -232,9 +231,9 @@ fn trailing_json_input_exits_two_before_any_store_exists() {
 fn a_duplicate_json_key_exits_two_before_any_store_exists() {
     let scratch = Scratch::new();
 
-    let ran = smut(
+    let ran = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"a","title":"one","title":"two"}"#],
+        &["declare", r#"{"rec_id":"a","title":"one","title":"two"}"#],
     );
 
     assert_eq!(ran.code, 2, "{}", ran.stderr);
@@ -251,16 +250,16 @@ fn a_duplicate_json_key_exits_two_before_any_store_exists() {
 fn a_double_dash_reaches_an_opaque_id_that_begins_with_a_hyphen() {
     let scratch = Scratch::new();
 
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"-weird-id","title":"Weird"}"#],
+        &["declare", r#"{"rec_id":"-weird-id","title":"Weird"}"#],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let ran = smut(&scratch, &["get", "--", "-weird-id"]);
+    let ran = receptacle(&scratch, &["get", "--", "-weird-id"]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert_eq!(ran.json()["objects"][0]["smut_id"], json!("-weird-id"));
+    assert_eq!(ran.json()["objects"][0]["rec_id"], json!("-weird-id"));
 }
 
 #[test]
@@ -268,14 +267,14 @@ fn heading_level_outside_one_to_six_exits_two_with_our_own_diagnostic() {
     let scratch = Scratch::new();
 
     for found in ["0", "7", "abc"] {
-        let ran = smut(&scratch, &["render", "{}", "--heading-level", found]);
+        let ran = receptacle(&scratch, &["render", "{}", "--heading-level", found]);
 
         assert_eq!(ran.code, 2, "{found}: {}", ran.stderr);
         assert_eq!(ran.stdout, "");
         assert!(ran.stderr.contains("1 to 6"), "{found}: {}", ran.stderr);
     }
 
-    let accepted = smut(&scratch, &["render", "{}", "--heading-level", "6"]);
+    let accepted = receptacle(&scratch, &["render", "{}", "--heading-level", "6"]);
     assert_eq!(accepted.code, 1, "a valid level still needs a store");
 }
 
@@ -283,7 +282,7 @@ fn heading_level_outside_one_to_six_exits_two_with_our_own_diagnostic() {
 fn mermaid_is_refused_with_exit_two_naming_the_release_that_plans_it() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["render", "{}", "--format", "mermaid"]);
+    let ran = receptacle(&scratch, &["render", "{}", "--format", "mermaid"]);
 
     assert_eq!(ran.code, 2, "{}", ran.stderr);
     assert_eq!(ran.stdout, "");
@@ -302,14 +301,14 @@ fn a_reply_cut_short_loses_previous_before_missing() {
     // IMP-024: callers cut the reply with `head -c`, so what they must not lose is
     // printed before the part that can be long.
     let scratch = Scratch::new();
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"first"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"first"}"#]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let ran = smut(
+    let ran = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"a","title":"second","about":{"smut_id":"typo"}}"#,
+            r#"{"rec_id":"a","title":"second","about":{"rec_id":"typo"}}"#,
         ],
     );
 
@@ -317,7 +316,7 @@ fn a_reply_cut_short_loses_previous_before_missing() {
         ran.stdout,
         concat!(
             r#"{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"#,
-            r#""missing":["typo"],"previous":[{"smut_id":"a","title":"first"}]}"#,
+            r#""missing":["typo"],"previous":[{"rec_id":"a","title":"first"}]}"#,
             "\n"
         )
     );
@@ -327,17 +326,17 @@ fn a_reply_cut_short_loses_previous_before_missing() {
 fn compact_omits_previous_and_changes_nothing_else() {
     let scratch = Scratch::new();
 
-    let created = smut(&scratch, &["declare", r#"{"smut_id":"a","body":"first"}"#]);
+    let created = receptacle(&scratch, &["declare", r#"{"rec_id":"a","body":"first"}"#]);
     assert_eq!(created.code, 0, "{}", created.stderr);
 
-    let full = smut(&scratch, &["declare", r#"{"smut_id":"a","body":"second"}"#]);
+    let full = receptacle(&scratch, &["declare", r#"{"rec_id":"a","body":"second"}"#]);
     let full = full.json();
     assert_eq!(full["counts"], counts(0, 0, 1));
     assert_eq!(full["previous"][0]["body"], json!("first"));
 
-    let compact = smut(
+    let compact = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"a","body":"third"}"#, "--compact"],
+        &["declare", r#"{"rec_id":"a","body":"third"}"#, "--compact"],
     );
     let compact = compact.json();
     assert_eq!(
@@ -351,34 +350,34 @@ fn reported_missing_ids_and_truncation_are_success_with_exit_zero() {
     let scratch = Scratch::new();
     store_of_three(&scratch);
 
-    let truncated = smut(&scratch, &["query", r#"{"limit":2}"#]);
+    let truncated = receptacle(&scratch, &["query", r#"{"limit":2}"#]);
     assert_eq!(truncated.code, 0, "{}", truncated.stderr);
     let envelope = truncated.json();
     assert_eq!(envelope["objects"].as_array().expect("an array").len(), 2);
     assert_eq!(envelope["truncated"], json!(true));
     assert_eq!(envelope["truncation_reasons"], json!(["result_limit"]));
 
-    let missing = smut(&scratch, &["get", "nope", "a"]);
+    let missing = receptacle(&scratch, &["get", "nope", "a"]);
     assert_eq!(missing.code, 0, "{}", missing.stderr);
     let envelope = missing.json();
     assert_eq!(envelope["missing"], json!(["nope"]));
-    assert_eq!(envelope["objects"][0]["smut_id"], json!("a"));
+    assert_eq!(envelope["objects"][0]["rec_id"], json!("a"));
     assert_eq!(envelope["truncated"], json!(false));
 }
 
 #[test]
 fn render_emits_text_on_stdout_with_exactly_one_trailing_newline() {
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"a","title":"Alpha","body":"First."}"#,
+            r#"{"rec_id":"a","title":"Alpha","body":"First."}"#,
         ],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let ran = smut(&scratch, &["render", "{}"]);
+    let ran = receptacle(&scratch, &["render", "{}"]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(ran.stdout, "## Alpha\n\nFirst.\n");
@@ -389,16 +388,16 @@ fn render_emits_text_on_stdout_with_exactly_one_trailing_newline() {
 #[test]
 fn render_honours_the_heading_field_heading_level_show_ids_and_show_fields_flags() {
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"a","name":"Alpha","status":"open"}"#,
+            r#"{"rec_id":"a","name":"Alpha","status":"open"}"#,
         ],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let ran = smut(
+    let ran = receptacle(
         &scratch,
         &[
             "render",
@@ -426,11 +425,11 @@ fn render_honours_the_heading_field_heading_level_show_ids_and_show_fields_flags
 fn learn_prints_the_guide_on_stdout_and_touches_no_store() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["learn"]);
+    let ran = receptacle(&scratch, &["learn"]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert!(ran.stderr.is_empty(), "{}", ran.stderr);
-    for named in ["smut declare", "DROP", "--compact", "0.2"] {
+    for named in ["receptacle declare", "DROP", "--compact", "0.2"] {
         assert!(ran.stdout.contains(named), "the guide omits {named}");
     }
     assert!(ran.stdout.ends_with('\n'), "{:?}", ran.stdout);
@@ -445,14 +444,14 @@ fn learn_prints_the_guide_on_stdout_and_touches_no_store() {
 fn help_and_version_exit_zero_and_touch_no_store() {
     let scratch = Scratch::new();
 
-    let help = smut(&scratch, &["--help"]);
+    let help = receptacle(&scratch, &["--help"]);
     assert_eq!(help.code, 0, "{}", help.stderr);
-    assert!(help.stdout.contains("Usage: smut"), "{}", help.stdout);
+    assert!(help.stdout.contains("Usage: receptacle"), "{}", help.stdout);
     assert!(help.stdout.contains("learn"), "{}", help.stdout);
 
-    let version = smut(&scratch, &["--version"]);
+    let version = receptacle(&scratch, &["--version"]);
     assert_eq!(version.code, 0, "{}", version.stderr);
-    // DEC-019 re-cut, PHASE-07 EX-5: the literal was `smut 0.1.1`. The release
+    // DEC-019 re-cut, PHASE-07 EX-5: the literal was `receptacle 0.1.1`. The release
     // number is the releaser's to move, so the pin moves with it — and it stays a
     // literal, because this is the one place a bump that missed a file would be
     // caught (`src/main.rs` and `src/cli.rs` both read `CARGO_PKG_VERSION`).
@@ -463,7 +462,7 @@ fn help_and_version_exit_zero_and_touch_no_store() {
     // the binary is 0.2.1's binary and the bump is again a patch. Moved to 0.3.0
     // with the version bump in 04cce16, to 0.4.0 with the one in a3d3cf2,
     // and to 0.4.1 when `append` joined the surface (IMP-023): additive, so a patch.
-    assert_eq!(version.stdout, "smut 0.4.1\n");
+    assert_eq!(version.stdout, "receptacle 0.4.1\n");
 
     assert!(
         !scratch.has_store(),
@@ -475,7 +474,7 @@ fn help_and_version_exit_zero_and_touch_no_store() {
 fn an_unknown_subcommand_exits_two_with_nothing_on_stdout() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["frobnicate"]);
+    let ran = receptacle(&scratch, &["frobnicate"]);
 
     assert_eq!(ran.code, 2, "{}", ran.stderr);
     assert_eq!(ran.stdout, "");
@@ -493,7 +492,7 @@ fn a_rejected_specification_exits_two_and_names_the_offending_operator() {
     let scratch = Scratch::new();
     store_of_three(&scratch);
 
-    let accepted = smut(&scratch, &["query", r#"{"where":{"title":"Alpha"}}"#]);
+    let accepted = receptacle(&scratch, &["query", r#"{"where":{"title":"Alpha"}}"#]);
 
     assert_eq!(accepted.code, 0, "{}", accepted.stderr);
     assert!(accepted.stderr.is_empty(), "{}", accepted.stderr);
@@ -505,12 +504,12 @@ fn a_rejected_specification_exits_two_and_names_the_offending_operator() {
     );
     assert_eq!(
         accepted.json()["objects"],
-        json!([{"body": "First.", "smut_id": "a", "priority": 3, "title": "Alpha"}]),
+        json!([{"body": "First.", "rec_id": "a", "priority": 3, "title": "Alpha"}]),
         "the predicate filters, it is not merely accepted: {}",
         accepted.json()
     );
 
-    let refused = smut(&scratch, &["query", r#"{"where":{"x":{"$in":1}}}"#]);
+    let refused = receptacle(&scratch, &["query", r#"{"where":{"x":{"$in":1}}}"#]);
 
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     assert_eq!(refused.stdout, "");
@@ -529,7 +528,7 @@ fn delete_reports_deleted_and_missing_deduped_in_first_occurrence_order() {
     let scratch = Scratch::new();
     store_of_three(&scratch);
 
-    let ran = smut(&scratch, &["delete", "c", "a", "c", "nope", "nope"]);
+    let ran = receptacle(&scratch, &["delete", "c", "a", "c", "nope", "nope"]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(
@@ -545,7 +544,7 @@ fn delete_reports_deleted_and_missing_deduped_in_first_occurrence_order() {
         "{entries:?}"
     );
 
-    let remaining = smut(&scratch, &["query", "{}"]);
+    let remaining = receptacle(&scratch, &["query", "{}"]);
     assert_eq!(
         remaining.json()["objects"]
             .as_array()
@@ -553,40 +552,40 @@ fn delete_reports_deleted_and_missing_deduped_in_first_occurrence_order() {
             .len(),
         1
     );
-    assert_eq!(remaining.json()["objects"][0]["smut_id"], json!("b"));
+    assert_eq!(remaining.json()["objects"][0]["rec_id"], json!("b"));
 }
 
 #[test]
 fn delete_leaves_incoming_references_untouched() {
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"parent","title":"Parent","children":[{"smut_id":"child","title":"Child"}]}"#,
+            r#"{"rec_id":"parent","title":"Parent","children":[{"rec_id":"child","title":"Child"}]}"#,
         ],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let before = smut(&scratch, &["get", "parent"]);
+    let before = receptacle(&scratch, &["get", "parent"]);
     assert_eq!(
         before.json()["objects"][0]["children"],
-        json!([{"smut_id": "child"}])
+        json!([{"rec_id": "child"}])
     );
 
-    let deleted = smut(&scratch, &["delete", "child"]);
+    let deleted = receptacle(&scratch, &["delete", "child"]);
     assert_eq!(deleted.code, 0, "{}", deleted.stderr);
     assert_eq!(deleted.json(), json!({"deleted": ["child"], "missing": []}));
 
-    let parent = smut(&scratch, &["get", "parent"]);
+    let parent = receptacle(&scratch, &["get", "parent"]);
     assert_eq!(parent.code, 0, "{}", parent.stderr);
     assert_eq!(
         parent.json()["objects"][0]["children"],
-        json!([{"smut_id": "child"}]),
+        json!([{"rec_id": "child"}]),
         "the delete does not cascade into the referencing entity"
     );
 
-    let child = smut(&scratch, &["get", "child"]);
+    let child = receptacle(&scratch, &["get", "child"]);
     assert_eq!(child.code, 0, "{}", child.stderr);
     assert_eq!(child.json()["missing"], json!(["child"]));
     assert_eq!(child.json()["objects"], json!([]));
@@ -597,12 +596,12 @@ fn delete_of_only_missing_ids_is_success_and_removes_nothing() {
     let scratch = Scratch::new();
     store_of_three(&scratch);
 
-    let ran = smut(&scratch, &["delete", "nope"]);
+    let ran = receptacle(&scratch, &["delete", "nope"]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(ran.json(), json!({"deleted": [], "missing": ["nope"]}));
 
-    let remaining = smut(&scratch, &["query", "{}"]);
+    let remaining = receptacle(&scratch, &["query", "{}"]);
     assert_eq!(
         remaining.json()["objects"]
             .as_array()
@@ -616,7 +615,7 @@ fn delete_of_only_missing_ids_is_success_and_removes_nothing() {
 fn delete_against_an_absent_store_exits_one_and_creates_nothing() {
     let scratch = Scratch::new();
 
-    let ran = smut(&scratch, &["delete", "nope"]);
+    let ran = receptacle(&scratch, &["delete", "nope"]);
 
     assert_eq!(ran.code, 1, "{}", ran.stderr);
     assert_eq!(ran.stdout, "");
@@ -633,7 +632,7 @@ fn the_traversal_keys_accept_the_wildcard_as_a_whole_value() {
     store_of_three(&scratch);
 
     for specification in [r#"{"from":"a","follow":"*"}"#, r#"{"backlinks":"*"}"#] {
-        let ran = smut(&scratch, &["query", specification]);
+        let ran = receptacle(&scratch, &["query", specification]);
 
         assert_eq!(ran.code, 0, "{specification}: {}", ran.stderr);
         assert!(ran.stderr.is_empty(), "{specification}: {}", ran.stderr);
@@ -666,7 +665,7 @@ fn a_wildcard_array_element_is_refused_naming_the_string_form() {
         ("follow", r#"{"from":"a","follow":["*"]}"#),
         ("backlinks", r#"{"backlinks":["*"]}"#),
     ] {
-        let ran = smut(&scratch, &["query", specification]);
+        let ran = receptacle(&scratch, &["query", specification]);
 
         assert_eq!(ran.code, 2, "{specification}: {}", ran.stderr);
         assert_eq!(
@@ -695,7 +694,7 @@ fn a_requested_field_no_entity_carries_is_accepted() {
     let scratch = Scratch::new();
     store_of_three(&scratch);
 
-    let ran = smut(
+    let ran = receptacle(
         &scratch,
         &["query", r#"{"from":"a","follow":["nonexistent"]}"#],
     );
@@ -722,7 +721,7 @@ fn depth_zero_is_valid_and_selects_the_roots_alone() {
     let scratch = Scratch::new();
     store_of_three(&scratch);
 
-    let ran = smut(
+    let ran = receptacle(
         &scratch,
         &["query", r#"{"from":"a","depth":0,"follow":"*"}"#],
     );
@@ -738,7 +737,7 @@ fn depth_zero_is_valid_and_selects_the_roots_alone() {
     assert_eq!(envelope["traversal"]["edges"], json!([]));
     assert_eq!(
         envelope["objects"],
-        json!([{"body": "First.", "smut_id": "a", "priority": 3, "title": "Alpha"}]),
+        json!([{"body": "First.", "rec_id": "a", "priority": 3, "title": "Alpha"}]),
         "a roots-only walk returns the root alone: {envelope}"
     );
 }
@@ -759,7 +758,7 @@ fn a_bad_depth_is_refused_before_any_store_access() {
         r#"{"depth":1.5}"#,
         r#"{"depth":18446744073709551616}"#,
     ] {
-        let ran = smut(&scratch, &["query", specification]);
+        let ran = receptacle(&scratch, &["query", specification]);
 
         assert_eq!(ran.code, 2, "{specification}: {}", ran.stderr);
         assert_eq!(
@@ -810,7 +809,7 @@ fn a_malformed_budget_is_refused_before_any_store_access() {
 
     for specification in specifications {
         let scratch = Scratch::new();
-        let ran = smut(&scratch, &["query", &specification]);
+        let ran = receptacle(&scratch, &["query", &specification]);
 
         assert_eq!(ran.code, 2, "{specification}: {}", ran.stderr);
         assert_eq!(
@@ -842,7 +841,7 @@ fn an_unknown_key_stays_unknown_and_names_no_release() {
     // — and `budget`'s arrival must not turn every unrecognised key into a
     // future key.
     let scratch = Scratch::new();
-    let ran = smut(&scratch, &["query", r#"{"sort":[{"field":"title"}]}"#]);
+    let ran = receptacle(&scratch, &["query", r#"{"sort":[{"field":"title"}]}"#]);
 
     assert_eq!(ran.code, 2, "{}", ran.stderr);
     assert_eq!(ran.stdout, "", "a refusal prints no envelope");
@@ -864,18 +863,18 @@ fn an_accepted_budget_bounds_the_walk_and_an_exact_fit_is_not_truncated() {
     // so a roots-only walk of one permitted expansion fits a budget of one
     // exactly — and a budget that is honoured is not a truncation.
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"a","title":"A","next":{"smut_id":"b"}}"#,
+            r#"{"rec_id":"a","title":"A","next":{"rec_id":"b"}}"#,
         ],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"b","title":"B"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"b","title":"B"}"#]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let ran = smut(
+    let ran = receptacle(
         &scratch,
         &["query", r#"{"from":"a","follow":["next"],"budget":1}"#],
     );
@@ -921,20 +920,20 @@ fn corrupt_nested_identity(scratch: &Scratch, id: &str, raw: &str) -> String {
 #[test]
 fn get_refuses_malformed_stored_identity_with_its_path() {
     // The entity-node rule holds for stored entities as well as requested ones:
-    // a `smut_id` present below the top level and not a nonempty string is
+    // a `rec_id` present below the top level and not a nonempty string is
     // corruption, never data, so the store refuses to load at all. A corrupt
     // store is not a user error, hence 1 rather than 2.
     let scratch = Scratch::new();
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"Alpha"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"Alpha"}"#]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
     let basename = corrupt_nested_identity(
         &scratch,
         "a",
-        r#"{"smut_id":"a","title":"Alpha","notes":{"payload":{"smut_id":null}}}"#,
+        r#"{"rec_id":"a","title":"Alpha","notes":{"payload":{"rec_id":null}}}"#,
     );
 
-    let ran = smut(&scratch, &["get", "a"]);
+    let ran = receptacle(&scratch, &["get", "a"]);
 
     assert_eq!(
         ran.code, 1,
@@ -947,7 +946,7 @@ fn get_refuses_malformed_stored_identity_with_its_path() {
         ran.stdout
     );
     assert!(
-        ran.stderr.starts_with("smut: "),
+        ran.stderr.starts_with("receptacle: "),
         "the diagnostic carries the binary's prefix: {:?}",
         ran.stderr
     );
@@ -958,7 +957,7 @@ fn get_refuses_malformed_stored_identity_with_its_path() {
     );
     assert!(
         ran.stderr
-            .contains(r#"identity at $["notes"]["payload"]["smut_id"] must be a nonempty string"#),
+            .contains(r#"identity at $["notes"]["payload"]["rec_id"] must be a nonempty string"#),
         "the refusal names the path of the offending id: {:?}",
         ran.stderr
     );
@@ -970,21 +969,21 @@ fn follow_refuses_malformed_stored_identity_outside_the_followed_field() {
     // traversal reaches still refuses the traversal: `links` is what `follow`
     // walks, and `notes` is what breaks the load.
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"a","links":[{"smut_id":"b"}]}"#],
+        &["declare", r#"{"rec_id":"a","links":[{"rec_id":"b"}]}"#],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"b","title":"Beta"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"b","title":"Beta"}"#]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
     let basename = corrupt_nested_identity(
         &scratch,
         "a",
-        r#"{"smut_id":"a","links":[{"smut_id":"b"}],"notes":{"payload":{"smut_id":null}}}"#,
+        r#"{"rec_id":"a","links":[{"rec_id":"b"}],"notes":{"payload":{"rec_id":null}}}"#,
     );
 
-    let ran = smut(&scratch, &["query", r#"{"from":["a"],"follow":["links"]}"#]);
+    let ran = receptacle(&scratch, &["query", r#"{"from":["a"],"follow":["links"]}"#]);
 
     assert_eq!(
         ran.code, 1,
@@ -1003,7 +1002,7 @@ fn follow_refuses_malformed_stored_identity_outside_the_followed_field() {
     );
     assert!(
         ran.stderr
-            .contains(r#"identity at $["notes"]["payload"]["smut_id"] must be a nonempty string"#),
+            .contains(r#"identity at $["notes"]["payload"]["rec_id"] must be a nonempty string"#),
         "the refusal names the path of the offending id: {:?}",
         ran.stderr
     );
@@ -1014,15 +1013,15 @@ fn follow_over_the_same_graph_uncorrupted_returns_both_entities() {
     // The control for the refusal above: this graph and this traversal are
     // healthy, so the refusal is the corruption and not the shape of the walk.
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"a","links":[{"smut_id":"b"}]}"#],
+        &["declare", r#"{"rec_id":"a","links":[{"rec_id":"b"}]}"#],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"b","title":"Beta"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"b","title":"Beta"}"#]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let ran = smut(&scratch, &["query", r#"{"from":["a"],"follow":["links"]}"#]);
+    let ran = receptacle(&scratch, &["query", r#"{"from":["a"],"follow":["links"]}"#]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert!(ran.stderr.is_empty(), "{}", ran.stderr);
@@ -1033,7 +1032,7 @@ fn follow_over_the_same_graph_uncorrupted_returns_both_entities() {
         .expect("an array of entities")
         .iter()
         .map(|entity| {
-            entity["smut_id"]
+            entity["rec_id"]
                 .as_str()
                 .expect("every object carries an id")
         })
@@ -1050,16 +1049,16 @@ fn render_refuses_the_same_corrupt_store() {
     // `render` is a traversal over the same load boundary, so it refuses too,
     // and prints no text rather than a partial document.
     let scratch = Scratch::new();
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"Alpha"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"Alpha"}"#]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
     corrupt_nested_identity(
         &scratch,
         "a",
-        r#"{"smut_id":"a","title":"Alpha","notes":{"payload":{"smut_id":null}}}"#,
+        r#"{"rec_id":"a","title":"Alpha","notes":{"payload":{"rec_id":null}}}"#,
     );
 
-    let ran = smut(&scratch, &["render", "{}"]);
+    let ran = receptacle(&scratch, &["render", "{}"]);
 
     assert_eq!(
         ran.code, 1,
@@ -1080,16 +1079,13 @@ fn a_request_side_malformed_identity_stays_a_user_error() {
     let scratch = Scratch::new();
 
     for (declaration, found) in [
+        (r#"{"rec_id":"req-bad","payload":{"rec_id":null}}"#, "null"),
         (
-            r#"{"smut_id":"req-bad","payload":{"smut_id":null}}"#,
-            "null",
-        ),
-        (
-            r#"{"smut_id":"req-bad","payload":{"smut_id":[]}}"#,
+            r#"{"rec_id":"req-bad","payload":{"rec_id":[]}}"#,
             "an array",
         ),
     ] {
-        let ran = smut(&scratch, &["declare", declaration]);
+        let ran = receptacle(&scratch, &["declare", declaration]);
 
         assert_eq!(ran.code, 2, "{declaration}: {}", ran.stderr);
         assert_eq!(
@@ -1097,7 +1093,7 @@ fn a_request_side_malformed_identity_stays_a_user_error() {
             "{declaration}: a rejection prints no envelope"
         );
         assert!(
-            ran.stderr.contains("invalid smut_id"),
+            ran.stderr.contains("invalid rec_id"),
             "{declaration}: the refusal names the identity rule: {}",
             ran.stderr
         );
@@ -1114,7 +1110,7 @@ fn a_request_side_malformed_identity_stays_a_user_error() {
     }
 }
 
-// ── PHASE-02/VT-2: `smut_id` is structural and ordinary `id` is data ──────────
+// ── PHASE-02/VT-2: `rec_id` is structural and ordinary `id` is data ──────────
 // The rename frees `id` for caller data at every depth while the structural key
 // keeps controlling graph shape. These cases are the public round trips: root
 // generation, nesting, predicates, projections, receipts, the patch sentinel and
@@ -1122,12 +1118,12 @@ fn a_request_side_malformed_identity_stays_a_user_error() {
 
 #[test]
 fn a_root_ordinary_id_becomes_data_under_a_generated_identity() {
-    // §2: a nonempty declaration root without `smut_id` takes a generated
+    // §2: a nonempty declaration root without `rec_id` takes a generated
     // identity, so an imported payload's own `id` is stored rather than read as
     // the entity's name.
     let scratch = Scratch::new();
 
-    let declared = smut(&scratch, &["declare", r#"{"id":"external","title":"T"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"id":"external","title":"T"}"#]);
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     let envelope = declared.json();
@@ -1141,12 +1137,12 @@ fn a_root_ordinary_id_becomes_data_under_a_generated_identity() {
         "an ordinary id does not name the entity: {envelope}"
     );
 
-    let fetched = smut(&scratch, &["get", generated]);
+    let fetched = receptacle(&scratch, &["get", generated]);
     assert_eq!(fetched.code, 0, "{}", fetched.stderr);
     let envelope = fetched.json();
     assert_eq!(
         envelope["objects"],
-        json!([{"smut_id": generated, "id": "external", "title": "T"}]),
+        json!([{"rec_id": generated, "id": "external", "title": "T"}]),
         "identity addresses the entity and `id` is served as data: {envelope}"
     );
 }
@@ -1165,9 +1161,9 @@ fn ordinary_id_values_at_depth_round_trip_as_data() {
         "object": {"id": {"kind": "object"}},
     });
     let declaration =
-        json!({"smut_id": "deep", "title": "Nested", "payload": payload.clone()}).to_string();
+        json!({"rec_id": "deep", "title": "Nested", "payload": payload.clone()}).to_string();
 
-    let declared = smut(&scratch, &["declare", declaration.as_str()]);
+    let declared = receptacle(&scratch, &["declare", declaration.as_str()]);
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     let envelope = declared.json();
@@ -1182,16 +1178,16 @@ fn ordinary_id_values_at_depth_round_trip_as_data() {
         "the nested `id` values hoisted nothing: {envelope}"
     );
 
-    let fetched = smut(&scratch, &["get", "deep"]);
+    let fetched = receptacle(&scratch, &["get", "deep"]);
     assert_eq!(fetched.code, 0, "{}", fetched.stderr);
     let envelope = fetched.json();
     assert_eq!(
         envelope["objects"],
-        json!([{"smut_id": "deep", "title": "Nested", "payload": payload}]),
+        json!([{"rec_id": "deep", "title": "Nested", "payload": payload}]),
         "the payload round-trips unchanged: {envelope}"
     );
 
-    let everything = smut(&scratch, &["query", "{}"]);
+    let everything = receptacle(&scratch, &["query", "{}"]);
     assert_eq!(everything.code, 0, "{}", everything.stderr);
     assert_eq!(
         everything.json()["objects"]
@@ -1204,17 +1200,17 @@ fn ordinary_id_values_at_depth_round_trip_as_data() {
 }
 
 #[test]
-fn an_object_mixing_id_and_smut_id_hoists_identity_and_keeps_id_as_data() {
-    // §2's table: `smut_id` plus other fields is a declaration, hoisted and
+fn an_object_mixing_id_and_rec_id_hoists_identity_and_keeps_id_as_data() {
+    // §2's table: `rec_id` plus other fields is a declaration, hoisted and
     // replaced by a key-only reference, and the ordinary `id` it also carries is
     // one of the declared entity's fields.
     let scratch = Scratch::new();
 
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"parent","title":"Parent","external":{"smut_id":"imported","id":"caller-data"}}"#,
+            r#"{"rec_id":"parent","title":"Parent","external":{"rec_id":"imported","id":"caller-data"}}"#,
         ],
     );
 
@@ -1223,62 +1219,62 @@ fn an_object_mixing_id_and_smut_id_hoists_identity_and_keeps_id_as_data() {
     assert_eq!(envelope["counts"], counts(2, 0, 0), "{envelope}");
     assert_eq!(envelope["missing"], json!([]), "{envelope}");
 
-    let parent = smut(&scratch, &["get", "parent"]);
+    let parent = receptacle(&scratch, &["get", "parent"]);
     assert_eq!(parent.code, 0, "{}", parent.stderr);
     assert_eq!(
         parent.json()["objects"],
         json!([{
-            "smut_id": "parent",
-            "external": {"smut_id": "imported"},
+            "rec_id": "parent",
+            "external": {"rec_id": "imported"},
             "title": "Parent",
         }]),
         "the occurrence is the key-only reference, not the embedded entity"
     );
 
-    let imported = smut(&scratch, &["get", "imported"]);
+    let imported = receptacle(&scratch, &["get", "imported"]);
     assert_eq!(imported.code, 0, "{}", imported.stderr);
     assert_eq!(
         imported.json()["objects"],
-        json!([{"smut_id": "imported", "id": "caller-data"}]),
+        json!([{"rec_id": "imported", "id": "caller-data"}]),
         "the ordinary id is data on the entity the structural key names"
     );
 }
 
 #[test]
-fn a_where_on_smut_id_selects_by_identity_and_on_id_selects_data() {
-    // §2: field names still address the actual top-level field, so `smut_id`
+fn a_where_on_rec_id_selects_by_identity_and_on_id_selects_data() {
+    // §2: field names still address the actual top-level field, so `rec_id`
     // addresses identity and ordinary `id` addresses caller data.
     let scratch = Scratch::new();
 
     for declaration in [
-        r#"{"smut_id":"a","title":"Alpha","id":"external-a"}"#,
-        r#"{"smut_id":"b","title":"Beta"}"#,
-        r#"{"smut_id":"c","title":"Gamma","id":"external-c"}"#,
+        r#"{"rec_id":"a","title":"Alpha","id":"external-a"}"#,
+        r#"{"rec_id":"b","title":"Beta"}"#,
+        r#"{"rec_id":"c","title":"Gamma","id":"external-c"}"#,
     ] {
-        let declared = smut(&scratch, &["declare", declaration]);
+        let declared = receptacle(&scratch, &["declare", declaration]);
 
         assert_eq!(declared.code, 0, "{declaration}: {}", declared.stderr);
     }
 
-    let identity = smut(&scratch, &["query", r#"{"where":{"smut_id":"b"}}"#]);
+    let identity = receptacle(&scratch, &["query", r#"{"where":{"rec_id":"b"}}"#]);
     assert_eq!(identity.code, 0, "{}", identity.stderr);
     assert_eq!(
         identity.json()["objects"],
-        json!([{"smut_id": "b", "title": "Beta"}]),
+        json!([{"rec_id": "b", "title": "Beta"}]),
         "identity selects its own entity: {}",
         identity.json()
     );
 
-    let data = smut(&scratch, &["query", r#"{"where":{"id":"external-a"}}"#]);
+    let data = receptacle(&scratch, &["query", r#"{"where":{"id":"external-a"}}"#]);
     assert_eq!(data.code, 0, "{}", data.stderr);
     assert_eq!(
         data.json()["objects"],
-        json!([{"smut_id": "a", "id": "external-a", "title": "Alpha"}]),
+        json!([{"rec_id": "a", "id": "external-a", "title": "Alpha"}]),
         "only the entity carrying that value as data is selected: {}",
         data.json()
     );
 
-    let cross = smut(&scratch, &["query", r#"{"where":{"id":"b"}}"#]);
+    let cross = receptacle(&scratch, &["query", r#"{"where":{"id":"b"}}"#]);
     assert_eq!(cross.code, 0, "{}", cross.stderr);
     assert_eq!(
         cross.json()["objects"],
@@ -1290,33 +1286,33 @@ fn a_where_on_smut_id_selects_by_identity_and_on_id_selects_data() {
 
 #[test]
 fn select_returns_identity_alone_or_identity_beside_the_ordinary_id() {
-    // §2: every projected entity retains `smut_id`, `select: []`-style identity
+    // §2: every projected entity retains `rec_id`, `select: []`-style identity
     // is what a selection of the identity field yields, and ordinary `id` is
     // projected like any other data field.
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"a","title":"Alpha","id":"external-a"}"#,
+            r#"{"rec_id":"a","title":"Alpha","id":"external-a"}"#,
         ],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let identity = smut(&scratch, &["query", r#"{"from":"a","select":["smut_id"]}"#]);
+    let identity = receptacle(&scratch, &["query", r#"{"from":"a","select":["rec_id"]}"#]);
     assert_eq!(identity.code, 0, "{}", identity.stderr);
     assert_eq!(
         identity.json()["objects"],
-        json!([{"smut_id": "a"}]),
+        json!([{"rec_id": "a"}]),
         "identity alone: {}",
         identity.json()
     );
 
-    let data = smut(&scratch, &["query", r#"{"from":"a","select":["id"]}"#]);
+    let data = receptacle(&scratch, &["query", r#"{"from":"a","select":["id"]}"#]);
     assert_eq!(data.code, 0, "{}", data.stderr);
     assert_eq!(
         data.json()["objects"],
-        json!([{"smut_id": "a", "id": "external-a"}]),
+        json!([{"rec_id": "a", "id": "external-a"}]),
         "the data field plus the retained identity: {}",
         data.json()
     );
@@ -1329,16 +1325,16 @@ fn order_by_an_ordinary_id_keeps_ordinary_field_semantics() {
     let scratch = Scratch::new();
 
     for declaration in [
-        r#"{"smut_id":"alpha-entity","id":"zzz"}"#,
-        r#"{"smut_id":"beta-entity","title":"Beta"}"#,
-        r#"{"smut_id":"gamma-entity","id":"aaa"}"#,
+        r#"{"rec_id":"alpha-entity","id":"zzz"}"#,
+        r#"{"rec_id":"beta-entity","title":"Beta"}"#,
+        r#"{"rec_id":"gamma-entity","id":"aaa"}"#,
     ] {
-        let declared = smut(&scratch, &["declare", declaration]);
+        let declared = receptacle(&scratch, &["declare", declaration]);
 
         assert_eq!(declared.code, 0, "{declaration}: {}", declared.stderr);
     }
 
-    let ran = smut(&scratch, &["query", r#"{"order":[{"field":"id"}]}"#]);
+    let ran = receptacle(&scratch, &["query", r#"{"order":[{"field":"id"}]}"#]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     let envelope = ran.json();
@@ -1347,7 +1343,7 @@ fn order_by_an_ordinary_id_keeps_ordinary_field_semantics() {
         .expect("an array of entities")
         .iter()
         .map(|entity| {
-            entity["smut_id"]
+            entity["rec_id"]
                 .as_str()
                 .expect("every projected entity keeps its identity")
         })
@@ -1365,16 +1361,16 @@ fn a_where_on_the_old_spelling_is_an_empty_result_not_a_refusal() {
     // missing field on one entity does, so an old-spelling `id` query is an
     // empty result at exit 0 — not an error, and not a refusal.
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"holder","title":"Holder","payload":{"id":"a","title":"Embedded"}}"#,
+            r#"{"rec_id":"holder","title":"Holder","payload":{"id":"a","title":"Embedded"}}"#,
         ],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let control = smut(&scratch, &["query", r#"{"where":{"smut_id":"holder"}}"#]);
+    let control = receptacle(&scratch, &["query", r#"{"where":{"rec_id":"holder"}}"#]);
     assert_eq!(control.code, 0, "{}", control.stderr);
     assert_eq!(
         control.json()["objects"]
@@ -1386,7 +1382,7 @@ fn a_where_on_the_old_spelling_is_an_empty_result_not_a_refusal() {
         control.json()
     );
 
-    let ran = smut(&scratch, &["query", r#"{"where":{"id":"a"}}"#]);
+    let ran = receptacle(&scratch, &["query", r#"{"where":{"id":"a"}}"#]);
 
     assert_eq!(
         ran.code, 0,
@@ -1403,14 +1399,14 @@ fn a_where_on_the_old_spelling_is_an_empty_result_not_a_refusal() {
 }
 
 #[test]
-fn a_receipt_carries_the_full_previous_entity_under_smut_id() {
-    // `previous` holds the whole pre-batch entity, so its `smut_id` says which
+fn a_receipt_carries_the_full_previous_entity_under_rec_id() {
+    // `previous` holds the whole pre-batch entity, so its `rec_id` says which
     // entity was updated, and an ordinary `id` in it is data. `--compact` omits it.
     let scratch = Scratch::new();
 
-    let created = smut(
+    let created = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"r","title":"one","id":"data"}"#],
+        &["declare", r#"{"rec_id":"r","title":"one","id":"data"}"#],
     );
     assert_eq!(created.code, 0, "{}", created.stderr);
     let envelope = created.json();
@@ -1418,19 +1414,19 @@ fn a_receipt_carries_the_full_previous_entity_under_smut_id() {
     assert_eq!(envelope["previous"], json!([]), "{envelope}");
     assert_eq!(envelope["missing"], json!([]), "{envelope}");
 
-    let updated = smut(&scratch, &["declare", r#"{"smut_id":"r","title":"two"}"#]);
+    let updated = receptacle(&scratch, &["declare", r#"{"rec_id":"r","title":"two"}"#]);
     assert_eq!(updated.code, 0, "{}", updated.stderr);
     let envelope = updated.json();
     assert_eq!(envelope["counts"], counts(0, 0, 1), "{envelope}");
     assert_eq!(
         envelope["previous"],
-        json!([{"smut_id": "r", "title": "one", "id": "data"}]),
-        "`previous` is the whole pre-batch entity under `smut_id`: {envelope}"
+        json!([{"rec_id": "r", "title": "one", "id": "data"}]),
+        "`previous` is the whole pre-batch entity under `rec_id`: {envelope}"
     );
 
-    let compact = smut(
+    let compact = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"r","title":"three"}"#, "--compact"],
+        &["declare", r#"{"rec_id":"r","title":"three"}"#, "--compact"],
     );
     assert_eq!(compact.code, 0, "{}", compact.stderr);
     let envelope = compact.json();
@@ -1441,7 +1437,7 @@ fn a_receipt_carries_the_full_previous_entity_under_smut_id() {
         "`--compact` omits `previous`: {envelope}"
     );
 
-    let deleted = smut(&scratch, &["delete", "r", "absent"]);
+    let deleted = receptacle(&scratch, &["delete", "r", "absent"]);
     assert_eq!(deleted.code, 0, "{}", deleted.stderr);
     assert_eq!(
         deleted.json(),
@@ -1455,27 +1451,27 @@ fn drop_applies_to_an_ordinary_id_field() {
     // DEC-002: the top-level `"DROP"` sentinel is patch algebra over ordinary
     // fields, so it removes an ordinary `id` exactly as it removes any field.
     let scratch = Scratch::new();
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"x","id":"v"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"x","id":"v"}"#]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let before = smut(&scratch, &["get", "x"]);
+    let before = receptacle(&scratch, &["get", "x"]);
     assert_eq!(before.code, 0, "{}", before.stderr);
     assert_eq!(
         before.json()["objects"],
-        json!([{"smut_id": "x", "id": "v"}]),
+        json!([{"rec_id": "x", "id": "v"}]),
         "the ordinary id is data before the drop: {}",
         before.json()
     );
 
-    let dropped = smut(&scratch, &["declare", r#"{"smut_id":"x","id":"DROP"}"#]);
+    let dropped = receptacle(&scratch, &["declare", r#"{"rec_id":"x","id":"DROP"}"#]);
     assert_eq!(dropped.code, 0, "{}", dropped.stderr);
     assert_eq!(dropped.json()["counts"], counts(0, 0, 1));
 
-    let after = smut(&scratch, &["get", "x"]);
+    let after = receptacle(&scratch, &["get", "x"]);
     assert_eq!(after.code, 0, "{}", after.stderr);
     assert_eq!(
         after.json()["objects"],
-        json!([{"smut_id": "x"}]),
+        json!([{"rec_id": "x"}]),
         "the sentinel removed the data field and left the identity: {}",
         after.json()
     );
@@ -1487,13 +1483,13 @@ fn a_traversal_response_keeps_its_container_names() {
     // reports `frontier`, `depths`, `edges` with `source`/`target` and
     // `dangling` with `source`/`target`.
     let scratch = Scratch::new();
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"kept","title":"K"}"#]);
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"kept","title":"K"}"#]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"root","links":[{"smut_id":"kept"},{"smut_id":"gone"}]}"#,
+            r#"{"rec_id":"root","links":[{"rec_id":"kept"},{"rec_id":"gone"}]}"#,
         ],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
@@ -1504,7 +1500,7 @@ fn a_traversal_response_keeps_its_container_names() {
         declared.json()
     );
 
-    let ran = smut(
+    let ran = receptacle(
         &scratch,
         &["query", r#"{"from":"root","follow":["links"]}"#],
     );
@@ -1537,13 +1533,13 @@ fn a_traversal_response_keeps_its_container_names() {
         .as_array()
         .expect("an array of entities")
         .iter()
-        .map(|entity| entity["smut_id"].as_str().expect("identity"))
+        .map(|entity| entity["rec_id"].as_str().expect("identity"))
         .collect();
     returned.sort_unstable();
     assert_eq!(returned, vec!["kept", "root"], "{envelope}");
 }
 
-// ── smut q: the verb end to end (PHASE-02, EX-1…EX-8) ──────────────────────
+// ── receptacle q: the verb end to end (PHASE-02, EX-1…EX-8) ──────────────────────
 //
 // The compiler is `tests/dsl.rs`'s. What is here is the verb: that one line of
 // words and its JSON twin come out of the same pipeline with the same bytes, that
@@ -1555,16 +1551,16 @@ fn a_traversal_response_keeps_its_container_names() {
 /// one entity.
 fn store_of_a_session_and_two_questions(scratch: &Scratch) {
     for declaration in [
-        r#"{"smut_id":"session","title":"Session"}"#,
-        r#"{"smut_id":"q-query","type":"question","status":"open","title":"Query shape","part-of":[{"smut_id":"session"}]}"#,
-        r#"{"smut_id":"q-other","type":"question","status":"resolved","title":"A graph view","part-of":[{"smut_id":"session"}]}"#,
+        r#"{"rec_id":"session","title":"Session"}"#,
+        r#"{"rec_id":"q-query","type":"question","status":"open","title":"Query shape","part-of":[{"rec_id":"session"}]}"#,
+        r#"{"rec_id":"q-other","type":"question","status":"resolved","title":"A graph view","part-of":[{"rec_id":"session"}]}"#,
     ] {
-        let declared = smut(scratch, &["declare", declaration]);
+        let declared = receptacle(scratch, &["declare", declaration]);
         assert_eq!(declared.code, 0, "{declaration}: {}", declared.stderr);
     }
 }
 
-/// The arguments a printed `smut q` line denotes: the verb, then the words the
+/// The arguments a printed `receptacle q` line denotes: the verb, then the words the
 /// guide prints, cut where a shell would cut them. The words come from the
 /// constant, so the line asserted here is the line the guide types.
 fn q_words(printed: &str) -> Vec<&str> {
@@ -1573,12 +1569,12 @@ fn q_words(printed: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Runs one `smut q` line and the JSON specification it denotes on the same store,
+/// Runs one `receptacle q` line and the JSON specification it denotes on the same store,
 /// and asserts both succeeded with the *same bytes* on stdout — the evidence that
 /// `q` is a front-end and not a second engine (design §7).
 fn same_answer(scratch: &Scratch, words: &[&str], specification: &str) -> Ran {
-    let from_words = smut(scratch, words);
-    let from_json = smut(scratch, &["query", specification]);
+    let from_words = receptacle(scratch, words);
+    let from_json = receptacle(scratch, &["query", specification]);
 
     assert_eq!(from_words.code, 0, "{words:?}: {}", from_words.stderr);
     assert_eq!(from_json.code, 0, "{specification}: {}", from_json.stderr);
@@ -1590,14 +1586,14 @@ fn same_answer(scratch: &Scratch, words: &[&str], specification: &str) -> Ran {
     from_words
 }
 
-/// The `smut_id`s an envelope selected, in the order it returned them.
+/// The `rec_id`s an envelope selected, in the order it returned them.
 fn selected_ids(envelope: &Value) -> Vec<String> {
     envelope["objects"]
         .as_array()
         .unwrap_or_else(|| panic!("an envelope of entities: {envelope}"))
         .iter()
         .map(|entity| {
-            entity["smut_id"]
+            entity["rec_id"]
                 .as_str()
                 .expect("a stored identity")
                 .to_owned()
@@ -1641,8 +1637,8 @@ fn the_two_call_recipe_reads_the_same_both_ways() {
     // of a `$in` on identity, so the two agree on the selected set rather than on an
     // envelope or on an order (design §5.2).
     let line = EXAMPLE_FILTER_Q.replace("IDS", "q-query q-other");
-    let from_words = smut(&scratch, &q_words(&line));
-    let from_json = smut(
+    let from_words = receptacle(&scratch, &q_words(&line));
+    let from_json = receptacle(
         &scratch,
         &[
             "query",
@@ -1676,17 +1672,17 @@ fn the_two_call_recipe_reads_the_same_both_ways() {
 fn q_creates_no_store_and_a_declare_beside_it_does() {
     let scratch = Scratch::new();
 
-    let refused = smut(&scratch, &["q", "session"]);
+    let refused = receptacle(&scratch, &["q", "session"]);
 
     assert_eq!(refused.code, 1, "a read with no store: {}", refused.stderr);
     assert_eq!(refused.stdout, "", "a failure prints no success envelope");
     assert!(!scratch.has_store(), "q creates nothing");
 
     // Paired in the same directory, so the assertion above discriminates: a bare
-    // "no `.smut` here" check would pass for a command that never ran.
-    let declared = smut(
+    // "no `.receptacle` here" check would pass for a command that never ran.
+    let declared = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"session","title":"S"}"#],
+        &["declare", r#"{"rec_id":"session","title":"S"}"#],
     );
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
@@ -1701,7 +1697,7 @@ fn tokens_keep_their_order_around_flags() {
     let between = same_answer(
         &scratch,
         &["q", "c", "--ids", "a", "b"],
-        r#"{"from":["c","a","b"],"select":["smut_id"]}"#,
+        r#"{"from":["c","a","b"],"select":["rec_id"]}"#,
     );
     assert_eq!(
         selected_ids(&between.json()),
@@ -1713,7 +1709,7 @@ fn tokens_keep_their_order_around_flags() {
     let leading = same_answer(
         &scratch,
         &["q", "--ids", "a", "b"],
-        r#"{"from":["a","b"],"select":["smut_id"]}"#,
+        r#"{"from":["a","b"],"select":["rec_id"]}"#,
     );
     assert_eq!(
         selected_ids(&leading.json()),
@@ -1725,7 +1721,7 @@ fn tokens_keep_their_order_around_flags() {
     let trailing = same_answer(
         &scratch,
         &["q", "a", "b", "--ids"],
-        r#"{"from":["a","b"],"select":["smut_id"]}"#,
+        r#"{"from":["a","b"],"select":["rec_id"]}"#,
     );
     assert_eq!(
         selected_ids(&trailing.json()),
@@ -1739,7 +1735,7 @@ fn tokens_keep_their_order_around_flags() {
     let escaped = same_answer(
         &scratch,
         &["q", "a", "b", "--from=c", "--ids"],
-        r#"{"from":["a","b","c"],"select":["smut_id"]}"#,
+        r#"{"from":["a","b","c"],"select":["rec_id"]}"#,
     );
     assert_eq!(
         selected_ids(&escaped.json()),
@@ -1796,12 +1792,12 @@ fn operators_and_commas_reach_the_compiler_verbatim() {
 fn ids_and_select_cannot_both_be_asked_for() {
     let scratch = Scratch::new();
 
-    let refused = smut(&scratch, &["q", "session", "--ids", "--select", "title"]);
+    let refused = receptacle(&scratch, &["q", "session", "--ids", "--select", "title"]);
 
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     assert_eq!(refused.stdout, "");
     assert_eq!(
-        refused.stderr, "smut: --ids is select smut_id; it cannot also be given --select\n",
+        refused.stderr, "receptacle: --ids is select rec_id; it cannot also be given --select\n",
         "one line, whole, naming both flags"
     );
 }
@@ -1810,20 +1806,20 @@ fn ids_and_select_cannot_both_be_asked_for() {
 fn depth_without_a_direction_is_refused_while_the_specification_accepts_it() {
     let scratch = Scratch::new();
 
-    let refused = smut(&scratch, &["q", "--depth", "2"]);
+    let refused = receptacle(&scratch, &["q", "--depth", "2"]);
 
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     assert_eq!(refused.stdout, "");
     assert_eq!(
         refused.stderr,
-        "smut: --depth needs a direction: add --follow, --backlinks, or drop it\n"
+        "receptacle: --depth needs a direction: add --follow, --backlinks, or drop it\n"
     );
 
     // The asymmetry from the other side: the specification still defines `depth`
     // with no direction, and `query` still answers it.
     store_of_three(&scratch);
 
-    let accepted = smut(&scratch, &["query", r#"{"depth":2}"#]);
+    let accepted = receptacle(&scratch, &["query", r#"{"depth":2}"#]);
 
     assert_eq!(accepted.code, 0, "{}", accepted.stderr);
     assert_eq!(
@@ -1839,8 +1835,8 @@ fn a_same_value_contradiction_speaks_the_specifications_sentence() {
     let scratch = Scratch::new();
     store_of_a_session_and_two_questions(&scratch);
 
-    let refused = smut(&scratch, &["q", "status=open", "status!=open"]);
-    let twin = smut(
+    let refused = receptacle(&scratch, &["q", "status=open", "status!=open"]);
+    let twin = receptacle(
         &scratch,
         &[
             "query",
@@ -1884,25 +1880,25 @@ fn the_specifications_own_messages_reach_the_human() {
     for (words, sentence) in [
         (
             &["--depth", "abc", "--follow", "any"][..],
-            "smut: depth must be a nonnegative integer\n",
+            "receptacle: depth must be a nonnegative integer\n",
         ),
         (
             &["--depth=-1", "--follow", "any"][..],
-            "smut: depth must be a nonnegative integer\n",
+            "receptacle: depth must be a nonnegative integer\n",
         ),
         (
             &["--budget", "0", "--follow", "any"][..],
-            "smut: budget must be a positive integer\n",
+            "receptacle: budget must be a positive integer\n",
         ),
         (
             &["--limit", "0"][..],
-            "smut: limit must be a positive integer\n",
+            "receptacle: limit must be a positive integer\n",
         ),
     ] {
         let mut arguments = vec!["q"];
         arguments.extend_from_slice(words);
 
-        let refused = smut(&scratch, &arguments);
+        let refused = receptacle(&scratch, &arguments);
 
         assert_eq!(refused.code, 2, "{words:?}: {}", refused.stderr);
         assert_eq!(refused.stdout, "", "{words:?}");
@@ -1911,12 +1907,12 @@ fn the_specifications_own_messages_reach_the_human() {
 
     // The same numeric text with no direction is refused for the missing direction,
     // so the two sentences are told apart.
-    let undirected = smut(&scratch, &["q", "--depth", "abc"]);
+    let undirected = receptacle(&scratch, &["q", "--depth", "abc"]);
 
     assert_eq!(undirected.code, 2, "{}", undirected.stderr);
     assert_eq!(
         undirected.stderr,
-        "smut: --depth needs a direction: add --follow, --backlinks, or drop it\n"
+        "receptacle: --depth needs a direction: add --follow, --backlinks, or drop it\n"
     );
 }
 
@@ -1927,13 +1923,13 @@ fn q_takes_its_bare_positional_so_the_usage_line_says_tokens() {
     // `allow_hyphen_values` would redden this line.
     let scratch = Scratch::new();
 
-    let help = smut(&scratch, &["q", "--help"]);
+    let help = receptacle(&scratch, &["q", "--help"]);
 
     assert_eq!(help.code, 0, "{}", help.stderr);
     assert!(
         help.stdout
             .lines()
-            .any(|line| line == "Usage: smut q [OPTIONS] [TOKENS]..."),
+            .any(|line| line == "Usage: receptacle q [OPTIONS] [TOKENS]..."),
         "the usage line names the bare positional: {}",
         help.stdout
     );
@@ -1941,28 +1937,28 @@ fn q_takes_its_bare_positional_so_the_usage_line_says_tokens() {
 
     // Beside it, render's positional keeps its own display name: a flattened
     // display-flag struct must leave `[JSON]` alone.
-    let render = smut(&scratch, &["render", "--help"]);
+    let render = receptacle(&scratch, &["render", "--help"]);
 
     assert_eq!(render.code, 0, "{}", render.stderr);
     assert!(
         render
             .stdout
             .lines()
-            .any(|line| line == "Usage: smut render [OPTIONS] [JSON]"),
+            .any(|line| line == "Usage: receptacle render [OPTIONS] [JSON]"),
         "the usage line names render's JSON operand: {}",
         render.stdout
     );
 
     // EX-6, VT-6: `r` takes the same line `q` takes, so its usage line names the
     // same bare positional with the same word for it.
-    let rendered = smut(&scratch, &["r", "--help"]);
+    let rendered = receptacle(&scratch, &["r", "--help"]);
 
     assert_eq!(rendered.code, 0, "{}", rendered.stderr);
     assert!(
         rendered
             .stdout
             .lines()
-            .any(|line| line == "Usage: smut r [OPTIONS] [TOKENS]..."),
+            .any(|line| line == "Usage: receptacle r [OPTIONS] [TOKENS]..."),
         "r's usage line names the bare positional: {}",
         rendered.stdout
     );
@@ -1990,7 +1986,7 @@ fn claps_own_refusals_are_unchanged_and_named() {
             "error: unexpected argument '-w' found",
         ),
     ] {
-        let refused = smut(&scratch, arguments);
+        let refused = receptacle(&scratch, arguments);
 
         assert_eq!(refused.code, 2, "{arguments:?}: {}", refused.stderr);
         assert_eq!(refused.stdout, "", "{arguments:?}");
@@ -2003,26 +1999,26 @@ fn claps_own_refusals_are_unchanged_and_named() {
 
     // An unknown subcommand is this binary's own sentence, and it suggests no near
     // names.
-    let unknown = smut(&scratch, &["quer"]);
+    let unknown = receptacle(&scratch, &["quer"]);
 
     assert_eq!(unknown.code, 2, "{}", unknown.stderr);
     assert_eq!(unknown.stdout, "");
-    assert_eq!(unknown.stderr, "smut: unknown command: quer\n");
+    assert_eq!(unknown.stderr, "receptacle: unknown command: quer\n");
 }
 
 #[test]
 fn a_double_dash_reaches_a_hyphen_leading_root() {
     let scratch = Scratch::new();
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"-weird-id","title":"Weird"}"#],
+        &["declare", r#"{"rec_id":"-weird-id","title":"Weird"}"#],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
     let ran = same_answer(
         &scratch,
         &["q", "--ids", "--", "-weird-id"],
-        r#"{"from":["-weird-id"],"select":["smut_id"]}"#,
+        r#"{"from":["-weird-id"],"select":["rec_id"]}"#,
     );
 
     assert_eq!(
@@ -2052,8 +2048,8 @@ fn q_dash_j_answers_what_query_answers() {
 
     let specification = r#"{"from":"a","select":["title"]}"#;
     let answered = same_streams(
-        smut(&scratch, &["q", "-j", specification]),
-        smut(&scratch, &["query", specification]),
+        receptacle(&scratch, &["q", "-j", specification]),
+        receptacle(&scratch, &["query", specification]),
         "-j and query answer one specification",
     );
     assert_eq!(answered.code, 0, "{}", answered.stderr);
@@ -2087,8 +2083,8 @@ fn q_dash_j_answers_what_query_answers() {
         (r#"{"limit":1,"limit":2}"#, "a duplicated key"),
     ] {
         let refused = same_streams(
-            smut(&scratch, &["q", "-j", operand]),
-            smut(&scratch, &["query", operand]),
+            receptacle(&scratch, &["q", "-j", operand]),
+            receptacle(&scratch, &["query", operand]),
             description,
         );
 
@@ -2113,21 +2109,21 @@ fn json_beside_a_selection_is_refused_by_name() {
         // empty-select refusal.
         &["q", "--select=", "-j", "{}"][..],
     ] {
-        let refused = smut(&scratch, arguments);
+        let refused = receptacle(&scratch, arguments);
 
         assert_eq!(refused.code, 2, "{arguments:?}: {}", refused.stderr);
         assert_eq!(refused.stdout, "", "{arguments:?}");
         assert_eq!(
             refused.stderr,
-            "smut: -j takes the whole specification; drop the tokens and selection flags beside it\n",
+            "receptacle: -j takes the whole specification; drop the tokens and selection flags beside it\n",
             "{arguments:?}"
         );
         assert!(!scratch.has_store(), "{arguments:?} creates nothing");
     }
 
     // Paired in the same directory, so the assertions above discriminate: a bare
-    // "no `.smut` here" check would pass for a command that never ran.
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"A"}"#]);
+    // "no `.receptacle` here" check would pass for a command that never ran.
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"A"}"#]);
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     assert!(scratch.has_store(), "declare creates the store q did not");
@@ -2145,8 +2141,8 @@ fn r_renders_what_render_renders() {
     store_of_a_session_and_two_questions(&scratch);
 
     let projected = same_streams(
-        smut(&scratch, &["r", "session", "--select", "title,body"]),
-        smut(
+        receptacle(&scratch, &["r", "session", "--select", "title,body"]),
+        receptacle(
             &scratch,
             &[
                 "render",
@@ -2165,8 +2161,8 @@ fn r_renders_what_render_renders() {
     // Bare roots are this surface's spelling of a root list, so the twin is
     // `from` as an array; a filter token is a `where` condition.
     let filtered = same_streams(
-        smut(&scratch, &["r", "status=resolved"]),
-        smut(
+        receptacle(&scratch, &["r", "status=resolved"]),
+        receptacle(
             &scratch,
             &["render", r#"{"where":{"status":{"$eq":"resolved"}}}"#],
         ),
@@ -2179,15 +2175,15 @@ fn r_renders_what_render_renders() {
         filtered.stdout
     );
 
-    // `EXAMPLE_TRAVERSE` carries `"select":["smut_id"]`, so its line needs
+    // `EXAMPLE_TRAVERSE` carries `"select":["rec_id"]`, so its line needs
     // `--ids`; this row asks for the whole entities instead, so the headings are
     // visible and the equality is checkable by eye as well as by bytes.
     let traversed = same_streams(
-        smut(
+        receptacle(
             &scratch,
             &["r", "session", "--backlinks", "part-of", "--depth", "2"],
         ),
-        smut(
+        receptacle(
             &scratch,
             &[
                 "render",
@@ -2206,19 +2202,19 @@ fn r_renders_what_render_renders() {
     }
 
     for (id, title) in [("-weird", "Weird"), ("--follow", "Follow")] {
-        let declared = smut(
+        let declared = receptacle(
             &scratch,
             &[
                 "declare",
-                &format!(r#"{{"smut_id":"{id}","title":"{title}"}}"#),
+                &format!(r#"{{"rec_id":"{id}","title":"{title}"}}"#),
             ],
         );
         assert_eq!(declared.code, 0, "{id}: {}", declared.stderr);
     }
 
     let hyphen_led = same_streams(
-        smut(&scratch, &["r", "--", "-weird"]),
-        smut(&scratch, &["render", r#"{"from":["-weird"]}"#]),
+        receptacle(&scratch, &["r", "--", "-weird"]),
+        receptacle(&scratch, &["render", r#"{"from":["-weird"]}"#]),
         "a hyphen-led root behind `--`",
     );
     assert_eq!(hyphen_led.code, 0, "{}", hyphen_led.stderr);
@@ -2229,8 +2225,8 @@ fn r_renders_what_render_renders() {
     );
 
     let two_roots = same_streams(
-        smut(&scratch, &["r", "session", "--", "--follow"]),
-        smut(&scratch, &["render", r#"{"from":["session","--follow"]}"#]),
+        receptacle(&scratch, &["r", "session", "--", "--follow"]),
+        receptacle(&scratch, &["render", r#"{"from":["session","--follow"]}"#]),
         "a hyphen-led root after a bare one",
     );
     assert_eq!(two_roots.code, 0, "{}", two_roots.stderr);
@@ -2256,8 +2252,8 @@ fn r_dash_j_renders_what_render_renders() {
     let specification = r#"{"from":["a"]}"#;
 
     let operand = same_streams(
-        smut(&scratch, &["r", "-j", specification]),
-        smut(&scratch, &["render", specification]),
+        receptacle(&scratch, &["r", "-j", specification]),
+        receptacle(&scratch, &["render", specification]),
         "-j carries render's operand",
     );
     assert_eq!(operand.code, 0, "{}", operand.stderr);
@@ -2298,8 +2294,8 @@ fn display_flags_agree_across_render_and_r() {
     }
 
     let beside_the_line = same_streams(
-        smut(&scratch, &from_line),
-        smut(&scratch, &from_json),
+        receptacle(&scratch, &from_line),
+        receptacle(&scratch, &from_json),
         "the flags beside the line",
     );
     assert_eq!(beside_the_line.code, 0, "{}", beside_the_line.stderr);
@@ -2315,8 +2311,8 @@ fn display_flags_agree_across_render_and_r() {
     );
 
     let beside_dash_j = same_streams(
-        smut(&scratch, &from_dash_j),
-        smut(&scratch, &from_json),
+        receptacle(&scratch, &from_dash_j),
+        receptacle(&scratch, &from_json),
         "the flags beside -j",
     );
     assert_eq!(beside_dash_j.code, 0, "{}", beside_dash_j.stderr);
@@ -2341,7 +2337,7 @@ fn an_empty_r_line_renders_the_empty_specification() {
 
     let ran = same_streams(
         run(&scratch, &["r"], Some(r#"{"from":["a"]}"#)),
-        smut(&scratch, &["render", "{}"]),
+        receptacle(&scratch, &["render", "{}"]),
         "an empty line is the empty specification",
     );
     assert_eq!(ran.code, 0, "{}", ran.stderr);
@@ -2365,27 +2361,27 @@ fn json_beside_a_selection_is_refused_on_r() {
         &["r", "--ids", "-j", "{}"][..],
         &["r", "--depth", "2", "-j", "{}"][..],
     ] {
-        let refused = smut(&scratch, arguments);
+        let refused = receptacle(&scratch, arguments);
 
         assert_eq!(refused.code, 2, "{arguments:?}: {}", refused.stderr);
         assert_eq!(refused.stdout, "", "{arguments:?} prints no document");
         assert_eq!(
             refused.stderr,
-            "smut: -j takes the whole specification; drop the tokens and selection flags beside it\n",
+            "receptacle: -j takes the whole specification; drop the tokens and selection flags beside it\n",
             "{arguments:?}"
         );
         assert!(!scratch.has_store(), "{arguments:?} creates nothing");
     }
 
     // Paired in the same directory, so the assertions above discriminate: a bare
-    // "no `.smut` here" check would pass for a command that never ran.
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"A"}"#]);
+    // "no `.receptacle` here" check would pass for a command that never ran.
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"A"}"#]);
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     assert!(scratch.has_store(), "declare creates the store r did not");
 
     // Display flags are legal beside `-j`: they say how to render, not what.
-    let shown = smut(&scratch, &["r", "-j", "{}", "-s"]);
+    let shown = receptacle(&scratch, &["r", "-j", "{}", "-s"]);
 
     assert_eq!(shown.code, 0, "{}", shown.stderr);
     assert!(!shown.stdout.is_empty(), "a declaration renders a document");
@@ -2411,8 +2407,8 @@ fn every_q_refusal_reaches_r_unchanged() {
         from_r.extend_from_slice(line);
 
         let refused = same_streams(
-            smut(&scratch, &from_q),
-            smut(&scratch, &from_r),
+            receptacle(&scratch, &from_q),
+            receptacle(&scratch, &from_r),
             line.join(" ").as_str(),
         );
 
@@ -2426,8 +2422,8 @@ fn every_q_refusal_reaches_r_unchanged() {
     }
 
     // Paired in the same directory, so the assertions above discriminate: a bare
-    // "no `.smut` here" check would pass for a command that never ran.
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"A"}"#]);
+    // "no `.receptacle` here" check would pass for a command that never ran.
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"A"}"#]);
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     assert!(scratch.has_store(), "declare creates the store q did not");
@@ -2457,8 +2453,8 @@ fn r_refuses_without_creating_a_store() {
         ),
     ] {
         let refused = same_streams(
-            smut(&scratch, from_r),
-            smut(&scratch, from_render),
+            receptacle(&scratch, from_r),
+            receptacle(&scratch, from_render),
             description,
         );
 
@@ -2475,8 +2471,8 @@ fn r_refuses_without_creating_a_store() {
         ("-j", &["r", "-l", "-j", "3"][..]),
     ] {
         let refused = same_streams(
-            smut(&scratch, from_r),
-            smut(&scratch, &["render", "{}", "-l", found]),
+            receptacle(&scratch, from_r),
+            receptacle(&scratch, &["render", "{}", "-l", found]),
             found,
         );
 
@@ -2485,7 +2481,7 @@ fn r_refuses_without_creating_a_store() {
         assert_eq!(
             refused.stderr,
             format!(
-                "smut: --heading-level takes a whole number from 1 to 6, and {found} is not one\n"
+                "receptacle: --heading-level takes a whole number from 1 to 6, and {found} is not one\n"
             ),
             "{found} is read as the level's value"
         );
@@ -2495,8 +2491,8 @@ fn r_refuses_without_creating_a_store() {
     // Display flags are validated before the selection, so the level is refused
     // and not the `--ids`/`--select` conflict beside it.
     let before_the_selection = same_streams(
-        smut(&scratch, &["r", "-l", "7", "--ids", "--select", "a"]),
-        smut(&scratch, &["render", "{}", "-l", "7"]),
+        receptacle(&scratch, &["r", "-l", "7", "--ids", "--select", "a"]),
+        receptacle(&scratch, &["render", "{}", "-l", "7"]),
         "the display flags answer first",
     );
 
@@ -2516,8 +2512,8 @@ fn r_refuses_without_creating_a_store() {
     // the line with the same compiler, so it earns the same sentence.
     for word in [r#"{"from":"a"}"#, "{weird}"] {
         let refused = same_streams(
-            smut(&scratch, &["r", word]),
-            smut(&scratch, &["q", word]),
+            receptacle(&scratch, &["r", word]),
+            receptacle(&scratch, &["q", word]),
             word,
         );
 
@@ -2534,8 +2530,8 @@ fn r_refuses_without_creating_a_store() {
     }
 
     // Paired in the same directory, so the assertions above discriminate: a bare
-    // "no `.smut` here" check would pass for a command that never ran.
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"A"}"#]);
+    // "no `.receptacle` here" check would pass for a command that never ran.
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"A"}"#]);
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     assert!(scratch.has_store(), "declare creates the store r did not");
@@ -2548,17 +2544,17 @@ fn r_reaches_ids_the_short_form_cannot_carry_bare() {
     let scratch = Scratch::new();
 
     for (id, title) in [("{weird}", "Curly"), ("-title", "Hyphenated")] {
-        let declared = smut(
+        let declared = receptacle(
             &scratch,
             &[
                 "declare",
-                &format!(r#"{{"smut_id":"{id}","title":"{title}"}}"#),
+                &format!(r#"{{"rec_id":"{id}","title":"{title}"}}"#),
             ],
         );
         assert_eq!(declared.code, 0, "{id}: {}", declared.stderr);
     }
 
-    let escaped = smut(&scratch, &["r", "--from={weird}"]);
+    let escaped = receptacle(&scratch, &["r", "--from={weird}"]);
 
     assert_eq!(escaped.code, 0, "{}", escaped.stderr);
     assert!(
@@ -2573,8 +2569,8 @@ fn r_reaches_ids_the_short_form_cannot_carry_bare() {
     // `--`, below. No entity carries `itle`, so the document falls back to the
     // identity block and proves the field, not the title, was used.
     let letters_win = same_streams(
-        smut(&scratch, &["r", "-title"]),
-        smut(&scratch, &["render", "-title", "{}"]),
+        receptacle(&scratch, &["r", "-title"]),
+        receptacle(&scratch, &["render", "-title", "{}"]),
         "-title is -t itle",
     );
 
@@ -2590,7 +2586,7 @@ fn r_reaches_ids_the_short_form_cannot_carry_bare() {
         letters_win.stdout
     );
 
-    let rescued = smut(&scratch, &["r", "--", "-title"]);
+    let rescued = receptacle(&scratch, &["r", "--", "-title"]);
 
     assert_eq!(rescued.code, 0, "{}", rescued.stderr);
     assert!(
@@ -2611,7 +2607,7 @@ fn r_and_render_differ_only_where_the_design_says() {
     // `render`: `r` renders `{}`, `render` renders the piped selection.
     let piped = same_streams(
         run(&scratch, &["r"], Some(r#"{"from":["a"]}"#)),
-        smut(&scratch, &["render", "{}"]),
+        receptacle(&scratch, &["render", "{}"]),
         "r never reads stdin",
     );
 
@@ -2626,13 +2622,13 @@ fn r_and_render_differ_only_where_the_design_says() {
 
     // `[1]` is a root id to the short form and not a specification to `render`,
     // whose operand is JSON and must parse.
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
-        &["declare", r#"{"smut_id":"[1]","title":"Bracketed"}"#],
+        &["declare", r#"{"rec_id":"[1]","title":"Bracketed"}"#],
     );
     assert_eq!(declared.code, 0, "{}", declared.stderr);
 
-    let short = smut(&scratch, &["r", "[1]"]);
+    let short = receptacle(&scratch, &["r", "[1]"]);
 
     assert_eq!(short.code, 0, "{}", short.stderr);
     assert!(
@@ -2641,7 +2637,7 @@ fn r_and_render_differ_only_where_the_design_says() {
         short.stdout
     );
 
-    let json = smut(&scratch, &["render", "[1]"]);
+    let json = receptacle(&scratch, &["render", "[1]"]);
 
     assert_eq!(json.code, 2, "{}", json.stderr);
     assert_eq!(json.stdout, "", "the refusal prints no document");
@@ -2659,7 +2655,7 @@ fn query_and_render_do_not_take_dash_j() {
     let scratch = Scratch::new();
 
     for verb in ["query", "render"] {
-        let refused = smut(&scratch, &[verb, "-j", "{}"]);
+        let refused = receptacle(&scratch, &[verb, "-j", "{}"]);
 
         assert_eq!(refused.code, 2, "{verb}: {}", refused.stderr);
         assert_eq!(refused.stdout, "", "{verb} prints nothing");
@@ -2675,8 +2671,8 @@ fn query_and_render_do_not_take_dash_j() {
     }
 
     // Paired in the same directory, so the assertions above discriminate: a bare
-    // "no `.smut` here" check would pass for a command that never ran.
-    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"A"}"#]);
+    // "no `.receptacle` here" check would pass for a command that never ran.
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"A"}"#]);
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     assert!(
@@ -2696,24 +2692,27 @@ fn dash_c_names_the_directory_whose_store_every_command_uses() {
     fs::create_dir_all(&elsewhere).expect("the caller's directory");
     let notebook_arg = notebook.to_str().expect("a UTF-8 fixture path");
 
-    let declared = scratch.smut_in(
+    let declared = scratch.receptacle_in(
         &elsewhere,
         &[
             "-C",
             notebook_arg,
             "declare",
-            r#"{"smut_id":"a","title":"A"}"#,
+            r#"{"rec_id":"a","title":"A"}"#,
         ],
     );
     declared.assert_one_json_line("declare -C <absolute>");
     assert!(
-        notebook.join(".smut").is_dir(),
+        notebook.join(".receptacle").is_dir(),
         "the store is in the named directory"
     );
-    assert!(!elsewhere.join(".smut").exists(), "and not in the caller's");
+    assert!(
+        !elsewhere.join(".receptacle").exists(),
+        "and not in the caller's"
+    );
 
     // Relative to the caller's directory, as `git -C` is.
-    let got = smut(&scratch, &["-C", "notebook", "get", "a"]);
+    let got = receptacle(&scratch, &["-C", "notebook", "get", "a"]);
     got.assert_one_json_line("get -C <relative>");
     assert_eq!(got.json()["objects"][0]["title"], "A", "{}", got.stdout);
     assert!(
@@ -2727,19 +2726,21 @@ fn dash_c_at_a_missing_directory_creates_nothing_and_names_its_absolute_path() {
     let scratch = Scratch::new();
     let missing = scratch.path().join("missing");
 
-    let read = smut(&scratch, &["-C", "missing", "get", "a"]);
+    let read = receptacle(&scratch, &["-C", "missing", "get", "a"]);
     assert_eq!(read.code, 1, "{}", read.stderr);
     assert_eq!(read.stdout, "");
     assert!(
-        read.stderr
-            .contains(&format!("no store at {}", missing.join(".smut").display())),
+        read.stderr.contains(&format!(
+            "no store at {}",
+            missing.join(".receptacle").display()
+        )),
         "the refusal names the resolved path: {}",
         read.stderr
     );
 
-    let declared = smut(
+    let declared = receptacle(
         &scratch,
-        &["-C", "missing", "declare", r#"{"smut_id":"a","title":"A"}"#],
+        &["-C", "missing", "declare", r#"{"rec_id":"a","title":"A"}"#],
     );
     assert_eq!(declared.code, 1, "{}", declared.stderr);
     assert_eq!(declared.stdout, "");
@@ -2754,7 +2755,7 @@ fn dash_c_at_a_missing_directory_creates_nothing_and_names_its_absolute_path() {
 fn help_teaches_dash_c() {
     let scratch = Scratch::new();
 
-    let help = smut(&scratch, &["--help"]);
+    let help = receptacle(&scratch, &["--help"]);
 
     assert_eq!(help.code, 0, "{}", help.stderr);
     assert!(

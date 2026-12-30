@@ -328,14 +328,14 @@ mod tests {
         // name claimed an exhaustive surface and the surface has widened to
         // seven keys, so only the claim is dropped and the body is unchanged.
         let parsed = spec(json!({
-            "from": "smut",
+            "from": "receptacle",
             "select": ["title", "body"],
             "order": [{"field": "priority", "direction": "desc"}],
             "limit": 5
         }))
         .expect("every key is one 0.1 accepts");
 
-        assert_eq!(parsed.from, Some(vec![Id::new("smut")]));
+        assert_eq!(parsed.from, Some(vec![Id::new("receptacle")]));
         assert_eq!(
             parsed.select,
             Some(vec!["title".to_owned(), "body".to_owned()])
@@ -373,8 +373,10 @@ mod tests {
     #[test]
     fn from_takes_a_string_or_an_array_of_strings_in_their_own_order() {
         assert_eq!(
-            spec(json!({"from": "smut"})).expect("a string root").from,
-            Some(vec![Id::new("smut")])
+            spec(json!({"from": "receptacle"}))
+                .expect("a string root")
+                .from,
+            Some(vec![Id::new("receptacle")])
         );
         assert_eq!(
             spec(json!({"from": ["b", "a", "b"]}))
@@ -558,7 +560,7 @@ mod tests {
         // more and this is the last key the release adds.
         // Extended for `keep` (DEC-046), which supersedes that last clause.
         for (key, value) in [
-            ("from", json!("smut")),
+            ("from", json!("receptacle")),
             ("where", json!({})),
             ("keep", json!({})),
             ("select", json!([])),

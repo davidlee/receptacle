@@ -13,14 +13,14 @@
 
 use std::fs;
 
+use receptacle::declare::Entities;
+use receptacle::id::Id;
+use receptacle::select::{envelope, get, select};
+use receptacle::spec;
 use serde_json::{Value, json};
-use smut::declare::Entities;
-use smut::id::Id;
-use smut::select::{envelope, get, select};
-use smut::spec;
 
 mod common;
-use common::{Scratch, smut, store};
+use common::{Scratch, receptacle, store};
 
 /// The envelope's `traversal` member for `input`.
 fn walked(entities: &Entities, input: Value) -> Value {
@@ -46,9 +46,9 @@ fn assert_frontier(traversal: &Value, expected: Value) {
 /// of the query order the named-field tests ask for.
 fn hub() -> Entities {
     store(&[
-        json!({"smut_id": "hub", "alpha": {"smut_id": "n-a"}, "zeta": {"smut_id": "n-z"}}),
-        json!({"smut_id": "n-a"}),
-        json!({"smut_id": "n-z"}),
+        json!({"rec_id": "hub", "alpha": {"rec_id": "n-a"}, "zeta": {"rec_id": "n-z"}}),
+        json!({"rec_id": "n-a"}),
+        json!({"rec_id": "n-z"}),
     ])
 }
 
@@ -83,10 +83,10 @@ fn array_references_keep_their_position() {
     // §7.4 "Array items preserve order": `scan_refs` walks arrays positionally,
     // so the discoveries follow the array, not the ids' lexical order.
     let entities = store(&[
-        json!({"smut_id": "array-root", "list": [{"smut_id": "c"}, {"smut_id": "a"}, {"smut_id": "b"}]}),
-        json!({"smut_id": "a"}),
-        json!({"smut_id": "b"}),
-        json!({"smut_id": "c"}),
+        json!({"rec_id": "array-root", "list": [{"rec_id": "c"}, {"rec_id": "a"}, {"rec_id": "b"}]}),
+        json!({"rec_id": "a"}),
+        json!({"rec_id": "b"}),
+        json!({"rec_id": "c"}),
     ]);
 
     let traversal = walked(
@@ -102,10 +102,10 @@ fn outgoing_discoveries_precede_incoming_ones() {
     // §7.4 "Outgoing before incoming": `expand_outgoing` runs before
     // `expand_incoming`, and the queue records discovery, not interleaving.
     let entities = store(&[
-        json!({"smut_id": "r", "down": {"smut_id": "child"}}),
-        json!({"smut_id": "child"}),
-        json!({"smut_id": "x1", "up": {"smut_id": "r"}}),
-        json!({"smut_id": "x2", "up": {"smut_id": "r"}}),
+        json!({"rec_id": "r", "down": {"rec_id": "child"}}),
+        json!({"rec_id": "child"}),
+        json!({"rec_id": "x1", "up": {"rec_id": "r"}}),
+        json!({"rec_id": "x2", "up": {"rec_id": "r"}}),
     ]);
 
     let traversal = walked(
@@ -121,9 +121,9 @@ fn incoming_sources_come_in_id_order() {
     // §7.4 "Incoming sources in ID order": the store is scanned in `Entities`
     // order, which is ID order — not the order the sources were declared in.
     let entities = store(&[
-        json!({"smut_id": "src-b", "up": {"smut_id": "r"}}),
-        json!({"smut_id": "src-a", "up": {"smut_id": "r"}}),
-        json!({"smut_id": "r"}),
+        json!({"rec_id": "src-b", "up": {"rec_id": "r"}}),
+        json!({"rec_id": "src-a", "up": {"rec_id": "r"}}),
+        json!({"rec_id": "r"}),
     ]);
 
     let traversal = walked(
@@ -139,8 +139,8 @@ fn a_repeated_label_collapses_without_reordering() {
     // §5 "duplicates behave as a set for edge selection but do not reorder the
     // first occurrence": one discovery, one edge, no second visit.
     let entities = store(&[
-        json!({"smut_id": "q-root", "q": {"smut_id": "t"}}),
-        json!({"smut_id": "t"}),
+        json!({"rec_id": "q-root", "q": {"rec_id": "t"}}),
+        json!({"rec_id": "t"}),
     ]);
 
     let traversal = walked(
@@ -169,20 +169,20 @@ fn quoted(text: &str) -> String {
 /// Declares four entities whose references make the induced edge list non-empty,
 /// in two batches so the declaration order is fixed.
 fn declare_four(scratch: &Scratch) {
-    let first = smut(
+    let first = receptacle(
         scratch,
         &[
             "declare",
-            r#"[{"smut_id":"alpha","title":"Alpha","next":{"smut_id":"gamma"}},{"smut_id":"beta","title":"Beta","next":[{"smut_id":"delta"}]}]"#,
+            r#"[{"rec_id":"alpha","title":"Alpha","next":{"rec_id":"gamma"}},{"rec_id":"beta","title":"Beta","next":[{"rec_id":"delta"}]}]"#,
         ],
     );
     assert_eq!(first.code, 0, "{}", first.stderr);
 
-    let second = smut(
+    let second = receptacle(
         scratch,
         &[
             "declare",
-            r#"[{"smut_id":"gamma","title":"Gamma"},{"smut_id":"delta","title":"Delta"}]"#,
+            r#"[{"rec_id":"gamma","title":"Gamma"},{"rec_id":"delta","title":"Delta"}]"#,
         ],
     );
     assert_eq!(second.code, 0, "{}", second.stderr);
@@ -249,7 +249,7 @@ fn shuffle_store(scratch: &Scratch) {
     fs::write(
         &index_path,
         format!(
-            "{{\n  \"format_version\": 2,\n  \"objects\": {{\n{}\n  }}\n}}\n",
+            "{{\n  \"format_version\": 3,\n  \"objects\": {{\n{}\n  }}\n}}\n",
             entries.join(",\n")
         ),
     )
@@ -274,7 +274,7 @@ fn a_store_rebuilt_with_shuffled_filenames_yields_an_identical_envelope() {
     assert!(scratch.has_store(), "the declarations created a store");
 
     let query = r#"{"follow":"*","depth":1}"#;
-    let first = smut(&scratch, &["query", query]);
+    let first = receptacle(&scratch, &["query", query]);
     assert_eq!(
         first.code, 0,
         "the walker accepts the traversal query: {}",
@@ -284,7 +284,7 @@ fn a_store_rebuilt_with_shuffled_filenames_yields_an_identical_envelope() {
 
     shuffle_store(&scratch);
 
-    let second = smut(&scratch, &["query", query]);
+    let second = receptacle(&scratch, &["query", query]);
     assert_eq!(
         second.code, 0,
         "the walker reads the rebuilt store: {}",
@@ -435,10 +435,10 @@ fn follow_empty_still_honours_backlinks_and_the_depth_bound() {
     // both the returned set and the frontier, which the other two `follow: []`
     // tests cannot catch because neither supplies `backlinks`.
     let entities = store(&[
-        json!({"smut_id": "hub", "alpha": {"smut_id": "n-a"}}),
-        json!({"smut_id": "n-a"}),
-        json!({"smut_id": "n-z"}),
-        json!({"smut_id": "x", "up": {"smut_id": "hub"}}),
+        json!({"rec_id": "hub", "alpha": {"rec_id": "n-a"}}),
+        json!({"rec_id": "n-a"}),
+        json!({"rec_id": "n-z"}),
+        json!({"rec_id": "x", "up": {"rec_id": "hub"}}),
     ]);
 
     let traversal = walked(
@@ -504,7 +504,7 @@ fn get_and_non_traversing_specs_keep_the_five_0_1_keys() {
     for input in [
         json!({}),
         json!({"from": "hub"}),
-        json!({"from": "hub", "select": ["smut_id"], "order": [{"field": "smut_id"}], "limit": 2}),
+        json!({"from": "hub", "select": ["rec_id"], "order": [{"field": "rec_id"}], "limit": 2}),
         json!({"from": "hub", "depth": 2}),
         // DEC-019 re-cut: `budget` without `follow` or `backlinks` is accepted
         // and inert (§5), so the key set the compatibility pin compares is
@@ -570,27 +570,27 @@ fn depth_one_puts_the_depth_one_discoveries_in_the_frontier() {
 fn clusters() -> Entities {
     const NAMES: [&str; 5] = ["friction", "mind", "schema", "setup", "thesis"];
 
-    let mut entities = vec![json!({"smut_id": "session", "type": "session"})];
+    let mut entities = vec![json!({"rec_id": "session", "type": "session"})];
 
     for name in NAMES {
         entities.push(json!({
-            "smut_id": format!("cluster-{name}"),
+            "rec_id": format!("cluster-{name}"),
             "type": "cluster",
-            "part-of": [{"smut_id": "session"}],
+            "part-of": [{"rec_id": "session"}],
         }));
 
         for hop in 1..=2 {
             let question = format!("q-{name}-{hop}");
 
             entities.push(json!({
-                "smut_id": question,
+                "rec_id": question,
                 "type": "question",
-                "part-of": [{"smut_id": format!("cluster-{name}")}],
+                "part-of": [{"rec_id": format!("cluster-{name}")}],
             }));
             entities.push(json!({
-                "smut_id": format!("a-{name}-{hop}"),
+                "rec_id": format!("a-{name}-{hop}"),
                 "type": "answer",
-                "answered-by": [{"smut_id": question}],
+                "answered-by": [{"rec_id": question}],
             }));
         }
     }
@@ -753,10 +753,10 @@ fn depths_are_result_scoped_and_the_frontier_is_not_cut_by_the_limit() {
     // §8.2 / DEC-013: `depths` names returned ids only, while the frontier is
     // walk-scoped and therefore keeps every discovery the limit dropped.
     let entities = store(&[
-        json!({"smut_id": "root", "out": [{"smut_id": "d1"}, {"smut_id": "d2"}, {"smut_id": "d3"}]}),
-        json!({"smut_id": "d1"}),
-        json!({"smut_id": "d2"}),
-        json!({"smut_id": "d3"}),
+        json!({"rec_id": "root", "out": [{"rec_id": "d1"}, {"rec_id": "d2"}, {"rec_id": "d3"}]}),
+        json!({"rec_id": "d1"}),
+        json!({"rec_id": "d2"}),
+        json!({"rec_id": "d3"}),
     ]);
 
     let document = envelope_of(
@@ -766,7 +766,7 @@ fn depths_are_result_scoped_and_the_frontier_is_not_cut_by_the_limit() {
 
     assert_eq!(
         document["objects"],
-        json!([{"smut_id": "root", "out": [{"smut_id": "d1"}, {"smut_id": "d2"}, {"smut_id": "d3"}]}]),
+        json!([{"rec_id": "root", "out": [{"rec_id": "d1"}, {"rec_id": "d2"}, {"rec_id": "d3"}]}]),
         "the limit returned the root alone: {document}"
     );
     assert_eq!(
@@ -799,8 +799,8 @@ fn dangling_dedupes_by_triple_in_encounter_order() {
     // §7.2 "Deduped by `(source, field, target)`" and §8.2 "in encounter order":
     // the third occurrence of `gone-a` adds nothing and reorders nothing.
     let entities = store(&[json!({
-        "smut_id": "root",
-        "refs": [{"smut_id": "gone-a"}, {"smut_id": "gone-b"}, {"smut_id": "gone-a"}]
+        "rec_id": "root",
+        "refs": [{"rec_id": "gone-a"}, {"rec_id": "gone-b"}, {"rec_id": "gone-a"}]
     })]);
 
     let document = envelope_of(
@@ -823,8 +823,8 @@ fn a_reference_in_an_unrequested_field_is_not_dangling() {
     // §7.2 "a reference in an unrequested field is not reported": only `down` is
     // expanded, so `other`'s absent target is silent.
     let entities = store(&[
-        json!({"smut_id": "root", "down": {"smut_id": "kept"}, "other": {"smut_id": "gone"}}),
-        json!({"smut_id": "kept"}),
+        json!({"rec_id": "root", "down": {"rec_id": "kept"}, "other": {"rec_id": "gone"}}),
+        json!({"rec_id": "kept"}),
     ]);
 
     let document = envelope_of(
@@ -844,8 +844,8 @@ fn dangling_is_walk_scoped_and_not_cut_to_returned_sources() {
     // §8.2 "It is not cut to returned sources": `mid` is discovered and expanded
     // but omitted by `limit`, and its dangling reference is still reported.
     let entities = store(&[
-        json!({"smut_id": "r", "down": {"smut_id": "mid"}}),
-        json!({"smut_id": "mid", "down": {"smut_id": "gone"}}),
+        json!({"rec_id": "r", "down": {"rec_id": "mid"}}),
+        json!({"rec_id": "mid", "down": {"rec_id": "gone"}}),
     ]);
 
     let document = envelope_of(
@@ -855,7 +855,7 @@ fn dangling_is_walk_scoped_and_not_cut_to_returned_sources() {
 
     assert_eq!(
         document["objects"],
-        json!([{"smut_id": "r", "down": {"smut_id": "mid"}}]),
+        json!([{"rec_id": "r", "down": {"rec_id": "mid"}}]),
         "the limit returned the root alone: {document}"
     );
     assert_eq!(
@@ -869,7 +869,7 @@ fn dangling_is_walk_scoped_and_not_cut_to_returned_sources() {
 fn a_dangling_target_that_is_also_a_missing_root_appears_in_both_lists() {
     // §10.3 "dangling target also an explicit missing root": `missing` records
     // the request, `dangling` records the walk, and neither suppresses the other.
-    let entities = store(&[json!({"smut_id": "hub", "alpha": {"smut_id": "gone"}})]);
+    let entities = store(&[json!({"rec_id": "hub", "alpha": {"rec_id": "gone"}})]);
 
     let document = envelope_of(
         &entities,
@@ -893,9 +893,9 @@ fn an_edge_in_a_field_the_traversal_did_not_name_is_induced() {
     // §10.3 "an edge in a field not named in `follow`/`backlinks`": edges come
     // from full entities, so `side` counts although only `down` was followed.
     let entities = store(&[
-        json!({"smut_id": "a", "down": {"smut_id": "c"}, "side": {"smut_id": "b"}}),
-        json!({"smut_id": "b"}),
-        json!({"smut_id": "c"}),
+        json!({"rec_id": "a", "down": {"rec_id": "c"}, "side": {"rec_id": "b"}}),
+        json!({"rec_id": "b"}),
+        json!({"rec_id": "c"}),
     ]);
 
     let traversal = walked(
@@ -919,8 +919,8 @@ fn two_returned_nodes_neither_expanded_still_contribute_their_edge() {
     // expands nothing, yet the edge is induced because both endpoints are
     // returned.
     let entities = store(&[
-        json!({"smut_id": "a", "points_at": {"smut_id": "b"}}),
-        json!({"smut_id": "b"}),
+        json!({"rec_id": "a", "points_at": {"rec_id": "b"}}),
+        json!({"rec_id": "b"}),
     ]);
 
     let traversal = walked(
@@ -946,19 +946,19 @@ fn a_select_hiding_the_reference_field_keeps_edges_and_depths() {
     // §10.3 "`select` hides the reference field": edges and depths are read from
     // full entities, so the projection cannot erase connectivity.
     let entities = store(&[
-        json!({"smut_id": "a", "next": {"smut_id": "b"}}),
-        json!({"smut_id": "b"}),
+        json!({"rec_id": "a", "next": {"rec_id": "b"}}),
+        json!({"rec_id": "b"}),
     ]);
 
     let document = envelope_of(
         &entities,
-        json!({"from": "a", "follow": ["next"], "depth": 1, "select": ["smut_id"]}),
+        json!({"from": "a", "follow": ["next"], "depth": 1, "select": ["rec_id"]}),
     );
     let traversal = traversal_member(&document);
 
     assert_eq!(
         document["objects"],
-        json!([{"smut_id": "a"}, {"smut_id": "b"}]),
+        json!([{"rec_id": "a"}, {"rec_id": "b"}]),
         "the projection hides `next`: {document}"
     );
     assert_eq!(
@@ -978,8 +978,8 @@ fn an_entity_reachable_twice_through_one_field_contributes_one_edge() {
     // §8.2 "dedupe by `(source, field, target)`": a repeated array entry is one
     // discovery and one edge.
     let entities = store(&[
-        json!({"smut_id": "root", "list": [{"smut_id": "c"}, {"smut_id": "c"}]}),
-        json!({"smut_id": "c"}),
+        json!({"rec_id": "root", "list": [{"rec_id": "c"}, {"rec_id": "c"}]}),
+        json!({"rec_id": "c"}),
     ]);
 
     let traversal = walked(
@@ -1004,8 +1004,8 @@ fn a_cycle_and_a_self_reference_record_their_edge_once() {
     // still dedupe by `(source, field, target)` when a triple points at itself
     // or back where it came from.
     let cycle = store(&[
-        json!({"smut_id": "a", "next": {"smut_id": "b"}}),
-        json!({"smut_id": "b", "next": {"smut_id": "a"}}),
+        json!({"rec_id": "a", "next": {"rec_id": "b"}}),
+        json!({"rec_id": "b", "next": {"rec_id": "a"}}),
     ]);
 
     let document = envelope_of(&cycle, json!({"from": "a", "follow": ["next"], "depth": 2}));
@@ -1031,7 +1031,7 @@ fn a_cycle_and_a_self_reference_record_their_edge_once() {
     );
     assert_frontier(&traversal, json!([]));
 
-    let itself = store(&[json!({"smut_id": "s", "self": {"smut_id": "s"}})]);
+    let itself = store(&[json!({"rec_id": "s", "self": {"rec_id": "s"}})]);
     let document = envelope_of(
         &itself,
         json!({"from": "s", "follow": ["self"], "depth": 1}),
@@ -1058,10 +1058,10 @@ fn edges_follow_result_order_not_discovery_order() {
     // never a second account of the walk. A re-ordered or returned-but-unexpanded
     // node must not reorder it.
     let entities = store(&[
-        json!({"smut_id": "root", "kids": [{"smut_id": "a"}, {"smut_id": "b"}], "title": "Root"}),
-        json!({"smut_id": "a", "link": {"smut_id": "shared"}, "title": "Zulu"}),
-        json!({"smut_id": "b", "link": {"smut_id": "shared"}, "title": "Able"}),
-        json!({"smut_id": "shared", "title": "Middle"}),
+        json!({"rec_id": "root", "kids": [{"rec_id": "a"}, {"rec_id": "b"}], "title": "Root"}),
+        json!({"rec_id": "a", "link": {"rec_id": "shared"}, "title": "Zulu"}),
+        json!({"rec_id": "b", "link": {"rec_id": "shared"}, "title": "Able"}),
+        json!({"rec_id": "shared", "title": "Middle"}),
     ]);
 
     let traversal = walked(
@@ -1097,9 +1097,9 @@ fn the_limit_cuts_depths_and_edges_but_not_the_frontier() {
     // §10.3 "`limit` omits a discovered node": its depth and its edges are cut
     // because only returned objects carry them, while the frontier still names it.
     let entities = store(&[
-        json!({"smut_id": "root", "out": {"smut_id": "d1"}}),
-        json!({"smut_id": "d1", "next": {"smut_id": "d2"}}),
-        json!({"smut_id": "d2"}),
+        json!({"rec_id": "root", "out": {"rec_id": "d1"}}),
+        json!({"rec_id": "d1", "next": {"rec_id": "d2"}}),
+        json!({"rec_id": "d2"}),
     ]);
 
     let document = envelope_of(
@@ -1110,7 +1110,7 @@ fn the_limit_cuts_depths_and_edges_but_not_the_frontier() {
 
     assert_eq!(
         document["objects"],
-        json!([{"smut_id": "root", "out": {"smut_id": "d1"}}]),
+        json!([{"rec_id": "root", "out": {"rec_id": "d1"}}]),
         "the limit returned the root alone: {document}"
     );
     assert_eq!(
@@ -1133,11 +1133,11 @@ fn the_limit_cuts_depths_and_edges_but_not_the_frontier() {
 /// at the boundary.
 fn budget_fan() -> Entities {
     store(&[
-        json!({"smut_id": "root", "kids": [{"smut_id": "left"}, {"smut_id": "right"}]}),
-        json!({"smut_id": "left", "kids": [{"smut_id": "left-leaf"}]}),
-        json!({"smut_id": "right", "kids": [{"smut_id": "right-leaf"}]}),
-        json!({"smut_id": "left-leaf"}),
-        json!({"smut_id": "right-leaf"}),
+        json!({"rec_id": "root", "kids": [{"rec_id": "left"}, {"rec_id": "right"}]}),
+        json!({"rec_id": "left", "kids": [{"rec_id": "left-leaf"}]}),
+        json!({"rec_id": "right", "kids": [{"rec_id": "right-leaf"}]}),
+        json!({"rec_id": "left-leaf"}),
+        json!({"rec_id": "right-leaf"}),
     ])
 }
 
@@ -1247,10 +1247,10 @@ fn a_budget_of_one_expands_the_first_root_and_leaves_the_second_in_the_frontier(
     // says so. Both roots are returned: a root is a selection, not a discovery,
     // so the budget cannot remove one from the result.
     let entities = store(&[
-        json!({"smut_id": "r1", "out": {"smut_id": "c1"}}),
-        json!({"smut_id": "c1"}),
-        json!({"smut_id": "r2", "out": {"smut_id": "c2"}}),
-        json!({"smut_id": "c2"}),
+        json!({"rec_id": "r1", "out": {"rec_id": "c1"}}),
+        json!({"rec_id": "c1"}),
+        json!({"rec_id": "r2", "out": {"rec_id": "c2"}}),
+        json!({"rec_id": "c2"}),
     ]);
 
     let document = envelope_of(
@@ -1288,10 +1288,10 @@ fn a_budget_that_leaves_only_depth_boundary_nodes_is_complete() {
     // left": complete, because the budget bounds expansions and never
     // discoveries — three discoveries at `depth: 1` cost one expansion.
     let entities = store(&[
-        json!({"smut_id": "root", "kids": [{"smut_id": "a"}, {"smut_id": "b"}, {"smut_id": "c"}]}),
-        json!({"smut_id": "a"}),
-        json!({"smut_id": "b"}),
-        json!({"smut_id": "c"}),
+        json!({"rec_id": "root", "kids": [{"rec_id": "a"}, {"rec_id": "b"}, {"rec_id": "c"}]}),
+        json!({"rec_id": "a"}),
+        json!({"rec_id": "b"}),
+        json!({"rec_id": "c"}),
     ]);
 
     let document = envelope_of(

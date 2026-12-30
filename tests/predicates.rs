@@ -18,12 +18,12 @@
 //! store is opened" (EX-6), the refusal's exact stderr line, and "a valid `where`
 //! returns the filtered objects".
 
+use receptacle::select::{Selection, envelope, select};
+use receptacle::spec;
 use serde_json::{Value, json};
-use smut::select::{Selection, envelope, select};
-use smut::spec;
 
 mod common;
-use common::{Scratch, parse, smut, store};
+use common::{Scratch, parse, receptacle, store};
 
 fn selected<'a>(selection: &'a Selection<'a>) -> Vec<&'a str> {
     selection.ids.iter().map(|id| id.as_str()).collect()
@@ -52,8 +52,8 @@ fn missing_and_present_null_differ_exactly_where_the_table_says() {
     // operator needs the field present, which makes the two entities below a
     // two-row truth table for each operator.
     let entities = [
-        json!({"smut_id": "null", "f": null}),
-        json!({"smut_id": "absent"}),
+        json!({"rec_id": "null", "f": null}),
+        json!({"rec_id": "absent"}),
     ];
 
     let cases: [(&str, Value, &[&str]); 6] = [
@@ -93,9 +93,9 @@ fn contains_matches_a_substring_or_an_array_member_and_nothing_else() {
     // `missing_and_present_null_differ_exactly_where_the_table_says`'s non-match
     // row.
     let entities = [
-        json!({"smut_id": "text", "f": "keep selection small"}),
-        json!({"smut_id": "list", "f": ["one", {"k": 2}]}),
-        json!({"smut_id": "number", "f": 1}),
+        json!({"rec_id": "text", "f": "keep selection small"}),
+        json!({"rec_id": "list", "f": ["one", {"k": 2}]}),
+        json!({"rec_id": "number", "f": 1}),
     ];
 
     assert_eq!(
@@ -131,7 +131,7 @@ fn empty_and_is_true_and_empty_or_is_false() {
     // §6.3's identities: empty `$and` holds for every root, empty `$or` for
     // none. Two entities make "every root" a real selection rather than a
     // one-element accident.
-    let entities = [json!({"smut_id": "a"}), json!({"smut_id": "b"})];
+    let entities = [json!({"rec_id": "a"}), json!({"rec_id": "b"})];
 
     assert_eq!(
         selected_ids(
@@ -154,9 +154,9 @@ fn sibling_keys_and_nested_not_hold_conjunctively() {
     // the clause but not the field condition, and `b` matches the field
     // condition but not the clause, so only `a` survives either way.
     let entities = [
-        json!({"smut_id": "a", "type": "question", "status": "open"}),
-        json!({"smut_id": "b", "type": "question", "status": "blocked"}),
-        json!({"smut_id": "c", "type": "decision", "status": "open"}),
+        json!({"rec_id": "a", "type": "question", "status": "open"}),
+        json!({"rec_id": "b", "type": "question", "status": "blocked"}),
+        json!({"rec_id": "c", "type": "decision", "status": "open"}),
     ];
     let roots = ["a", "b", "c"];
 
@@ -194,10 +194,10 @@ fn the_six_must_pass_examples_select_what_the_design_says() {
     // `body`, `b` has no `body` and a blocked status, and `c` is a decision, so
     // every example is separated from every other by at least one entity.
     let entities = [
-        json!({"smut_id": "a", "type": "question", "status": "open", "body": "one"}),
-        json!({"smut_id": "b", "type": "question", "status": "blocked"}),
-        json!({"smut_id": "c", "type": "decision", "status": "open", "body": "two"}),
-        json!({"smut_id": "d", "status": "open"}),
+        json!({"rec_id": "a", "type": "question", "status": "open", "body": "one"}),
+        json!({"rec_id": "b", "type": "question", "status": "blocked"}),
+        json!({"rec_id": "c", "type": "decision", "status": "open", "body": "two"}),
+        json!({"rec_id": "d", "status": "open"}),
     ];
     let all = ["a", "b", "c", "d"];
 
@@ -266,8 +266,8 @@ fn the_eq_escape_compares_a_literal_object_that_carries_dollar_keys() {
     // entities are present, so the selected one is a real comparison and the
     // other a real refusal-to-match.
     let entities = [
-        json!({"smut_id": "x", "meta": {"$ref": "x"}}),
-        json!({"smut_id": "y", "meta": {"$ref": "y"}}),
+        json!({"rec_id": "x", "meta": {"$ref": "x"}}),
+        json!({"rec_id": "y", "meta": {"$ref": "y"}}),
     ];
 
     let store = store(&entities);
@@ -342,8 +342,8 @@ fn an_unknown_operator_and_a_clause_inside_a_field_condition_are_refused() {
 fn where_filters_roots_before_the_walk_and_the_limit() {
     // Four claims, one store where they can each be separated.
     let entities = [
-        json!({"smut_id": "a", "status": "keep", "next": {"smut_id": "b"}}),
-        json!({"smut_id": "b", "status": "drop"}),
+        json!({"rec_id": "a", "status": "keep", "next": {"rec_id": "b"}}),
+        json!({"rec_id": "b", "status": "drop"}),
     ];
 
     // (1) §7.1: `where` never filters what traversal discovers. `b` fails the
@@ -371,7 +371,7 @@ fn where_filters_roots_before_the_walk_and_the_limit() {
 
         assert_eq!(
             document["objects"],
-            json!([{"smut_id": "a", "next": {"smut_id": "b"}, "status": "keep"}]),
+            json!([{"rec_id": "a", "next": {"rec_id": "b"}, "status": "keep"}]),
             "the filtered root is omitted: {document}"
         );
         assert_eq!(
@@ -412,19 +412,19 @@ fn where_filters_roots_before_the_walk_and_the_limit() {
     // omission.
     {
         let store = store(&[
-            json!({"smut_id": "a"}),
-            json!({"smut_id": "b"}),
-            json!({"smut_id": "c"}),
+            json!({"rec_id": "a"}),
+            json!({"rec_id": "b"}),
+            json!({"rec_id": "c"}),
         ]);
         let specification =
-            parse(json!({"from": ["a", "b", "c"], "where": {"smut_id": "c"}, "limit": 1}));
+            parse(json!({"from": ["a", "b", "c"], "where": {"rec_id": "c"}, "limit": 1}));
         let selection = select(&store, &specification).expect("nothing to sort");
         let document = envelope(&selection);
 
         assert_eq!(
             document["objects"],
-            json!([{"smut_id": "c"}]),
-            "`where` runs before `limit`, and `smut_id` names the identity: {document}"
+            json!([{"rec_id": "c"}]),
+            "`where` runs before `limit`, and `rec_id` names the identity: {document}"
         );
         assert_eq!(
             document["truncated"],
@@ -455,7 +455,7 @@ fn a_malformed_predicate_rejects_the_whole_request_before_any_store_is_opened() 
     ];
 
     for (specification, offending) in malformed {
-        let refused = smut(&scratch, &["query", specification]);
+        let refused = receptacle(&scratch, &["query", specification]);
 
         assert_eq!(
             refused.code, 2,
@@ -498,7 +498,7 @@ fn a_malformed_predicate_rejects_the_whole_request_before_any_store_is_opened() 
     ];
 
     for (specification, contradiction) in contradictory {
-        let refused = smut(&scratch, &["query", specification]);
+        let refused = receptacle(&scratch, &["query", specification]);
 
         assert_eq!(
             refused.code, 2,
@@ -536,22 +536,22 @@ fn a_misplaced_operator_is_refused_naming_its_position_and_never_a_field() {
     let misplaced = [
         (
             r#"{"where":{"$ne":"x"}}"#,
-            r#"smut: predicate operator $ne belongs inside a field's condition object: {"<field>": {"$ne": <operand>}}"#,
+            r#"receptacle: predicate operator $ne belongs inside a field's condition object: {"<field>": {"$ne": <operand>}}"#,
         ),
         (
             r#"{"where":{"$in":["x"]}}"#,
-            r#"smut: predicate operator $in belongs inside a field's condition object: {"<field>": {"$in": <operand>}}"#,
+            r#"receptacle: predicate operator $in belongs inside a field's condition object: {"<field>": {"$in": <operand>}}"#,
         ),
         // The same operator beside a real field: the sentence describes where an
         // operator belongs, so it must not name `status`.
         (
             r#"{"where":{"status":"open","$ne":"x"}}"#,
-            r#"smut: predicate operator $ne belongs inside a field's condition object: {"<field>": {"$ne": <operand>}}"#,
+            r#"receptacle: predicate operator $ne belongs inside a field's condition object: {"<field>": {"$ne": <operand>}}"#,
         ),
     ];
 
     for (specification, expected) in misplaced {
-        let refused = smut(&scratch, &["query", specification]);
+        let refused = receptacle(&scratch, &["query", specification]);
 
         assert_eq!(
             refused.code, 2,
@@ -578,7 +578,7 @@ fn a_misplaced_operator_is_refused_naming_its_position_and_never_a_field() {
     // The unknown-name sentence is unchanged at this level and pinned whole: the
     // existing `$foo` assertions are variant equality or substrings. `unknown` is
     // a name the language does not define, which is a different defect.
-    let unknown = smut(&scratch, &["query", r#"{"where":{"$foo":1}}"#]);
+    let unknown = receptacle(&scratch, &["query", r#"{"where":{"$foo":1}}"#]);
 
     assert_eq!(
         unknown.code, 2,
@@ -592,7 +592,7 @@ fn a_misplaced_operator_is_refused_naming_its_position_and_never_a_field() {
     );
     assert_eq!(
         unknown.stderr.lines().collect::<Vec<_>>(),
-        [r#"smut: unknown predicate operator: $foo"#],
+        [r#"receptacle: unknown predicate operator: $foo"#],
         "the unknown-name line is unchanged: {:?}",
         unknown.stderr
     );
@@ -607,14 +607,15 @@ fn a_where_query_through_the_cli_returns_the_filtered_objects() {
     let scratch = Scratch::new();
 
     for declaration in [
-        r#"{"smut_id":"q","type":"question","status":"open"}"#,
-        r#"{"smut_id":"d","type":"decision","status":"open"}"#,
-        r#"{"smut_id":"q2","type":"question","status":"blocked"}"#,
+        r#"{"rec_id":"q","type":"question","status":"open"}"#,
+        r#"{"rec_id":"d","type":"decision","status":"open"}"#,
+        r#"{"rec_id":"q2","type":"question","status":"blocked"}"#,
     ] {
-        smut(&scratch, &["declare", declaration]).assert_one_json_line("a fixture declaration");
+        receptacle(&scratch, &["declare", declaration])
+            .assert_one_json_line("a fixture declaration");
     }
 
-    let queried = smut(
+    let queried = receptacle(
         &scratch,
         &["query", r#"{"where":{"type":"question","status":"open"}}"#],
     );
@@ -623,7 +624,7 @@ fn a_where_query_through_the_cli_returns_the_filtered_objects() {
     assert_eq!(
         queried.json(),
         json!({
-            "objects": [{"smut_id": "q", "status": "open", "type": "question"}],
+            "objects": [{"rec_id": "q", "status": "open", "type": "question"}],
             "missing": [],
             "dangling": [],
             "truncated": false,

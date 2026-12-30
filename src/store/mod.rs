@@ -24,7 +24,7 @@ pub mod boundary {
     /// One moment in the commit or recovery protocol.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Boundary {
-        /// `.smut/`'s parent directory was fsynced, making the store directory's
+        /// `.receptacle/`'s parent directory was fsynced, making the store directory's
         /// own entry durable (§5.1, DEC-003). A new store's first commit cannot
         /// begin before this completes.
         InitialisationParentSynced,
@@ -44,7 +44,7 @@ pub mod boundary {
         StagingDirectorySynced,
         /// `journal.prepare/` was renamed to `journal.commit/`: the commit decision.
         CommitRenamed,
-        /// `.smut/` was fsynced after the commit rename.
+        /// `.receptacle/` was fsynced after the commit rename.
         ParentDirectorySynced,
         /// The puts were applied.
         PutsApplied,
@@ -173,7 +173,7 @@ pub mod boundary {
     }
 }
 
-/// The store beside one directory: `<root>/.smut`, and never a search upwards.
+/// The store beside one directory: `<root>/.receptacle`, and never a search upwards.
 #[derive(Debug)]
 pub struct Store {
     root: PathBuf,
@@ -185,7 +185,7 @@ impl Store {
         Store { root: root.into() }
     }
 
-    /// The `.smut/` directory this store lives in.
+    /// The `.receptacle/` directory this store lives in.
     pub fn directory(&self) -> PathBuf {
         self.root.join(STORE_DIRECTORY)
     }
@@ -312,9 +312,9 @@ impl Store {
         self.directory().join(LOCK_BASENAME)
     }
 
-    /// Create `.smut/` and make its entry durable, tolerating a lost race.
+    /// Create `.receptacle/` and make its entry durable, tolerating a lost race.
     ///
-    /// A process using a possibly new `.smut/` syncs the parent entry itself
+    /// A process using a possibly new `.receptacle/` syncs the parent entry itself
     /// rather than trusting the process that won `mkdir` (DEC-004). The fsync
     /// goes through [`durable::sync_directory`], the crate's only fsync site, and
     /// carries [`Boundary::InitialisationParentSynced`] so an interruption here is
@@ -429,7 +429,7 @@ pub trait Command {
 /// Read one store entry, refusing to resolve a symlink.
 ///
 /// `Ok(None)` means the entry is not there. A symlink is refused rather than
-/// followed, so no entry can lead outside `.smut/` (§4.1, §5.2).
+/// followed, so no entry can lead outside `.receptacle/` (§4.1, §5.2).
 fn read_entry(directory: &Path, basename: &str) -> Result<Option<Vec<u8>>, StoreError> {
     let path = directory.join(basename);
     let metadata = match std::fs::symlink_metadata(&path) {
@@ -449,7 +449,7 @@ fn read_entry(directory: &Path, basename: &str) -> Result<Option<Vec<u8>>, Store
         .map_err(|source| failure("read_entry", &path, source))
 }
 
-/// Refuse any entry in `.smut/` that the store does not explain (§5.2).
+/// Refuse any entry in `.receptacle/` that the store does not explain (§5.2).
 fn refuse_unexplained_entries(directory: &Path, index: &Index) -> Result<(), StoreError> {
     let listing =
         std::fs::read_dir(directory).map_err(|source| failure("list_store", directory, source))?;
@@ -510,7 +510,7 @@ fn describe(id: Option<&Value>) -> String {
 }
 
 /// Refuse a loaded entity that `scan_refs` could not read: every object in it
-/// that carries `smut_id` must carry a nonempty string (§3, DEC-005).
+/// that carries `rec_id` must carry a nonempty string (§3, DEC-005).
 ///
 /// This establishes `scan_refs`' precondition — documented there as "a
 /// validated, normalised entity" — once, at the load boundary, instead of
@@ -518,7 +518,7 @@ fn describe(id: Option<&Value>) -> String {
 /// malformed identity therefore reaches no caller of `scan_refs` at all: it is
 /// refused as `Corrupt`, with the path to the offending member, by the load
 /// that met it. The walk does not check reference targets, repair anything or
-/// treat `smut_id` as data to validate; it asks `reference_id` for the one
+/// treat `rec_id` as data to validate; it asks `reference_id` for the one
 /// identity rule and reports what that rule rejects.
 ///
 /// Every object value and every array element is descended into, including
@@ -725,7 +725,7 @@ mod tests {
 
     #[test]
     fn a_parsed_entity_with_a_valid_identity_is_accepted() {
-        let value: Value = serde_json::from_str(r#"{"smut_id":"alpha","body":"a thought"}"#)
+        let value: Value = serde_json::from_str(r#"{"rec_id":"alpha","body":"a thought"}"#)
             .expect("the fixture parses");
 
         assert!(
@@ -739,7 +739,7 @@ mod tests {
         // Identities at depth, arrays of identity-bearing and identity-free
         // objects, and scalars beside them: the shapes a load must accept.
         let value: Value = serde_json::from_str(
-            r#"{"smut_id":"alpha","payload":{"smut_id":"opaque","meta":{"smut_id":"deeper"}},"tags":[{"smut_id":"one"},{"name":"two"},{"smut_id":"three","nested":[{"smut_id":"four"},7,"a",null,true]}]}"#,
+            r#"{"rec_id":"alpha","payload":{"rec_id":"opaque","meta":{"rec_id":"deeper"}},"tags":[{"rec_id":"one"},{"name":"two"},{"rec_id":"three","nested":[{"rec_id":"four"},7,"a",null,true]}]}"#,
         )
         .expect("the fixture parses");
 
@@ -752,8 +752,8 @@ mod tests {
     #[test]
     fn a_whitespace_only_identity_is_still_a_nonempty_string() {
         for fixture in [
-            r#"{"smut_id":" "}"#,
-            r#"{"smut_id":"alpha","payload":{"smut_id":"\t"}}"#,
+            r#"{"rec_id":" "}"#,
+            r#"{"rec_id":"alpha","payload":{"rec_id":"\t"}}"#,
         ] {
             let value: Value = serde_json::from_str(fixture).expect("the fixture parses");
 
@@ -767,7 +767,7 @@ mod tests {
     #[test]
     fn scalars_below_the_root_are_ignored() {
         let value: Value = serde_json::from_str(
-            r#"{"smut_id":"alpha","n":1,"f":1.5,"t":true,"z":null,"s":"x","arr":[1,"two",null,false],"deep":[[[{"note":"no identity here"}]]]}"#,
+            r#"{"rec_id":"alpha","n":1,"f":1.5,"t":true,"z":null,"s":"x","arr":[1,"two",null,false],"deep":[[[{"note":"no identity here"}]]]}"#,
         )
         .expect("the fixture parses");
 
@@ -782,11 +782,11 @@ mod tests {
         // One path, five shapes: the refusal is the same rule whatever stands
         // where an identity belongs.
         for identity in ["null", r#""""#, "0", "[]", "{}"] {
-            let fixture = format!(r#"{{"smut_id":"alpha","payload":{{"smut_id":{identity}}}}}"#);
+            let fixture = format!(r#"{{"rec_id":"alpha","payload":{{"rec_id":{identity}}}}}"#);
 
             assert_eq!(
                 refusal_reason(&fixture),
-                r#"identity at $["payload"]["smut_id"] must be a nonempty string"#,
+                r#"identity at $["payload"]["rec_id"] must be a nonempty string"#,
                 "the identity {identity} is malformed"
             );
         }
@@ -795,8 +795,8 @@ mod tests {
     #[test]
     fn an_identity_inside_an_array_reports_its_position() {
         assert_eq!(
-            refusal_reason(r#"{"smut_id":"alpha","payload":{"tags":["a","b",{"smut_id":""}]}}"#),
-            r#"identity at $["payload"]["tags"][2]["smut_id"] must be a nonempty string"#
+            refusal_reason(r#"{"rec_id":"alpha","payload":{"tags":["a","b",{"rec_id":""}]}}"#),
+            r#"identity at $["payload"]["tags"][2]["rec_id"] must be a nonempty string"#
         );
     }
 
@@ -804,10 +804,10 @@ mod tests {
     fn the_root_object_is_walked_too() {
         // `Store::load`'s own root check owns this case in the real loader, but
         // the walk is handed the root object and validates it like any other.
-        for fixture in [r#"{"smut_id":""}"#, r#"{"smut_id":null}"#] {
+        for fixture in [r#"{"rec_id":""}"#, r#"{"rec_id":null}"#] {
             assert_eq!(
                 refusal_reason(fixture),
-                r#"identity at $["smut_id"] must be a nonempty string"#,
+                r#"identity at $["rec_id"] must be a nonempty string"#,
                 "{fixture}"
             );
         }
@@ -815,14 +815,14 @@ mod tests {
 
     #[test]
     fn a_valid_reference_shaped_object_does_not_stop_the_walk() {
-        // `{"smut_id":"opaque"}` is what `reference_id` reads as an entity node, so
+        // `{"rec_id":"opaque"}` is what `reference_id` reads as an entity node, so
         // it is the shape a walk could mistake for a leaf. The malformed
         // identity deeper inside is what must be refused.
         assert_eq!(
             refusal_reason(
-                r#"{"smut_id":"alpha","payload":{"smut_id":"opaque","meta":{"smut_id":null}}}"#,
+                r#"{"rec_id":"alpha","payload":{"rec_id":"opaque","meta":{"rec_id":null}}}"#,
             ),
-            r#"identity at $["payload"]["meta"]["smut_id"] must be a nonempty string"#
+            r#"identity at $["payload"]["meta"]["rec_id"] must be a nonempty string"#
         );
     }
 
@@ -833,9 +833,9 @@ mod tests {
         // object components and the numeric array component are pinned verbatim.
         assert_eq!(
             refusal_reason(
-                r#"{"smut_id":"alpha",".":{"[x]":{"a\"b":{"a\\b":{"\u0001":{"":[{"smut_id":null}]}}}}}}"#,
+                r#"{"rec_id":"alpha",".":{"[x]":{"a\"b":{"a\\b":{"\u0001":{"":[{"rec_id":null}]}}}}}}"#,
             ),
-            r#"identity at $["."]["[x]"]["a\"b"]["a\\b"]["\u0001"][""][0]["smut_id"] must be a nonempty string"#
+            r#"identity at $["."]["[x]"]["a\"b"]["a\\b"]["\u0001"][""][0]["rec_id"] must be a nonempty string"#
         );
     }
 
@@ -844,18 +844,16 @@ mod tests {
         // Both members are malformed, and the fixture writes `zzz` first, so only
         // the map's lexical iteration order can report `aaa`.
         assert_eq!(
-            refusal_reason(r#"{"smut_id":"alpha","zzz":{"smut_id":""},"aaa":{"smut_id":[]}}"#),
-            r#"identity at $["aaa"]["smut_id"] must be a nonempty string"#
+            refusal_reason(r#"{"rec_id":"alpha","zzz":{"rec_id":""},"aaa":{"rec_id":[]}}"#),
+            r#"identity at $["aaa"]["rec_id"] must be a nonempty string"#
         );
     }
 
     #[test]
     fn the_earliest_array_position_reports_the_identity() {
         assert_eq!(
-            refusal_reason(
-                r#"{"smut_id":"alpha","tags":["a",{"smut_id":null},"b",{"smut_id":""}]}"#
-            ),
-            r#"identity at $["tags"][1]["smut_id"] must be a nonempty string"#
+            refusal_reason(r#"{"rec_id":"alpha","tags":["a",{"rec_id":null},"b",{"rec_id":""}]}"#),
+            r#"identity at $["tags"][1]["rec_id"] must be a nonempty string"#
         );
     }
 
@@ -864,7 +862,7 @@ mod tests {
         // Forty alternating wrappers: the reported path carries every component
         // the walk descended through, which a path built along the walk gives and
         // a subtree rebuilt at the failure would not.
-        let mut fixture = String::from(r#"{"smut_id":null}"#);
+        let mut fixture = String::from(r#"{"rec_id":null}"#);
         let mut steps: Vec<&str> = Vec::new();
         for depth in 0..40 {
             if depth % 2 == 0 {
@@ -880,7 +878,7 @@ mod tests {
         for step in steps.iter().rev() {
             path.push_str(step);
         }
-        path.push_str(r#"["smut_id"]"#);
+        path.push_str(r#"["rec_id"]"#);
 
         assert_eq!(
             refusal_reason(&fixture),
@@ -894,13 +892,13 @@ mod tests {
         // walk judge the same object: a walk that kept its own rule would drift
         // away from `reference_id` on at least one row.
         let candidates = [
-            r#"{"smut_id":"ok"}"#,
-            r#"{"smut_id":" "}"#,
-            r#"{"smut_id":""}"#,
-            r#"{"smut_id":null}"#,
-            r#"{"smut_id":0}"#,
-            r#"{"smut_id":[]}"#,
-            r#"{"smut_id":{}}"#,
+            r#"{"rec_id":"ok"}"#,
+            r#"{"rec_id":" "}"#,
+            r#"{"rec_id":""}"#,
+            r#"{"rec_id":null}"#,
+            r#"{"rec_id":0}"#,
+            r#"{"rec_id":[]}"#,
+            r#"{"rec_id":{}}"#,
             "{}",
             r#"{"other":1}"#,
         ];
@@ -928,11 +926,11 @@ mod tests {
         let items: Vec<String> = (0..200)
             .map(|index| {
                 format!(
-                    r#"{{"smut_id":"e{index}","tags":[{{"smut_id":"t{index}"}},{{"note":"n{index}"}}]}}"#
+                    r#"{{"rec_id":"e{index}","tags":[{{"rec_id":"t{index}"}},{{"note":"n{index}"}}]}}"#
                 )
             })
             .collect();
-        let fixture = format!(r#"{{"smut_id":"alpha","items":[{}]}}"#, items.join(","));
+        let fixture = format!(r#"{{"rec_id":"alpha","items":[{}]}}"#, items.join(","));
         let value: Value = serde_json::from_str(&fixture).expect("the fixture parses");
 
         assert!(
@@ -943,7 +941,7 @@ mod tests {
 }
 
 /// The store directory beside the working directory (§4.1).
-pub const STORE_DIRECTORY: &str = ".smut";
+pub const STORE_DIRECTORY: &str = ".receptacle";
 
 /// The permanent lock inode: created once, never replaced, renamed or unlinked.
 pub const LOCK_BASENAME: &str = "lock";
@@ -987,7 +985,7 @@ mod store_tests {
     use crate::id::Id;
 
     /// One entity and its index entry: the smallest healthy store.
-    const ENTITY: &str = "{\"smut_id\":\"alpha\",\"body\":\"a thought\"}";
+    const ENTITY: &str = "{\"rec_id\":\"alpha\",\"body\":\"a thought\"}";
 
     fn fresh_index() -> String {
         Index::new([(Id::new("alpha"), "Ab3.json".to_owned())])
@@ -1004,7 +1002,7 @@ mod store_tests {
             static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
             let path = std::env::temp_dir().join(format!(
-                "smut-store-{}-{}",
+                "receptacle-store-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
             ));
@@ -1222,7 +1220,7 @@ mod store_tests {
         let scratch = Scratch::new();
         scratch.create_store();
         scratch.write(INDEX_BASENAME, &fresh_index());
-        scratch.write("Ab3.json", "{\"smut_id\":\"beta\"}");
+        scratch.write("Ab3.json", "{\"rec_id\":\"beta\"}");
 
         let error = scratch.store().load().expect_err("the file says beta");
 
@@ -1354,7 +1352,7 @@ mod store_tests {
 
     fn one_put() -> WriteSet {
         WriteSet {
-            put: vec![serde_json::json!({"smut_id": "alpha"})],
+            put: vec![serde_json::json!({"rec_id": "alpha"})],
             remove: Vec::new(),
         }
     }
@@ -1432,7 +1430,7 @@ mod store_tests {
         let snapshot = store.load().expect("the committed store");
         assert_eq!(
             snapshot.entities()[&Id::new("alpha")],
-            serde_json::json!({"smut_id": "alpha"}),
+            serde_json::json!({"rec_id": "alpha"}),
             "the put replaced the stored entity"
         );
         assert_eq!(

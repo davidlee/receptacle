@@ -22,7 +22,7 @@
 //! envelopes are both compared structurally, so a reordering that changes no
 //! value does not fail here — the byte form of an entity node is pinned where it
 //! belongs, in `src/entity.rs` and `tests/cli_contract.rs`. A recorded output
-//! beginning `smut: ` is a diagnostic: that command must fail, write nothing to
+//! beginning `receptacle: ` is a diagnostic: that command must fail, write nothing to
 //! stdout, and print exactly that line on stderr.
 //!
 //! **The README also has to survive publication.** crates.io renders it against
@@ -35,7 +35,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, smut};
+use common::{Scratch, receptacle};
 
 const README: &str = include_str!("../README.md");
 
@@ -86,7 +86,7 @@ fn transcripts(readme: &str) -> Vec<Transcript> {
 
                 // A command may wrap while a quote is open. A shell accepts a
                 // quote that spans newlines, so the harness must too: otherwise
-                // `smut declare '` reads as a command with unbalanced quotes and
+                // `receptacle declare '` reads as a command with unbalanced quotes and
                 // its JSON is recorded as the output it is not.
                 if let Some(pending) = continuation.take() {
                     let command = format!("{pending}\n{line}");
@@ -172,7 +172,7 @@ fn step(command: &str) -> Step {
 
     assert_eq!(
         args.first().map(String::as_str),
-        Some("smut"),
+        Some("receptacle"),
         "the transcript invokes the binary by name: {command}"
     );
     args.remove(0);
@@ -253,8 +253,8 @@ fn a_quoted_command_may_wrap_across_lines() {
     let sample = r#"## Wrapped
 
 ```console
-$ smut declare '
- {"smut_id":"a"}
+$ receptacle declare '
+ {"rec_id":"a"}
 '
 {"ids":["a"]}
 ```
@@ -271,7 +271,7 @@ $ smut declare '
     let step = &transcripts[0].steps[0];
     assert_eq!(
         step.args,
-        ["declare", "\n {\"smut_id\":\"a\"}\n"],
+        ["declare", "\n {\"rec_id\":\"a\"}\n"],
         "the whole quoted operand reaches the binary as one argument"
     );
     assert_eq!(
@@ -289,10 +289,10 @@ fn every_readme_transcript_runs_and_prints_what_it_records() {
         let scratch = Scratch::new();
 
         for step in &transcript.steps {
-            let ran = smut(&scratch, &step.args);
+            let ran = receptacle(&scratch, &step.args);
             let shown = &step.output;
 
-            if shown.starts_with("smut: ") {
+            if shown.starts_with("receptacle: ") {
                 assert_ne!(ran.code, 0, "`{}` is shown failing", step.command);
                 assert_eq!(ran.stdout, "", "`{}` shows no envelope", step.command);
                 assert_eq!(
@@ -350,7 +350,7 @@ fn the_worked_example_ends_with_a_0_2_traversal() {
         last.command
     );
     assert!(
-        !last.output.starts_with("smut: "),
+        !last.output.starts_with("receptacle: "),
         "the last step shows an envelope, not a diagnostic: {}",
         last.output
     );
@@ -364,7 +364,7 @@ fn the_worked_example_ends_with_a_0_2_traversal() {
     );
     assert_eq!(
         envelope["dangling"],
-        json!([{"field": "questions", "source": "smut", "target": "q-query"}]),
+        json!([{"field": "questions", "source": "receptacle", "target": "q-query"}]),
         "the walk reports the reference to the deleted entity as dangling"
     );
 
@@ -372,10 +372,14 @@ fn the_worked_example_ends_with_a_0_2_traversal() {
         .as_array()
         .expect("the envelope carries an objects array")
         .iter()
-        .map(|object| object["smut_id"].as_str().expect("every object has an id"))
+        .map(|object| object["rec_id"].as_str().expect("every object has an id"))
         .collect();
 
-    assert_eq!(ids, ["smut"], "the walk returns the source entity alone");
+    assert_eq!(
+        ids,
+        ["receptacle"],
+        "the walk returns the source entity alone"
+    );
 }
 
 /// The console block is the brief's end-to-end example, not an excerpt: traverse,
@@ -393,7 +397,7 @@ fn the_console_block_carries_the_whole_0_2_example() {
 
     // Traverse: an outgoing walk that also projects fields.
     assert!(
-        matching(&|step| step.command.starts_with("smut query ")
+        matching(&|step| step.command.starts_with("receptacle query ")
             && step.command.contains("\"follow\"")
             && step.command.contains("\"select\""))
             >= 1,
@@ -412,7 +416,7 @@ fn the_console_block_carries_the_whole_0_2_example() {
     assert_eq!(
         filtered_envelope["objects"],
         json!([{
-            "smut_id": "q-query",
+            "rec_id": "q-query",
             "body": "Use bounded traversal and simple predicates.",
             "status": "resolved",
             "title": "Query design",
@@ -425,7 +429,7 @@ fn the_console_block_carries_the_whole_0_2_example() {
     assert!(
         steps
             .iter()
-            .any(|step| step.command.starts_with("smut render ")
+            .any(|step| step.command.starts_with("receptacle render ")
                 && step.command.contains("\"follow\"")
                 && step.output.starts_with("## ")),
         "the block renders a traversal as Markdown"
@@ -438,7 +442,7 @@ fn the_console_block_carries_the_whole_0_2_example() {
         .find(|step| step.command.contains("--format mermaid"))
         .expect("the block keeps the Mermaid step the brief carries");
     assert!(
-        mermaid.output.starts_with("smut: "),
+        mermaid.output.starts_with("receptacle: "),
         "the Mermaid step is refused, not rendered: {}",
         mermaid.output
     );
@@ -456,7 +460,7 @@ fn the_console_block_carries_the_whole_0_2_example() {
     // Delete a reference, then see it: the delete step and the dangling report
     // are both present, and the report is the last word.
     assert!(
-        matching(&|step| step.command.starts_with("smut delete ")) >= 1,
+        matching(&|step| step.command.starts_with("receptacle delete ")) >= 1,
         "the block deletes an entity a reference points at"
     );
     assert!(
@@ -508,7 +512,7 @@ fn every_readme_link_is_absolute_or_an_anchor() {
 #[test]
 #[should_panic(expected = "the harness matches the fence exactly")]
 fn a_console_fence_that_is_not_exactly_console_is_refused() {
-    transcripts("## Take a peek\n\n``` console\n$ smut learn\n```\n");
+    transcripts("## Take a peek\n\n``` console\n$ receptacle learn\n```\n");
 }
 
 /// The look the `Take a peek` section needs: prose between the blocks, one store
@@ -520,9 +524,9 @@ fn a_sections_console_blocks_are_one_transcript() {
 ## Take a peek
 
 ```console
-$ smut declare '{\"smut_id\":\"principles\"}'
+$ receptacle declare '{\"rec_id\":\"principles\"}'
 {\"ids\":[\"principles\"]}
-$ smut render '{\"from\":\"principles\"}'
+$ receptacle render '{\"from\":\"principles\"}'
 ## principles
 
 - one
@@ -531,14 +535,14 @@ $ smut render '{\"from\":\"principles\"}'
 Prose that names no heading.
 
 ```console
-$ smut get principles
+$ receptacle get principles
 {\"objects\":[]}
 ```
 
 ## Next section
 
 ```console
-$ smut learn
+$ receptacle learn
 the guide
 ```
 ";
@@ -632,7 +636,7 @@ fn project(envelope: &Value) -> String {
         .iter()
         .enumerate()
         .map(|(index, object)| {
-            let id = object["smut_id"]
+            let id = object["rec_id"]
                 .as_str()
                 .unwrap_or_else(|| panic!("a returned object carries its id: {object}"));
 
@@ -643,7 +647,7 @@ fn project(envelope: &Value) -> String {
     let mut lines = vec!["flowchart LR".to_owned()];
 
     for object in objects {
-        let id = object["smut_id"].as_str().expect("checked above");
+        let id = object["rec_id"].as_str().expect("checked above");
         let label = object["title"].as_str().unwrap_or(id);
 
         lines.push(format!("  {}[\"{}\"]", symbol[id], escaped(label)));
@@ -741,8 +745,8 @@ fn the_mermaid_diagram_is_the_projection_of_the_recorded_envelope() {
 fn the_readme_exporter_escapes_both_label_contexts() {
     let envelope = json!({
         "objects": [
-            {"smut_id": "a", "title": "A \"quoted\" #1"},
-            {"smut_id": "b"}
+            {"rec_id": "a", "title": "A \"quoted\" #1"},
+            {"rec_id": "b"}
         ],
         "traversal": {"edges": [{"field": "x|y", "source": "a", "target": "b"}]}
     });

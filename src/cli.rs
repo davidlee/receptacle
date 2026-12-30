@@ -31,7 +31,7 @@ use crate::store::{Command, Computed, Snapshot, Store};
 
 /// A parsed command line: where it runs, and what it asks for.
 pub struct CommandLine {
-    /// `-C`'s directory, as typed: the one smut acts as if it was started in.
+    /// `-C`'s directory, as typed: the one receptacle acts as if it was started in.
     /// Resolving it is the binary's, which alone knows the current directory.
     pub directory: Option<PathBuf>,
     /// What the command line asks for.
@@ -272,12 +272,12 @@ impl Command for Delete {
 /// The command line, as clap parses it.
 #[derive(Debug, Parser)]
 #[command(
-    name = "smut",
+    name = "receptacle",
     version,
     about = "A permissive notebook for an agent's mutable entity graph"
 )]
 struct Cli {
-    /// Run as if smut was started in DIR: its store, and the checkout whose
+    /// Run as if receptacle was started in DIR: its store, and the checkout whose
     /// conventions it reads
     // Not `global`: after the verb, a `q` line's bare tokens are its own (DEC-037).
     #[arg(short = 'C', value_name = "DIR")]
@@ -315,7 +315,7 @@ pub struct SelectionArgs {
     /// The fields to project.
     #[arg(long)]
     select: Option<String>,
-    /// Project `smut_id` alone.
+    /// Project `rec_id` alone.
     #[arg(long)]
     ids: bool,
     /// The sort keys, each with an optional direction.
@@ -447,7 +447,7 @@ pub fn parse(
     stdin_is_terminal: bool,
     stdin: &mut dyn Read,
 ) -> Result<CommandLine, Error> {
-    let program = std::iter::once(OsString::from("smut"));
+    let program = std::iter::once(OsString::from("receptacle"));
 
     let cli = match Cli::try_parse_from(program.chain(arguments.iter().cloned())) {
         Ok(cli) => cli,
@@ -758,12 +758,12 @@ mod tests {
     #[test]
     fn a_declaration_operand_is_parsed_before_the_store_is_touched() {
         let Request::Declare(command) =
-            request(parse_of(&["declare", "{\"smut_id\":\"a\"}"]).expect("a valid declaration"))
+            request(parse_of(&["declare", "{\"rec_id\":\"a\"}"]).expect("a valid declaration"))
         else {
             panic!("declare is a declaration");
         };
 
-        assert_eq!(command.input, json!({"smut_id": "a"}));
+        assert_eq!(command.input, json!({"rec_id": "a"}));
         assert!(!command.compact);
     }
 
@@ -781,29 +781,29 @@ mod tests {
     #[test]
     fn declare_reads_stdin_when_the_operand_is_a_dash() {
         let Request::Declare(command) =
-            request(parse_with(&["declare", "-"], "{\"smut_id\":\"a\"}", true).expect("stdin"))
+            request(parse_with(&["declare", "-"], "{\"rec_id\":\"a\"}", true).expect("stdin"))
         else {
             panic!("declare is a declaration");
         };
 
-        assert_eq!(command.input, json!({"smut_id": "a"}));
+        assert_eq!(command.input, json!({"rec_id": "a"}));
     }
 
     #[test]
     fn declare_reads_stdin_when_the_operand_is_absent_and_stdin_is_a_pipe() {
         let Request::Declare(command) =
-            request(parse_with(&["declare"], "{\"smut_id\":\"a\"}", false).expect("stdin"))
+            request(parse_with(&["declare"], "{\"rec_id\":\"a\"}", false).expect("stdin"))
         else {
             panic!("declare is a declaration");
         };
 
-        assert_eq!(command.input, json!({"smut_id": "a"}));
+        assert_eq!(command.input, json!({"rec_id": "a"}));
     }
 
     #[test]
     fn a_missing_operand_on_a_terminal_is_refused() {
         assert_eq!(
-            rejection(parse_with(&["declare"], "{\"smut_id\":\"a\"}", true)),
+            rejection(parse_with(&["declare"], "{\"rec_id\":\"a\"}", true)),
             Reject::MissingInput
         );
     }
@@ -831,10 +831,10 @@ mod tests {
         assert_eq!(
             rejection(parse_of(&[
                 "declare",
-                "{\"smut_id\":\"a\",\"smut_id\":\"b\"}"
+                "{\"rec_id\":\"a\",\"rec_id\":\"b\"}"
             ])),
             Reject::DuplicateKey {
-                key: "smut_id".to_owned()
+                key: "rec_id".to_owned()
             }
         );
     }
@@ -842,7 +842,7 @@ mod tests {
     #[test]
     fn trailing_input_is_refused_while_the_operand_is_parsed() {
         assert_eq!(
-            rejection(parse_of(&["declare", "{\"smut_id\":\"a\"} {}"])),
+            rejection(parse_of(&["declare", "{\"rec_id\":\"a\"} {}"])),
             Reject::TrailingInput
         );
     }
@@ -916,7 +916,10 @@ mod tests {
             panic!("version is version");
         };
 
-        assert_eq!(text, concat!("smut ", env!("CARGO_PKG_VERSION"), "\n"));
+        assert_eq!(
+            text,
+            concat!("receptacle ", env!("CARGO_PKG_VERSION"), "\n")
+        );
     }
 
     #[test]
@@ -1196,7 +1199,8 @@ mod tests {
 
     #[test]
     fn claps_own_usage_code_is_the_briefs_two() {
-        let error = Cli::try_parse_from(["smut", "frobnicate"]).expect_err("an unknown command");
+        let error =
+            Cli::try_parse_from(["receptacle", "frobnicate"]).expect_err("an unknown command");
 
         assert_ne!(error.kind(), ClapKind::DisplayHelp);
         assert_eq!(error.exit_code(), i32::from(crate::error::INVALID_INPUT));

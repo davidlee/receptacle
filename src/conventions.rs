@@ -1,11 +1,11 @@
-//! The conventions sets `smut conventions` prints (DEC-017).
+//! The conventions sets `receptacle conventions` prints (DEC-017).
 //!
 //! One set ships, and it is advice: the command prints it and refuses to check
 //! it. There is no store here, no lock, no validation and no heuristic choice of
 //! what the caller meant — a caller who names a set gets that set, and a caller
 //! who names nothing gets the listing (§9.1, §10.1 invariant 9). The pipe is the
 //! whole mechanism: `--format json` prints a declaration of the same prose, and
-//! `smut declare` stores it.
+//! `receptacle declare` stores it.
 //!
 //! The shipped set is bytes, not a constant that pretends to be a set: the prose
 //! is `include_str!`-embedded from `src/conventions/<name>.md`, so the path the
@@ -45,13 +45,13 @@ const FORMAT_TEXT: &str = "text";
 /// The `--format` that prints a declaration instead of prose.
 const FORMAT_JSON: &str = "json";
 
-/// The two directories a layer's sets are read from — the `…/smut` directories
+/// The two directories a layer's sets are read from — the `…/receptacle` directories
 /// and nothing deeper, so no root carries a declaration kind.
 #[derive(Debug)]
 pub struct Roots {
-    /// `<repository>/.config/smut`.
+    /// `<repository>/.config/receptacle`.
     pub project: PathBuf,
-    /// `<config-home>/smut`, or `None` when the process has no home.
+    /// `<config-home>/receptacle`, or `None` when the process has no home.
     pub user: Option<PathBuf>,
 }
 
@@ -66,7 +66,7 @@ impl Roots {
     /// root's.
     pub fn under(project_root: PathBuf, user_root: Option<PathBuf>) -> Roots {
         Roots {
-            project: project_root.join(".config/smut"),
+            project: project_root.join(".config/receptacle"),
             user: user_root,
         }
     }
@@ -99,7 +99,7 @@ pub fn project_root(start: &Path) -> PathBuf {
     start.to_path_buf()
 }
 
-/// The user layer's `smut` directory, from a config home or else a home.
+/// The user layer's `receptacle` directory, from a config home or else a home.
 ///
 /// Everything is a parameter: the binary is the only code that reads
 /// `XDG_CONFIG_HOME` and `HOME`, and it passes what it found, so this stays
@@ -113,16 +113,16 @@ pub fn user_root(config_home: Option<&Path>, home: Option<&Path>) -> Option<Path
         path.filter(|path| !path.as_os_str().is_empty())
     }
     present(config_home)
-        .map(|config_home| config_home.join("smut"))
-        .or_else(|| present(home).map(|home| home.join(".config").join("smut")))
+        .map(|config_home| config_home.join("receptacle"))
+        .or_else(|| present(home).map(|home| home.join(".config").join("receptacle")))
 }
 
 /// Which layer a set was read from, in the order a resolution prefers them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layer {
-    /// `<repository>/.config/smut`, the checkout the caller is in.
+    /// `<repository>/.config/receptacle`, the checkout the caller is in.
     Project,
-    /// `<config-home>/smut`, the caller's own sets.
+    /// `<config-home>/receptacle`, the caller's own sets.
     User,
     /// Compiled into this binary, and the only layer that always exists.
     Binary,
@@ -785,10 +785,10 @@ pub fn answer(roots: &Roots, kind: &str, ask: Ask) -> Result<String, Error> {
     }
 }
 
-/// One set's seed: an ordinary entity declaration of six fields — `smut_id`,
+/// One set's seed: an ordinary entity declaration of six fields — `rec_id`,
 /// `type`, `version`, `source`, `title` and `body` — supplied as a map whose
-/// insertion order is immaterial, because `smut_id` is hoisted and the rest print
-/// lexically (§4.2's entity-node rule), so the bytes read `smut_id`, `body`,
+/// insertion order is immaterial, because `rec_id` is hoisted and the rest print
+/// lexically (§4.2's entity-node rule), so the bytes read `rec_id`, `body`,
 /// `source`, `title`, `type`, `version`.
 ///
 /// The id is fixed — `conventions-<name>` — so the pipe is an upsert and never a
@@ -887,8 +887,8 @@ fn clauses(entries: &[Entry]) -> Vec<String> {
 /// The usage diagnostic `--format json` with no name carries.
 fn needs_a_name() -> String {
     format!(
-        "smut: conventions --format {FORMAT_JSON} needs a set name, because the listing is a \
-         list and not a declaration; use `smut conventions <name> --format {FORMAT_JSON}`\n"
+        "receptacle: conventions --format {FORMAT_JSON} needs a set name, because the listing is a \
+         list and not a declaration; use `receptacle conventions <name> --format {FORMAT_JSON}`\n"
     )
 }
 
@@ -1113,7 +1113,7 @@ mod tests {
         assert_eq!(
             seed.as_object().expect("one object").len(),
             6,
-            "smut_id, type, version, title, body and source: {seed}"
+            "rec_id, type, version, title, body and source: {seed}"
         );
     }
 
@@ -1142,8 +1142,8 @@ mod tests {
     #[test]
     fn the_source_is_the_conventions_leaf_path() {
         let bytes = "---\nsummary: one\n---\n# Mine\n\nAdvice.\n";
-        let project_path = "/scratch/checkout/.config/smut/conventions/Mine.md";
-        let user_path = "/scratch/config/smut/conventions/Mine.md";
+        let project_path = "/scratch/checkout/.config/receptacle/conventions/Mine.md";
+        let user_path = "/scratch/config/receptacle/conventions/Mine.md";
 
         let project = loaded(bytes, project_path);
         let user = match parse(
@@ -1211,7 +1211,7 @@ mod tests {
 
         assert_eq!(
             fields,
-            ["body", "smut_id", "source", "title", "type"],
+            ["body", "rec_id", "source", "title", "type"],
             "the map is lexical and holds the five names a versionless file supplies, with no \
              sixth for a version it never wrote: {declaration}"
         );
@@ -1249,7 +1249,7 @@ mod tests {
             static NEXT: AtomicU64 = AtomicU64::new(0);
 
             let path = std::env::temp_dir().join(format!(
-                "smut-conventions-{}-{}",
+                "receptacle-conventions-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
@@ -1305,7 +1305,10 @@ mod tests {
 
         /// The conventions directory a reader would use under `repository`.
         fn layer(&self, repository: &Path) -> PathBuf {
-            let path = repository.join(".config").join("smut").join("conventions");
+            let path = repository
+                .join(".config")
+                .join("receptacle")
+                .join("conventions");
             fs::create_dir_all(&path).expect("a layer directory");
 
             path
@@ -1325,8 +1328,8 @@ mod tests {
         /// directory" for every user, where a mode-000 directory fails only for a
         /// process that is not root.
         fn blocked_layer(&self, repository: &Path) -> PathBuf {
-            let root = repository.join(".config").join("smut");
-            fs::create_dir_all(&root).expect("a smut directory");
+            let root = repository.join(".config").join("receptacle");
+            fs::create_dir_all(&root).expect("a receptacle directory");
             let path = root.join("conventions");
             fs::write(&path, "not a layer\n").expect("a file where the layer belongs");
 
@@ -1395,7 +1398,7 @@ mod tests {
             found.display()
         );
         assert_eq!(
-            found.join(".config").join("smut").join("conventions"),
+            found.join(".config").join("receptacle").join("conventions"),
             layer,
             "the layer sits under the returned root rather than being it"
         );
@@ -1506,9 +1509,9 @@ mod tests {
         );
         assert_eq!(
             Roots::under(project_root(&src), None).project,
-            checkout.join(".config").join("smut"),
+            checkout.join(".config").join("receptacle"),
             "the layer a reader would use is the repository's, never the home's: returning {} \
-             as the project root points the project layer at the home's .config/smut",
+             as the project root points the project layer at the home's .config/receptacle",
             home.display()
         );
     }
@@ -1521,10 +1524,10 @@ mod tests {
 
         let found = user_root(Some(&config_home), Some(&home));
 
-        assert_eq!(found, Some(config_home.join("smut")));
+        assert_eq!(found, Some(config_home.join("receptacle")));
         assert_ne!(
             found,
-            Some(config_home.join(".config").join("smut")),
+            Some(config_home.join(".config").join("receptacle")),
             "a given config home is not a home directory and gains no .config segment"
         );
     }
@@ -1538,7 +1541,7 @@ mod tests {
 
         assert_eq!(
             found,
-            Some(home.join(".config").join("smut")),
+            Some(home.join(".config").join("receptacle")),
             "an empty config home is no config home, so the home directory answers"
         );
     }
@@ -1550,7 +1553,7 @@ mod tests {
         assert_eq!(
             found, None,
             "an empty home resolves no config home either, so there is no user layer — \
-             not a relative `.config/smut` read against the working directory"
+             not a relative `.config/receptacle` read against the working directory"
         );
     }
 
@@ -1561,23 +1564,23 @@ mod tests {
 
         assert_eq!(
             user_root(None, Some(&home)),
-            Some(home.join(".config").join("smut"))
+            Some(home.join(".config").join("receptacle"))
         );
         assert_eq!(user_root(None, None), None, "no home is no user layer");
     }
 
     #[test]
-    fn the_layer_roots_are_the_two_smut_directories() {
+    fn the_layer_roots_are_the_two_receptacle_directories() {
         let scratch = Scratch::new();
         let repo = scratch.repo("checkout");
-        let user = scratch.directory("home").join(".config").join("smut");
+        let user = scratch.directory("home").join(".config").join("receptacle");
 
         let roots = Roots::under(repo.clone(), Some(user.clone()));
 
         assert_eq!(
             roots.project,
-            repo.join(".config").join("smut"),
-            "the project layer is exactly <repository>/.config/smut"
+            repo.join(".config").join("receptacle"),
+            "the project layer is exactly <repository>/.config/receptacle"
         );
         assert_eq!(
             roots.user,
@@ -1589,7 +1592,7 @@ mod tests {
 
         assert_eq!(
             without_user.project,
-            repo.join(".config").join("smut"),
+            repo.join(".config").join("receptacle"),
             "an absent user layer does not change the project layer"
         );
         assert_eq!(without_user.user, None, "an absent user root stays absent");
@@ -2036,7 +2039,7 @@ mod tests {
             name: Some("Mine".to_owned()),
             origin: Origin {
                 layer: Layer::User,
-                path: PathBuf::from("/scratch/config/smut/conventions/Mine.md"),
+                path: PathBuf::from("/scratch/config/receptacle/conventions/Mine.md"),
             },
             outcome: Outcome::Loaded(Set {
                 name: "Mine".to_owned(),
@@ -2052,7 +2055,7 @@ mod tests {
         assert_eq!(
             rendered,
             "Mine  project  -  /scratch/sets/Mine.md\n\
-             Mine  user  shadowed  /scratch/config/smut/conventions/Mine.md\n",
+             Mine  user  shadowed  /scratch/config/receptacle/conventions/Mine.md\n",
             "the in-force set's row is the dash and the twin behind it is shadowed, so the \
              dash is the in-force state and not the no-summary state alone"
         );
@@ -2176,12 +2179,13 @@ mod tests {
                 body: "Advice.".to_owned(),
             }),
         };
-        let reason = "the file is not UTF-8 text: /scratch/config/smut/conventions/hygiene.md";
+        let reason =
+            "the file is not UTF-8 text: /scratch/config/receptacle/conventions/hygiene.md";
         let broken = Entry {
             name: Some("hygiene".to_owned()),
             origin: Origin {
                 layer: Layer::User,
-                path: PathBuf::from("/scratch/config/smut/conventions/hygiene.md"),
+                path: PathBuf::from("/scratch/config/receptacle/conventions/hygiene.md"),
             },
             outcome: Outcome::Failed(Cause {
                 line: None,
@@ -2205,7 +2209,7 @@ mod tests {
             row,
             format!(
                 "hygiene  user  did not load: {reason}  \
-                 /scratch/config/smut/conventions/hygiene.md"
+                 /scratch/config/receptacle/conventions/hygiene.md"
             ),
             "the failed row is name, layer, reason and its own path"
         );
@@ -2259,7 +2263,7 @@ mod tests {
             name: Some("Mine".to_owned()),
             origin: Origin {
                 layer: Layer::User,
-                path: PathBuf::from("config/smut/conventions/Mine.md"),
+                path: PathBuf::from("config/receptacle/conventions/Mine.md"),
             },
             outcome: Outcome::Loaded(Set {
                 name: "Mine".to_owned(),
@@ -2273,7 +2277,7 @@ mod tests {
         let rendered = listing(&[entry]);
 
         assert_eq!(
-            rendered, "Mine  user  -  config/smut/conventions/Mine.md\n",
+            rendered, "Mine  user  -  config/receptacle/conventions/Mine.md\n",
             "a relative origin renders its own relative path, unre-written: {rendered}"
         );
     }
@@ -2466,7 +2470,7 @@ mod tests {
         }
     }
 
-    // Reddens if `load` joins `<kind>` twice onto the root, or joins `.config/smut`
+    // Reddens if `load` joins `<kind>` twice onto the root, or joins `.config/receptacle`
     // a second time: the first reads the nested decoy, the second reads nothing.
     #[test]
     fn the_kind_is_joined_once() {

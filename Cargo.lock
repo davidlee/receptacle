@@ -470,6 +470,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "receptacle"
+version = "0.4.1"
+dependencies = [
+ "clap",
+ "fs4",
+ "nanoid",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -541,18 +553,6 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
-]
-
-[[package]]
-name = "smut"
-version = "0.4.1"
-dependencies = [
- "clap",
- "fs4",
- "nanoid",
- "proptest",
- "serde",
- "serde_json",
 ]
 
 [[package]]

@@ -67,10 +67,10 @@ pub trait IdSource {
 }
 
 /// The symbols a generated identifier is drawn from: nanoid's `SAFE` set without the
-/// hyphen, so nothing smut generates can begin with one.
+/// hyphen, so nothing receptacle generates can begin with one.
 ///
 /// A hyphen may begin an id, and an id beginning with one reaches the shell only
-/// through `--` (`smut get -- -abc12345`) — the escape hatch is for ids a caller
+/// through `--` (`receptacle get -- -abc12345`) — the escape hatch is for ids a caller
 /// already has, and generation should not manufacture the need for it. The store's
 /// internal uid has no such need (a leading hyphen in a basename is harmless), and
 /// draws from this same set anyway: two generated shapes that differ only in length
@@ -235,8 +235,8 @@ mod tests {
     fn an_id_is_its_text_for_equality_and_ordering() {
         assert_eq!(Id::new("a"), Id::new("a".to_owned()));
         assert_ne!(Id::new("a"), Id::new("A"));
-        assert_eq!(Id::new("smut").as_str(), "smut");
-        assert_eq!(Id::new("smut").to_string(), "smut");
+        assert_eq!(Id::new("receptacle").as_str(), "receptacle");
+        assert_eq!(Id::new("receptacle").to_string(), "receptacle");
         assert!(Id::new("a") < Id::new("b"));
     }
 

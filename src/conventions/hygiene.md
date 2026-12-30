@@ -4,7 +4,7 @@ summary: general structure and relations
 # Conventions: general hygiene
 
 Structure is what makes a store queryable later. These are the habits worth
-forming before there is much to query. They are advice, not a schema: smut
+forming before there is much to query. They are advice, not a schema: receptacle
 prints them and never checks them.
 
 1. Give every entity `type` and `title`. The discriminator is what makes `where`
@@ -29,8 +29,8 @@ prints them and never checks them.
 
 Seeding a set
 
-  `smut conventions hygiene --format json` prints this set as one entity
-  declaration, and piping it into `smut declare` stores it under the fixed id
+  `receptacle conventions hygiene --format json` prints this set as one entity
+  declaration, and piping it into `receptacle declare` stores it under the fixed id
   `conventions-hygiene`, so running the pipe again updates that entity instead of
   adding another. Re-installing replaces every field the seed supplies — `body`
   included — and leaves the fields you added alone. The seeded body is therefore
@@ -40,7 +40,7 @@ Seeding a set
   `declare` carries the entity as it stood before the batch, `body` included,
   in `previous`, and `--compact` drops that list.
 
-The recipe for filtering what a walk reached lives in `smut learn`, together with
+The recipe for filtering what a walk reached lives in `receptacle learn`, together with
 the completeness guard for carrying ids from one call to the next. This set states
 principles and does not repeat the recipe.
 

@@ -6,7 +6,7 @@
 //! here goes through the library's real path — [`cli::parse`] and then
 //! [`Request::run`] — rather than a hand-built write set, and every reload is a
 //! *fresh* [`Store::load`], which validates the index, the mapped files and the
-//! agreement between each file's `smut_id` and its index key. A `load()` that
+//! agreement between each file's `rec_id` and its index key. A `load()` that
 //! succeeds is part of the proof.
 //!
 //! The file is deliberately small: this layer exists to catch a write-set
@@ -18,10 +18,10 @@ use std::ffi::OsString;
 
 use serde_json::{Value, json};
 
-use smut::cli::{self, Invocation};
-use smut::declare::Entities;
-use smut::id::Id;
-use smut::store::Snapshot;
+use receptacle::cli::{self, Invocation};
+use receptacle::declare::Entities;
+use receptacle::id::Id;
+use receptacle::store::Snapshot;
 
 mod common;
 use common::{Scratch, counts};
@@ -76,7 +76,7 @@ fn roundtrip_reload_keeps_a_generated_id_and_every_declared_field() {
         &scratch,
         &[
             "declare",
-            r#"[{"smut_id":"alpha","title":"Alpha","body":"First."},{"title":"Generated","kind":"note"}]"#,
+            r#"[{"rec_id":"alpha","title":"Alpha","body":"First."},{"title":"Generated","kind":"note"}]"#,
         ],
     );
 
@@ -93,7 +93,7 @@ fn roundtrip_reload_keeps_a_generated_id_and_every_declared_field() {
             "missing": [],
             "previous": [],
         }),
-        "only the id smut made up is reported back"
+        "only the id receptacle made up is reported back"
     );
 
     let snapshot = scratch.reload();
@@ -102,11 +102,11 @@ fn roundtrip_reload_keeps_a_generated_id_and_every_declared_field() {
     assert_eq!(entities.len(), 2, "{entities:?}");
     assert_eq!(
         entities.get("alpha"),
-        Some(&json!({"smut_id":"alpha","title":"Alpha","body":"First."}))
+        Some(&json!({"rec_id":"alpha","title":"Alpha","body":"First."}))
     );
     assert_eq!(
         entities.get(generated.as_str()),
-        Some(&json!({"smut_id":generated,"title":"Generated","kind":"note"})),
+        Some(&json!({"rec_id":generated,"title":"Generated","kind":"note"})),
         "the generated id is stored under itself, with the field set it was declared with"
     );
 }
@@ -119,7 +119,7 @@ fn roundtrip_reload_of_a_patch_and_a_drop_then_a_re_add() {
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"alpha","title":"Alpha","body":"First.","tags":["one"]}"#,
+            r#"{"rec_id":"alpha","title":"Alpha","body":"First.","tags":["one"]}"#,
         ],
     );
 
@@ -128,20 +128,20 @@ fn roundtrip_reload_of_a_patch_and_a_drop_then_a_re_add() {
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"alpha","body":"Revised.","tags":"DROP"}"#,
+            r#"{"rec_id":"alpha","body":"Revised.","tags":"DROP"}"#,
         ],
     );
     assert_eq!(patched["counts"], counts(0, 0, 1));
     assert_eq!(
         patched["previous"],
-        json!([{"smut_id":"alpha","title":"Alpha","body":"First.","tags":["one"]}]),
+        json!([{"rec_id":"alpha","title":"Alpha","body":"First.","tags":["one"]}]),
         "previous is the whole pre-batch entity"
     );
 
     let after_drop = scratch.reload();
     assert_eq!(
         after_drop.entities().get("alpha"),
-        Some(&json!({"smut_id":"alpha","title":"Alpha","body":"Revised."})),
+        Some(&json!({"rec_id":"alpha","title":"Alpha","body":"Revised."})),
         "the dropped field is gone, the fields not supplied are intact"
     );
 
@@ -149,14 +149,14 @@ fn roundtrip_reload_of_a_patch_and_a_drop_then_a_re_add() {
     // the id's ability to hold it again.
     let restored = run_json(
         &scratch,
-        &["declare", r#"{"smut_id":"alpha","tags":["two","three"]}"#],
+        &["declare", r#"{"rec_id":"alpha","tags":["two","three"]}"#],
     );
     assert_eq!(restored["counts"], counts(0, 0, 1));
 
     let after_re_add = scratch.reload();
     assert_eq!(
         after_re_add.entities().get("alpha"),
-        Some(&json!({"smut_id":"alpha","title":"Alpha","body":"Revised.","tags":["two","three"]}))
+        Some(&json!({"rec_id":"alpha","title":"Alpha","body":"Revised.","tags":["two","three"]}))
     );
 }
 
@@ -170,11 +170,11 @@ fn roundtrip_reload_of_a_delete_leaves_the_incoming_reference_untouched() {
         &scratch,
         &[
             "declare",
-            r#"[{"smut_id":"source","body":"A","points_at":{"smut_id":"target","body":"B"}}]"#,
+            r#"[{"rec_id":"source","body":"A","points_at":{"rec_id":"target","body":"B"}}]"#,
         ],
     );
 
-    let reference = json!({"smut_id":"source","body":"A","points_at":{"smut_id":"target"}});
+    let reference = json!({"rec_id":"source","body":"A","points_at":{"rec_id":"target"}});
     assert_eq!(
         scratch.reload().entities().get("source"),
         Some(&reference),
@@ -202,12 +202,12 @@ fn roundtrip_reload_matches_what_the_responses_described() {
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"kept","title":"Kept","body":"Untouched."}"#,
+            r#"{"rec_id":"kept","title":"Kept","body":"Untouched."}"#,
         ],
     );
     run_json(
         &scratch,
-        &["declare", r#"{"smut_id":"gone","title":"Gone"}"#],
+        &["declare", r#"{"rec_id":"gone","title":"Gone"}"#],
     );
 
     // One batch that creates, amends and merely references: the third object is
@@ -216,19 +216,19 @@ fn roundtrip_reload_matches_what_the_responses_described() {
         &scratch,
         &[
             "declare",
-            r#"[{"smut_id":"fresh","title":"Fresh"},{"smut_id":"kept","body":"Amended."},{"smut_id":"gone"}]"#,
+            r#"[{"rec_id":"fresh","title":"Fresh"},{"rec_id":"kept","body":"Amended."},{"rec_id":"gone"}]"#,
         ],
     );
     assert_eq!(batch["counts"], counts(1, 0, 1));
 
     let snapshot = scratch.reload();
     let expected: Entities = BTreeMap::from([
-        (Id::new("fresh"), json!({"smut_id":"fresh","title":"Fresh"})),
+        (Id::new("fresh"), json!({"rec_id":"fresh","title":"Fresh"})),
         (
             Id::new("kept"),
-            json!({"smut_id":"kept","title":"Kept","body":"Amended."}),
+            json!({"rec_id":"kept","title":"Kept","body":"Amended."}),
         ),
-        (Id::new("gone"), json!({"smut_id":"gone","title":"Gone"})),
+        (Id::new("gone"), json!({"rec_id":"gone","title":"Gone"})),
     ]);
 
     assert_eq!(
@@ -242,7 +242,7 @@ fn roundtrip_reload_matches_what_the_responses_described() {
     assert_eq!(snapshot.index().len(), snapshot.entities().len());
     for (id, basename) in snapshot.index().entries() {
         assert_eq!(
-            snapshot.entities()[id]["smut_id"],
+            snapshot.entities()[id]["rec_id"],
             json!(id.as_str()),
             "{basename} holds another id"
         );

@@ -24,10 +24,10 @@ pub enum Reject {
     UnknownCommand(String),
     /// The declaration input is not an object or an array of objects.
     NotADeclaration,
-    /// An entity's `smut_id` is present but is not a nonempty string: `null`, a
+    /// An entity's `rec_id` is present but is not a nonempty string: `null`, a
     /// number and `""` are invalid, and none of them asks for generation.
     InvalidId {
-        /// What the `smut_id` member held, for the message.
+        /// What the `rec_id` member held, for the message.
         found: String,
     },
     /// One top-level field of one entity is given two incompatible operations by
@@ -44,7 +44,7 @@ pub enum Reject {
         /// The id asked for.
         id: String,
     },
-    /// `append` was pointed at `smut_id`, which is identity and not a field.
+    /// `append` was pointed at `rec_id`, which is identity and not a field.
     AppendToIdentity,
     /// `append` was given text that is empty, or line breaks alone.
     NothingToAppend,
@@ -127,7 +127,7 @@ pub enum Reject {
     },
     /// A short-form word beginning with `{` is refused rather than split. The
     /// check is the first character alone, so it cannot tell the two escapes apart:
-    /// a JSON specification goes after `-j` (or to `smut query`), and a `{`-led id
+    /// a JSON specification goes after `-j` (or to `receptacle query`), and a `{`-led id
     /// after `--from=` (DEC-036, DEC-039, DEC-045).
     JsonOperand,
     /// A token carries structure the short form cannot read: two
@@ -154,7 +154,7 @@ pub enum Reject {
         entry: String,
     },
     /// `--limit all` was typed, and a limit here is a positive number with no
-    /// unlimited spelling: reading everything is `smut get`'s work.
+    /// unlimited spelling: reading everything is `receptacle get`'s work.
     UnreachableLimit,
     /// `--ids` and `--select` were given together, and they are the same
     /// projection, so one of them can only repeat what the other already says.
@@ -279,7 +279,7 @@ pub enum StoreError {
         entry: String,
         /// The public id the index maps the file to.
         key: String,
-        /// The `smut_id` the file itself holds, for the message.
+        /// The `rec_id` the file itself holds, for the message.
         found: String,
     },
     /// An entry in the store directory that nothing explains (§5.2).
@@ -368,7 +368,7 @@ impl fmt::Display for Reject {
             }
             Reject::InvalidId { found } => write!(
                 formatter,
-                "invalid smut_id: {found}, and smut_id must be a nonempty string"
+                "invalid rec_id: {found}, and rec_id must be a nonempty string"
             ),
             Reject::ConflictingDeclaration { id, field } => write!(
                 formatter,
@@ -380,7 +380,7 @@ impl fmt::Display for Reject {
             ),
             Reject::AppendToIdentity => write!(
                 formatter,
-                "smut_id is the entity's identity and cannot be appended to"
+                "rec_id is the entity's identity and cannot be appended to"
             ),
             Reject::NothingToAppend => {
                 write!(formatter, "nothing to append: the text is empty")
@@ -456,12 +456,12 @@ impl fmt::Display for Reject {
             ),
             Reject::UnreachableLimit => write!(
                 formatter,
-                "the limit is a positive number and has no unlimited spelling; use smut get \
+                "the limit is a positive number and has no unlimited spelling; use receptacle get \
                  to read everything"
             ),
             Reject::ConflictingSelection => write!(
                 formatter,
-                "--ids is select smut_id; it cannot also be given --select"
+                "--ids is select rec_id; it cannot also be given --select"
             ),
             Reject::JsonBesideSelection => write!(
                 formatter,
@@ -541,7 +541,7 @@ impl fmt::Display for StoreError {
             ),
             StoreError::IdDisagreement { entry, key, found } => write!(
                 formatter,
-                "the entity file {entry} holds {found} under smut_id, and the index maps it to {key}"
+                "the entity file {entry} holds {found} under rec_id, and the index maps it to {key}"
             ),
             StoreError::UnexplainedEntry { entry } => write!(
                 formatter,
@@ -597,13 +597,13 @@ mod tests {
     fn sample_store_failure() -> StoreError {
         StoreError::FileSystem {
             step: "staged_put_synced",
-            path: PathBuf::from(".smut/journal.prepare/Ab3.json"),
+            path: PathBuf::from(".receptacle/journal.prepare/Ab3.json"),
             source: io::Error::other("no space left on device"),
         }
     }
 
     /// The path the conventions fixtures are read at.
-    const ARTEFACT_PATH: &str = ".config/smut/conventions/Mine.md";
+    const ARTEFACT_PATH: &str = ".config/receptacle/conventions/Mine.md";
 
     /// A conventions set that did not load, at a project-layer path.
     fn sample_artefact_not_loaded() -> StoreError {
@@ -655,7 +655,7 @@ mod tests {
         vec![
             sample_store_failure(),
             StoreError::Absent {
-                path: PathBuf::from(".smut"),
+                path: PathBuf::from(".receptacle"),
             },
             StoreError::Corrupt {
                 entry: "index.json".to_owned(),
@@ -686,7 +686,7 @@ mod tests {
                 entry: "Ab3.json".to_owned(),
             },
             StoreError::Locked {
-                path: PathBuf::from(".smut/lock"),
+                path: PathBuf::from(".receptacle/lock"),
             },
             StoreError::AmbiguousJournalState {
                 found: vec!["journal.commit".to_owned(), "journal.prepare".to_owned()],
@@ -722,7 +722,7 @@ mod tests {
             ),
             (
                 Reject::ConflictingDeclaration {
-                    id: "smut".to_owned(),
+                    id: "receptacle".to_owned(),
                     field: "body".to_owned(),
                 }
                 .into(),
@@ -951,9 +951,9 @@ mod tests {
     #[test]
     fn a_store_refusal_names_the_entry_it_is_about() {
         let absent = StoreError::Absent {
-            path: PathBuf::from(".smut"),
+            path: PathBuf::from(".receptacle"),
         };
-        assert!(absent.to_string().contains(".smut"), "{absent}");
+        assert!(absent.to_string().contains(".receptacle"), "{absent}");
 
         let version = StoreError::UnknownFormatVersion {
             found: "2".to_owned(),
@@ -1040,10 +1040,10 @@ mod tests {
         assert!(bad_id.to_string().contains("nonempty string"), "{bad_id}");
 
         let conflict = Reject::ConflictingDeclaration {
-            id: "smut".to_owned(),
+            id: "receptacle".to_owned(),
             field: "body".to_owned(),
         };
-        assert!(conflict.to_string().contains("smut"), "{conflict}");
+        assert!(conflict.to_string().contains("receptacle"), "{conflict}");
         assert!(conflict.to_string().contains("body"), "{conflict}");
 
         let unsortable = Reject::UnsortableValue {
@@ -1235,7 +1235,7 @@ mod tests {
 
         assert_eq!(
             refusal.to_string(),
-            "the limit is a positive number and has no unlimited spelling; use smut get to read everything"
+            "the limit is a positive number and has no unlimited spelling; use receptacle get to read everything"
         );
     }
 
@@ -1247,7 +1247,7 @@ mod tests {
 
         assert_eq!(
             refusal.to_string(),
-            "--ids is select smut_id; it cannot also be given --select"
+            "--ids is select rec_id; it cannot also be given --select"
         );
     }
 

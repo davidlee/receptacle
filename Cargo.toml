@@ -1,10 +1,10 @@
 [package]
-name = "smut"
+name = "receptacle"
 version = "0.4.1"
 edition = "2024"
 description = "A permissive notebook for an agent's mutable entity graph: declare linked JSON entities, read them back as JSON or Markdown."
 license = "GPL-3.0-only"
-repository = "https://github.com/davidlee/smut"
+repository = "https://github.com/davidlee/receptacle"
 homepage = "https://doctrinal.systems"
 readme = "README.md"
 keywords = ["json", "graph", "cli", "markdown", "notes"]
@@ -14,14 +14,14 @@ categories = ["command-line-utilities", "database"]
 # they are held to (`justfile`) and the README image are. `rust-toolchain.toml`
 # is excluded on purpose: shipped inside the tarball it would pin a downstream
 # `cargo install` to a beta compiler.
-exclude = [".doctrine/", ".pi/", ".github/", "AGENTS.md", "smut-implementation-brief.org", "smut.jpg", "flake.nix", "flake.lock", "rust-toolchain.toml"]
+exclude = [".doctrine/", ".pi/", ".github/", "AGENTS.md", "receptacle-implementation-brief.org", "receptacle.jpg", "flake.nix", "flake.lock", "rust-toolchain.toml"]
 
 [lib]
-name = "smut"
+name = "receptacle"
 path = "src/lib.rs"
 
 [[bin]]
-name = "smut"
+name = "receptacle"
 path = "src/main.rs"
 
 [dependencies]

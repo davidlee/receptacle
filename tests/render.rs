@@ -8,11 +8,11 @@
 //! here read the document's first block rather than searching for the notice
 //! somewhere in the bytes.
 
+use receptacle::declare::Entities;
+use receptacle::render_markdown::{Options, render};
+use receptacle::select::{Selection, select};
+use receptacle::spec;
 use serde_json::{Value, json};
-use smut::declare::Entities;
-use smut::render_markdown::{Options, render};
-use smut::select::{Selection, select};
-use smut::spec;
 
 mod common;
 use common::store;
@@ -67,11 +67,11 @@ fn assert_notice_leads(document: &str, notice: &str, body_bytes: &str) {
 fn the_notice_leads_the_document_above_a_body_ending_in_an_unclosed_comment() {
     let store = store(&[
         json!({
-            "smut_id": "hostile",
+            "rec_id": "hostile",
             "title": "Hostile",
             "body": "Kept raw.\n\n<!-- unclosed comment"
         }),
-        json!({"smut_id": "later", "title": "Later", "body": "after"}),
+        json!({"rec_id": "later", "title": "Later", "body": "after"}),
     ]);
 
     let document = rendered(&store, json!({"limit": 1}), &Options::default());
@@ -87,12 +87,12 @@ fn the_notice_leads_the_document_above_a_body_ending_in_an_unclosed_comment() {
 fn the_notice_leads_the_document_above_a_body_ending_in_an_unclosed_fence() {
     let store = store(&[
         json!({
-            "smut_id": "hostile",
+            "rec_id": "hostile",
             "title": "Hostile",
             "body": "Kept raw.\n\n```\nunclosed fence"
         }),
-        json!({"smut_id": "second", "title": "Second", "body": "absorbed"}),
-        json!({"smut_id": "third", "title": "Third", "body": "also absorbed"}),
+        json!({"rec_id": "second", "title": "Second", "body": "absorbed"}),
+        json!({"rec_id": "third", "title": "Third", "body": "also absorbed"}),
     ]);
 
     let document = rendered(&store, json!({"limit": 2}), &Options::default());
@@ -107,8 +107,8 @@ fn the_notice_leads_the_document_above_a_body_ending_in_an_unclosed_fence() {
 #[test]
 fn a_zero_entity_selection_emits_the_missing_notice_and_no_entity_output() {
     let store = store(&[
-        json!({"smut_id": "a", "title": "Alpha", "body": "unselected"}),
-        json!({"smut_id": "b", "title": "Beta", "body": "unselected too"}),
+        json!({"rec_id": "a", "title": "Alpha", "body": "unselected"}),
+        json!({"rec_id": "b", "title": "Beta", "body": "unselected too"}),
     ]);
     let specification = spec::parse(&json!({"from": ["gone", "also-gone"]}))
         .expect("the fixture specification is valid");
@@ -131,13 +131,13 @@ fn a_zero_entity_selection_emits_the_missing_notice_and_no_entity_output() {
 fn a_full_selection_renders_identity_heading_body_and_fields_in_order() {
     let store = store(&[
         json!({
-            "smut_id": "design",
+            "rec_id": "design",
             "title": "Query design",
             "body": "Keep selection small.",
             "type": "question",
             "tags": ["storage"]
         }),
-        json!({"smut_id": "later", "title": "Later"}),
+        json!({"rec_id": "later", "title": "Later"}),
     ]);
     let options = Options {
         show_ids: true,
@@ -160,8 +160,8 @@ fn a_full_selection_renders_identity_heading_body_and_fields_in_order() {
 #[test]
 fn truncation_and_missing_share_one_leading_block() {
     let store = store(&[
-        json!({"smut_id": "a", "title": "Alpha"}),
-        json!({"smut_id": "b", "title": "Beta"}),
+        json!({"rec_id": "a", "title": "Alpha"}),
+        json!({"rec_id": "b", "title": "Beta"}),
     ]);
     let document = rendered(
         &store,
@@ -183,9 +183,9 @@ fn a_dangling_only_result_still_carries_the_notice() {
     // dangling list: a walk that reported a dangling reference is an incomplete
     // answer even though nothing was omitted from the result.
     let store = store(&[json!({
-        "smut_id": "root",
+        "rec_id": "root",
         "title": "Root",
-        "link": {"smut_id": "gone"}
+        "link": {"rec_id": "gone"}
     })]);
 
     let document = rendered(
@@ -204,8 +204,8 @@ fn the_notice_orders_truncated_missing_and_dangling_lines() {
     // missing, dangling, and the whole block is asserted as one string so a
     // reordering cannot pass.
     let store = store(&[
-        json!({"smut_id": "root", "title": "Root", "link": {"smut_id": "gone"}}),
-        json!({"smut_id": "other", "title": "Other"}),
+        json!({"rec_id": "root", "title": "Root", "link": {"rec_id": "gone"}}),
+        json!({"rec_id": "other", "title": "Other"}),
     ]);
 
     let document = rendered(
@@ -238,9 +238,9 @@ fn each_dangling_triple_prints_once_in_encounter_order() {
     // Two absent targets in one requested array field are two triples, so two
     // lines, in the order the walk met them.
     let store = store(&[json!({
-        "smut_id": "root",
+        "rec_id": "root",
         "title": "Root",
-        "link": [{"smut_id": "gone-one"}, {"smut_id": "gone-two"}],
+        "link": [{"rec_id": "gone-one"}, {"rec_id": "gone-two"}],
     })]);
 
     let document = rendered(
@@ -265,8 +265,8 @@ fn a_complete_traversal_result_carries_no_notice() {
     // A walk that finished inside its depth bound and found every target is a
     // complete answer, so the document opens with the entity's heading.
     let store = store(&[
-        json!({"smut_id": "root", "title": "Root", "next": {"smut_id": "child"}}),
-        json!({"smut_id": "child", "title": "Child"}),
+        json!({"rec_id": "root", "title": "Root", "next": {"rec_id": "child"}}),
+        json!({"rec_id": "child", "title": "Child"}),
     ]);
 
     let document = rendered(
@@ -302,14 +302,14 @@ fn a_budget_truncated_walk_leads_with_its_reason_and_keeps_every_dangling_line()
     // still queued, and the root's two absent targets are both reported.
     let entities = store(&[
         json!({
-            "smut_id": "root",
+            "rec_id": "root",
             "title": "Root",
-            "kids": [{"smut_id": "left"}, {"smut_id": "right"}],
-            "link": {"smut_id": "gone-one"},
-            "side": {"smut_id": "gone-two"}
+            "kids": [{"rec_id": "left"}, {"rec_id": "right"}],
+            "link": {"rec_id": "gone-one"},
+            "side": {"rec_id": "gone-two"}
         }),
-        json!({"smut_id": "left", "title": "Left"}),
-        json!({"smut_id": "right", "title": "Right"}),
+        json!({"rec_id": "left", "title": "Left"}),
+        json!({"rec_id": "right", "title": "Right"}),
     ]);
 
     let document = rendered(
@@ -352,13 +352,13 @@ fn a_budget_truncated_walk_leads_with_its_reason_and_keeps_every_dangling_line()
 #[test]
 fn an_entity_carrying_both_keys_renders_the_ordinary_id_as_an_attribute() {
     // The suppression set is the identity constant rather than the spelling: an
-    // entity that carries both `smut_id` and an ordinary `id` is identified by
-    // `smut_id`, so the ordinary `id` is data and renders as one attribute line
+    // entity that carries both `rec_id` and an ordinary `id` is identified by
+    // `rec_id`, so the ordinary `id` is data and renders as one attribute line
     // while identity stays suppressed. Before the constant moved, this same
-    // fixture suppressed `id` and rendered `smut_id` in its place; the bytes
+    // fixture suppressed `id` and rendered `rec_id` in its place; the bytes
     // below are the after side of that record.
     let store = store(&[json!({
-        "smut_id": "design",
+        "rec_id": "design",
         "id": "external-7",
         "title": "Query design",
         "body": "Keep selection small."
@@ -380,10 +380,10 @@ fn an_entity_carrying_both_keys_renders_the_ordinary_id_as_an_attribute() {
         "the ordinary id is an attribute, and the fenced identity is `design`"
     );
 
-    // A label is escaped by `escape_label`, so a rendered `smut_id` attribute
-    // would read `- **smut\_id:**`: both spellings are refused, and neither is
+    // A label is escaped by `escape_label`, so a rendered `rec_id` attribute
+    // would read `- **receptacle\_id:**`: both spellings are refused, and neither is
     // the identity line the document already carries.
-    for spelled in ["- **smut_id:**", "- **smut\\_id:**"] {
+    for spelled in ["- **rec_id:**", "- **receptacle\\_id:**"] {
         assert!(
             !document.contains(spelled),
             "structural identity is suppressed, never an attribute: {document:?}"

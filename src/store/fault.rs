@@ -11,13 +11,13 @@
 //! so a misspelt boundary fails the test that asked for it rather than passing
 //! quietly.
 //!
-//! - `SMUT_FAULT_FAIL=<boundary>` — that step returns an `io::Error` instead of
+//! - `RECEPTACLE_FAULT_FAIL=<boundary>` — that step returns an `io::Error` instead of
 //!   running, which is what a caller sees when the filesystem reports the
 //!   failure the test asked for.
-//! - `SMUT_FAULT_SHORT_WRITE=<boundary>` — writes at that step reach the file in
+//! - `RECEPTACLE_FAULT_SHORT_WRITE=<boundary>` — writes at that step reach the file in
 //!   capped pieces, so a write loop that trusted one `write` call would leave a
 //!   torn file.
-//! - `SMUT_FAULT_ABORT=<boundary>` — the process aborts at that boundary, which
+//! - `RECEPTACLE_FAULT_ABORT=<boundary>` — the process aborts at that boundary, which
 //!   is how a crash is injected at a named protocol moment.
 //!
 //! The environment is read once per process, and only when the seam is first
@@ -32,13 +32,13 @@ use std::sync::OnceLock;
 use crate::store::boundary::Boundary;
 
 /// The variable that makes one named boundary fail.
-pub const FAIL_VARIABLE: &str = "SMUT_FAULT_FAIL";
+pub const FAIL_VARIABLE: &str = "RECEPTACLE_FAULT_FAIL";
 
 /// The variable that makes one named boundary's writes short.
-pub const SHORT_WRITE_VARIABLE: &str = "SMUT_FAULT_SHORT_WRITE";
+pub const SHORT_WRITE_VARIABLE: &str = "RECEPTACLE_FAULT_SHORT_WRITE";
 
 /// The variable that aborts the process at one named boundary.
-pub const ABORT_VARIABLE: &str = "SMUT_FAULT_ABORT";
+pub const ABORT_VARIABLE: &str = "RECEPTACLE_FAULT_ABORT";
 
 /// What the seam is armed to do, if anything.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

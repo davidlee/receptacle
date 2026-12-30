@@ -510,7 +510,7 @@ mod tests {
         assert!(outcome.response.missing.is_empty());
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"smut_id": "gen", "body": "hello"})]
+            vec![json!({"rec_id": "gen", "body": "hello"})]
         );
         assert!(outcome.write_set.remove.is_empty());
     }
@@ -519,7 +519,7 @@ mod tests {
     fn an_array_of_declarations_is_applied_in_input_order() {
         let outcome = applied(
             &Entities::new(),
-            json!([{"smut_id": "a", "body": "1"}, {"body": "2"}]),
+            json!([{"rec_id": "a", "body": "1"}, {"body": "2"}]),
             &["gen"],
         );
 
@@ -527,8 +527,8 @@ mod tests {
         assert_eq!(
             outcome.write_set.put,
             vec![
-                json!({"smut_id": "a", "body": "1"}),
-                json!({"smut_id": "gen", "body": "2"}),
+                json!({"rec_id": "a", "body": "1"}),
+                json!({"rec_id": "gen", "body": "2"}),
             ]
         );
     }
@@ -537,10 +537,10 @@ mod tests {
     fn omitted_fields_are_preserved_and_supplied_fields_take_effect() {
         let store = snapshot(&[(
             "a",
-            json!({"smut_id": "a", "body": "old", "title": "keep", "meta": {"x": 1}}),
+            json!({"rec_id": "a", "body": "old", "title": "keep", "meta": {"x": 1}}),
         )]);
 
-        let outcome = applied(&store, json!({"smut_id": "a", "body": "new"}), &[]);
+        let outcome = applied(&store, json!({"rec_id": "a", "body": "new"}), &[]);
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Updated"]);
         assert_eq!(
@@ -549,7 +549,7 @@ mod tests {
         );
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"smut_id": "a", "body": "new", "title": "keep", "meta": {"x": 1}})]
+            vec![json!({"rec_id": "a", "body": "new", "title": "keep", "meta": {"x": 1}})]
         );
     }
 
@@ -557,39 +557,39 @@ mod tests {
     fn an_array_or_embedded_object_replaces_wholesale() {
         let store = snapshot(&[(
             "a",
-            json!({"smut_id": "a", "tags": ["a", "b"], "meta": {"x": 1, "y": 2}}),
+            json!({"rec_id": "a", "tags": ["a", "b"], "meta": {"x": 1, "y": 2}}),
         )]);
 
         let outcome = applied(
             &store,
-            json!({"smut_id": "a", "tags": ["c"], "meta": {"y": 9}}),
+            json!({"rec_id": "a", "tags": ["c"], "meta": {"y": 9}}),
             &[],
         );
 
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"smut_id": "a", "tags": ["c"], "meta": {"y": 9}})]
+            vec![json!({"rec_id": "a", "tags": ["c"], "meta": {"y": 9}})]
         );
     }
 
     #[test]
     fn drop_removes_a_field() {
-        let store = snapshot(&[("a", json!({"smut_id": "a", "body": "b", "title": "t"}))]);
+        let store = snapshot(&[("a", json!({"rec_id": "a", "body": "b", "title": "t"}))]);
 
-        let outcome = applied(&store, json!({"smut_id": "a", "title": "DROP"}), &[]);
+        let outcome = applied(&store, json!({"rec_id": "a", "title": "DROP"}), &[]);
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Updated"]);
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"smut_id": "a", "body": "b"})]
+            vec![json!({"rec_id": "a", "body": "b"})]
         );
     }
 
     #[test]
     fn dropping_an_absent_field_is_a_no_op_and_is_not_updated() {
-        let store = snapshot(&[("a", json!({"smut_id": "a", "body": "b"}))]);
+        let store = snapshot(&[("a", json!({"rec_id": "a", "body": "b"}))]);
 
-        let outcome = applied(&store, json!({"smut_id": "a", "title": "DROP"}), &[]);
+        let outcome = applied(&store, json!({"rec_id": "a", "title": "DROP"}), &[]);
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Unchanged"]);
         assert_eq!(outcome.response.changes[0].previous, None);
@@ -598,9 +598,9 @@ mod tests {
 
     #[test]
     fn assigning_a_field_its_current_value_is_unchanged() {
-        let store = snapshot(&[("a", json!({"smut_id": "a", "body": "b"}))]);
+        let store = snapshot(&[("a", json!({"rec_id": "a", "body": "b"}))]);
 
-        let outcome = applied(&store, json!({"smut_id": "a", "body": "b"}), &[]);
+        let outcome = applied(&store, json!({"rec_id": "a", "body": "b"}), &[]);
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Unchanged"]);
         assert!(outcome.write_set.is_empty());
@@ -610,20 +610,20 @@ mod tests {
     fn an_explicit_id_with_only_drops_creates_an_id_only_entity() {
         let outcome = applied(
             &Entities::new(),
-            json!({"smut_id": "a", "status": "DROP"}),
+            json!({"rec_id": "a", "status": "DROP"}),
             &[],
         );
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Created"]);
         assert_eq!(outcome.response.changes[0].previous, None);
-        assert_eq!(outcome.write_set.put, vec![json!({"smut_id": "a"})]);
+        assert_eq!(outcome.write_set.put, vec![json!({"rec_id": "a"})]);
     }
 
     #[test]
     fn a_bare_id_only_object_creates_nothing_and_is_reported_missing() {
         let outcome = applied(
             &Entities::new(),
-            json!([{"smut_id": "a"}, {"smut_id": "a"}]),
+            json!([{"rec_id": "a"}, {"rec_id": "a"}]),
             &[],
         );
 
@@ -635,10 +635,10 @@ mod tests {
 
     #[test]
     fn a_reference_is_not_missing_when_the_batch_declares_or_holds_it() {
-        let store = snapshot(&[("stored", json!({"smut_id": "stored"}))]);
+        let store = snapshot(&[("stored", json!({"rec_id": "stored"}))]);
         let outcome = applied(
             &store,
-            json!([{"smut_id": "stored"}, {"smut_id": "a", "refs": [{"smut_id": "b"}]}, {"smut_id": "b", "body": "y"}]),
+            json!([{"rec_id": "stored"}, {"rec_id": "a", "refs": [{"rec_id": "b"}]}, {"rec_id": "b", "body": "y"}]),
             &[],
         );
 
@@ -657,7 +657,7 @@ mod tests {
     fn a_nested_declaration_is_hoisted_and_applied() {
         let outcome = applied(
             &Entities::new(),
-            json!([{"smut_id": "a", "refs": [{"smut_id": "b", "note": {"smut_id": "c", "body": "x"}}]}]),
+            json!([{"rec_id": "a", "refs": [{"rec_id": "b", "note": {"rec_id": "c", "body": "x"}}]}]),
             &[],
         );
 
@@ -668,9 +668,9 @@ mod tests {
         assert_eq!(
             outcome.write_set.put,
             vec![
-                json!({"smut_id": "a", "refs": [{"smut_id": "b"}]}),
-                json!({"smut_id": "b", "note": {"smut_id": "c"}}),
-                json!({"smut_id": "c", "body": "x"}),
+                json!({"rec_id": "a", "refs": [{"rec_id": "b"}]}),
+                json!({"rec_id": "b", "note": {"rec_id": "c"}}),
+                json!({"rec_id": "c", "body": "x"}),
             ]
         );
     }
@@ -679,7 +679,7 @@ mod tests {
     fn missing_is_unique_and_in_encounter_order() {
         let outcome = applied(
             &Entities::new(),
-            json!([{"smut_id": "a", "x": {"smut_id": "m1"}, "y": [{"smut_id": "m2"}, {"smut_id": "m1"}]}]),
+            json!([{"rec_id": "a", "x": {"rec_id": "m1"}, "y": [{"rec_id": "m2"}, {"rec_id": "m1"}]}]),
             &[],
         );
 
@@ -688,11 +688,11 @@ mod tests {
 
     #[test]
     fn conflicting_assignments_reject_the_whole_batch() {
-        let store = snapshot(&[("a", json!({"smut_id": "a"}))]);
+        let store = snapshot(&[("a", json!({"rec_id": "a"}))]);
 
         let reject = rejected_by_apply(
             &store,
-            json!([{"smut_id": "a", "n": 1}, {"smut_id": "a", "n": 1.0}]),
+            json!([{"rec_id": "a", "n": 1}, {"rec_id": "a", "n": 1.0}]),
             &[],
         );
 
@@ -710,7 +710,7 @@ mod tests {
     fn assigning_and_dropping_the_same_field_rejects() {
         let reject = rejected_by_apply(
             &Entities::new(),
-            json!([{"smut_id": "a", "body": "x"}, {"smut_id": "a", "body": "DROP"}]),
+            json!([{"rec_id": "a", "body": "x"}, {"rec_id": "a", "body": "DROP"}]),
             &[],
         );
 
@@ -727,14 +727,14 @@ mod tests {
     fn identical_assignments_coalesce() {
         let outcome = applied(
             &Entities::new(),
-            json!([{"smut_id": "a", "body": "x"}, {"smut_id": "a", "body": "x"}]),
+            json!([{"rec_id": "a", "body": "x"}, {"rec_id": "a", "body": "x"}]),
             &[],
         );
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Created"]);
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"smut_id": "a", "body": "x"})]
+            vec![json!({"rec_id": "a", "body": "x"})]
         );
     }
 
@@ -742,14 +742,14 @@ mod tests {
     fn disjoint_fields_of_one_id_combine() {
         let outcome = applied(
             &Entities::new(),
-            json!([{"smut_id": "a", "body": "x"}, {"smut_id": "a", "title": "t"}]),
+            json!([{"rec_id": "a", "body": "x"}, {"rec_id": "a", "title": "t"}]),
             &[],
         );
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Created"]);
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"smut_id": "a", "body": "x", "title": "t"})]
+            vec![json!({"rec_id": "a", "body": "x", "title": "t"})]
         );
     }
 
@@ -758,8 +758,8 @@ mod tests {
         let outcome = applied(
             &Entities::new(),
             json!([
-                {"smut_id": "a", "meta": {"p": 1, "q": 2}},
-                {"smut_id": "a", "meta": {"q": 2, "p": 1}},
+                {"rec_id": "a", "meta": {"p": 1, "q": 2}},
+                {"rec_id": "a", "meta": {"q": 2, "p": 1}},
             ]),
             &[],
         );
@@ -774,9 +774,9 @@ mod tests {
         let outcome = applied(
             &Entities::new(),
             json!([
-                {"smut_id": "q", "refs": [{"smut_id": "t", "label": "x"}]},
-                {"smut_id": "q", "refs": [{"smut_id": "t"}]},
-                {"smut_id": "t", "label": "x"},
+                {"rec_id": "q", "refs": [{"rec_id": "t", "label": "x"}]},
+                {"rec_id": "q", "refs": [{"rec_id": "t"}]},
+                {"rec_id": "t", "label": "x"},
             ]),
             &[],
         );
@@ -788,8 +788,8 @@ mod tests {
         assert_eq!(
             outcome.write_set.put,
             vec![
-                json!({"smut_id": "q", "refs": [{"smut_id": "t"}]}),
-                json!({"smut_id": "t", "label": "x"})
+                json!({"rec_id": "q", "refs": [{"rec_id": "t"}]}),
+                json!({"rec_id": "t", "label": "x"})
             ]
         );
     }
@@ -798,7 +798,7 @@ mod tests {
     fn a_nested_declaration_inside_a_replacement_array_is_hoisted() {
         let outcome = applied(
             &Entities::new(),
-            json!([{"smut_id": "a", "tags": [{"smut_id": "b", "label": "x"}]}, {"smut_id": "b"}]),
+            json!([{"rec_id": "a", "tags": [{"rec_id": "b", "label": "x"}]}, {"rec_id": "b"}]),
             &[],
         );
 
@@ -806,8 +806,8 @@ mod tests {
         assert_eq!(
             outcome.write_set.put,
             vec![
-                json!({"smut_id": "a", "tags": [{"smut_id": "b"}]}),
-                json!({"smut_id": "b", "label": "x"})
+                json!({"rec_id": "a", "tags": [{"rec_id": "b"}]}),
+                json!({"rec_id": "b", "label": "x"})
             ]
         );
     }
@@ -816,7 +816,7 @@ mod tests {
     fn the_response_lists_each_declared_entity_once_and_only_generated_ids() {
         let outcome = applied(
             &Entities::new(),
-            json!([{"smut_id": "a"}, {"smut_id": "b", "body": "1"}, {"smut_id": "a"}, {"body": "g"}]),
+            json!([{"rec_id": "a"}, {"rec_id": "b", "body": "1"}, {"rec_id": "a"}, {"body": "g"}]),
             &["gen"],
         );
 
@@ -830,16 +830,16 @@ mod tests {
     #[test]
     fn the_receipt_counts_every_status_and_holds_what_it_replaced() {
         let store = snapshot(&[
-            ("a", json!({"smut_id": "a", "body": "old"})),
-            ("s", json!({"smut_id": "s", "body": "same"})),
+            ("a", json!({"rec_id": "a", "body": "old"})),
+            ("s", json!({"rec_id": "s", "body": "same"})),
         ]);
         let outcome = applied(
             &store,
             json!([
-                {"smut_id": "a", "body": "new"},
-                {"smut_id": "s", "body": "same"},
+                {"rec_id": "a", "body": "new"},
+                {"rec_id": "s", "body": "same"},
                 {"body": "x"},
-                {"smut_id": "gone"},
+                {"rec_id": "gone"},
             ]),
             &["gen"],
         );
@@ -847,7 +847,7 @@ mod tests {
             "counts": {"created": 1, "unchanged": 1, "updated": 1},
             "generated": ["gen"],
             "missing": ["gone"],
-            "previous": [{"smut_id": "a", "body": "old"}],
+            "previous": [{"rec_id": "a", "body": "old"}],
         });
 
         assert_eq!(outcome.response.to_json(false), receipt);
@@ -903,11 +903,11 @@ mod tests {
     #[test]
     fn an_invalid_id_is_rejected_and_never_generated() {
         for (input, found) in [
-            (json!({"smut_id": null}), "null"),
-            (json!({"smut_id": 5}), "a number"),
-            (json!({"smut_id": ""}), "an empty string"),
+            (json!({"rec_id": null}), "null"),
+            (json!({"rec_id": 5}), "a number"),
+            (json!({"rec_id": ""}), "an empty string"),
             (
-                json!([{"smut_id": "a", "meta": {"smut_id": false}}]),
+                json!([{"rec_id": "a", "meta": {"rec_id": false}}]),
                 "a boolean",
             ),
         ] {
@@ -928,7 +928,7 @@ mod tests {
 
     #[test]
     fn a_generated_id_avoids_every_id_the_snapshot_holds() {
-        let store = snapshot(&[("stored", json!({"smut_id": "stored", "body": "b"}))]);
+        let store = snapshot(&[("stored", json!({"rec_id": "stored", "body": "b"}))]);
         let mut source = ScriptedSource::new(&["stored", "fresh"]);
 
         let batch = normalize(&store, &json!({"body": "x"}), &mut source).expect("normalises");
@@ -943,7 +943,7 @@ mod tests {
 
         let batch = normalize(
             &Entities::new(),
-            &json!([{"body": "x"}, {"smut_id": "taken"}]),
+            &json!([{"body": "x"}, {"rec_id": "taken"}]),
             &mut source,
         )
         .expect("normalises");
@@ -972,7 +972,7 @@ mod tests {
 
     #[test]
     fn normalisation_is_deterministic_for_a_given_id_source() {
-        let input = json!([{"smut_id": "a", "refs": [{"body": "x"}]}, {"smut_id": "b"}]);
+        let input = json!([{"rec_id": "a", "refs": [{"body": "x"}]}, {"rec_id": "b"}]);
 
         let mut first_source = ScriptedSource::new(&["gen"]);
         let mut second_source = ScriptedSource::new(&["gen"]);
@@ -986,8 +986,8 @@ mod tests {
     #[test]
     fn plan_delete_dedupes_in_first_occurrence_order() {
         let store = snapshot(&[
-            ("a", json!({"smut_id": "a"})),
-            ("b", json!({"smut_id": "b", "refs": [{"smut_id": "a"}]})),
+            ("a", json!({"rec_id": "a"})),
+            ("b", json!({"rec_id": "b", "refs": [{"rec_id": "a"}]})),
         ]);
         let requested = ["b", "gone", "a", "b"]
             .iter()
@@ -1029,8 +1029,8 @@ mod properties {
             Just(json!(1.0)),
             "[a-z]{0,3}".prop_map(|text| json!(text)),
             Just(json!("DROP")),
-            Just(json!([{"smut_id": "b"}])),
-            Just(json!({"smut_id": "c", "body": "nested"})),
+            Just(json!([{"rec_id": "b"}])),
+            Just(json!({"rec_id": "c", "body": "nested"})),
             Just(json!({"k": [1, 2]})),
         ]
     }

@@ -1,7 +1,7 @@
-# The smut store format
+# The receptacle store format
 
-This document describes the on-disk format of a `smut` store, version
-`format_version` **2**, and is the home of the durability promise: the protocol
+This document describes the on-disk format of a `receptacle` store, version
+`format_version` **3**, and is the home of the durability promise: the protocol
 below is what that promise rests on.
 
 `format_version` appears in two versioned documents — the store index and each
@@ -15,10 +15,10 @@ Everything here is stated for a Linux filesystem with working `flock` and
 
 ## Layout
 
-A store is one directory, `.smut/`, beside the working directory:
+A store is one directory, `.receptacle/`, beside the working directory:
 
 ```
-.smut/
+.receptacle/
   lock                  permanent lock inode; created once, never replaced
   index.json            committed index
   <uid>.json            one file per entity, holding the complete entity
@@ -28,7 +28,7 @@ A store is one directory, `.smut/`, beside the working directory:
 ```
 
 The store is never searched for in a parent directory, and every command that
-reads or writes a store uses `.smut/` in the current directory, or in the
+reads or writes a store uses `.receptacle/` in the current directory, or in the
 directory `-C` names, exactly as given. A read or a
 delete against an absent store fails with exit 1 and creates nothing; only a
 declaration with something to write creates the store.
@@ -39,7 +39,7 @@ included, because a read may recover. The lock inode is created on demand, never
 truncated, never replaced by a rename, and never unlinked — so locking it is
 locking the store, not locking one of its names.
 
-Reserved names inside `.smut/` are `lock`, `index.json`, `manifest.json`, the
+Reserved names inside `.receptacle/` are `lock`, `index.json`, `manifest.json`, the
 three journal directory names, and anything ending in `.tmp`. None of them can
 be an entity's basename. `lock`, `index.json`, the three journal states and the
 protocol's temporaries are entries the store expects to find there; a
@@ -49,8 +49,8 @@ is corruption (see [Corruption](#corruption)).
 
 ### Conventions live outside the store
 
-The store layout reserves nothing for conventions: nothing under `.smut/` is read
-back as a convention set. `.config/smut/conventions/` in the project root, the user
+The store layout reserves nothing for conventions: nothing under `.receptacle/` is read
+back as a convention set. `.config/receptacle/conventions/` in the project root, the user
 config home and the shipped binary is DEC-026/028's decided home for the layered
 loader tracked by IMP-013: one set ships with the binary, and a project or a user
 may supply more, with the nearest layer winning a name. A set declared into a
@@ -62,14 +62,14 @@ store is an ordinary stored entity, a record of advice given.
 
 ```json
 {
-  "format_version": 2,
+  "format_version": 3,
   "objects": {
-    "smut": "Ab3xKqMsmwQgzx6nfOhc2.json"
+    "receptacle": "Ab3xKqMsmwQgzx6nfOhc2.json"
   }
 }
 ```
 
-- `format_version` is the integer `2`.
+- `format_version` is the integer `3`.
 - `objects` maps each public id to one safe basename. An id appears once.
 - Basenames are single path components: no separator, not `.` or `..`, not one
   of the reserved names, not in the `.tmp` namespace. The rule holds on read and
@@ -83,11 +83,11 @@ deleted: an entity's public id never appears in a path.
 
 ## Entity files
 
-An entity file holds the **complete** entity, including its `smut_id`. `select`
+An entity file holds the **complete** entity, including its `rec_id`. `select`
 never narrows what is persisted, so a query's projection has no effect on what is
 written.
 
-`smut_id` is the entity's identity. An ordinary `id` is caller data at any depth:
+`rec_id` is the entity's identity. An ordinary `id` is caller data at any depth:
 it is stored, queried, projected and rendered like any other field, and the store
 never reads it as identity.
 
@@ -97,7 +97,7 @@ never reads it as identity.
 
 ```json
 {
-  "format_version": 2,
+  "format_version": 3,
   "puts": [
     "Ab3xKqMsmwQgzx6nfOhc2.json",
     "index.json"
@@ -117,13 +117,13 @@ write set always has the same shape and no member's absence ever means
 
 ## Canonical bytes
 
-Entity files are serialised by one wrapper: the entity root puts `smut_id` first
+Entity files are serialised by one wrapper: the entity root puts `rec_id` first
 and its remaining keys lexical, embedded ordinary objects are all-lexical, and
-arrays keep their order. An entity carrying both `smut_id` and an ordinary `id`
-puts `smut_id` first and leaves `id` among the lexical keys. Documents without an
+arrays keep their order. An entity carrying both `rec_id` and an ordinary `id`
+puts `rec_id` first and leaves `id` among the lexical keys. Documents without an
 entity root — the index, the manifest — are all-lexical. The rule is structural,
 not positional: the same wrapper serialises command output, so a projected entity
-inside a response's `objects` array names `smut_id` first exactly as its file
+inside a response's `objects` array names `rec_id` first exactly as its file
 does. Only an object that is not an entity node is all-lexical. Serialising and
 then re-parsing to arrange keys is never done, because a parsed value erases the
 ordering a wrapper imposed.
@@ -151,7 +151,7 @@ journal directories exists, and each rename is a state transition:
                                               rename  ← THE COMMIT DECISION
                                                                     ▼
                                                                journal.commit/
-                                                                    │ apply + fsync(.smut)
+                                                                    │ apply + fsync(.receptacle)
                                                                     ▼
                                                                  journal.done/
                                                                     │ unlink tree
@@ -171,7 +171,7 @@ rename:
    `index.json`, which every commit stages — **and `manifest.json`**, is written
    to completion and fsynced **individually**;
 2. `journal.prepare/` itself is fsynced, making its directory entries durable;
-3. only then is the rename performed, and `.smut/` fsynced to make the decision
+3. only then is the rename performed, and `.receptacle/` fsynced to make the decision
    durable.
 
 A parent-directory fsync does not carry its children; file contents and
@@ -196,14 +196,14 @@ byte to be durable already. Without that ordering the table would describe a
 state recovery cannot honour.
 
 Applying never begins before that parent fsync succeeds. Symmetrically,
-`.smut/` is fsynced after the `commit → done` rename *before* any journal
+`.receptacle/` is fsynced after the `commit → done` rename *before* any journal
 content is deleted, or a power loss could restore the `commit` name after its
 replay material is gone.
 
 ### Ordering within a commit
 
 Puts → index → removals. Each published file is written to `<name>.tmp` in
-`.smut/`, fsynced, and renamed over its target; each removal is an unlink. The
+`.receptacle/`, fsynced, and renamed over its target; each removal is an unlink. The
 index is published before removed files are unlinked, so the committed index
 never names a file that does not exist.
 
@@ -257,21 +257,21 @@ publishes no index of its own.
 
 A malformed index, a missing indexed file, a duplicated path mapping, an
 identity/content disagreement, an unsafe basename, a symlinked entry, an unknown
-format version, a malformed nested identity and an unexplained entry in `.smut/`
+format version, a malformed nested identity and an unexplained entry in `.receptacle/`
 are each an explicit inconsistency error, reported on stderr, naming the entry
 where the entry is the evidence, with exit 1. A few, as the build prints them:
 
 ```
-smut: the store index has format_version 1, and this build reads only 2
-smut: index.json is not a valid store entry: malformed JSON: expected ident at line 1 column 2
-smut: O3f_kqMsmwQgzx6nfOhc2.json is not a valid store entry: the index maps it, and the file is not there
-smut: the entity file O3f_kqMsmwQgzx6nfOhc2.json holds "b" under smut_id, and the index maps it to a
-smut: the entity file O3f_kqMsmwQgzx6nfOhc2.json holds nothing under smut_id, and the index maps it to a
-smut: O3f_kqMsmwQgzx6nfOhc2.json is not a valid store entry: identity at $["payload"]["tags"][2]["smut_id"] must be a nonempty string
-smut: unexpected entry in the store: stray.json is not explained by the index, and is never adopted or repaired
-smut: the store entry Zq7pR4KsmwQgzx6nfOhc2.json is a symlink, and the store never follows one
-smut: more than one journal state is present (journal.commit, journal.prepare), and recovery never guesses which one to apply
-smut: invalid smut_id: a number, and smut_id must be a nonempty string
+receptacle: the store index has format_version 2, and this build reads only 3
+receptacle: index.json is not a valid store entry: malformed JSON: expected ident at line 1 column 2
+receptacle: O3f_kqMsmwQgzx6nfOhc2.json is not a valid store entry: the index maps it, and the file is not there
+receptacle: the entity file O3f_kqMsmwQgzx6nfOhc2.json holds "b" under rec_id, and the index maps it to a
+receptacle: the entity file O3f_kqMsmwQgzx6nfOhc2.json holds nothing under rec_id, and the index maps it to a
+receptacle: O3f_kqMsmwQgzx6nfOhc2.json is not a valid store entry: identity at $["payload"]["tags"][2]["rec_id"] must be a nonempty string
+receptacle: unexpected entry in the store: stray.json is not explained by the index, and is never adopted or repaired
+receptacle: the store entry Zq7pR4KsmwQgzx6nfOhc2.json is a symlink, and the store never follows one
+receptacle: more than one journal state is present (journal.commit, journal.prepare), and recovery never guesses which one to apply
+receptacle: invalid rec_id: a number, and rec_id must be a nonempty string
 ```
 
 Only the last line is not corruption: a malformed *request* identity is a usage
@@ -280,20 +280,20 @@ refusal here prints a success envelope.
 
 ### Nested identity is corruption
 
-An entity file is valid only if **every object in it that carries `smut_id`
+An entity file is valid only if **every object in it that carries `rec_id`
 carries a nonempty string there**. `null`, an empty string, a number, an array or
-an object under a nested `smut_id` is corruption, refused with exit 1 and never
+an object under a nested `rec_id` is corruption, refused with exit 1 and never
 repaired. An ordinary `id` holding any of those values is valid data: it is never
 validated as identity, at any depth.
 
 The check is eager, at load, over the whole parsed entity: `get`, traversal and
-`render` all refuse a file whose malformed `smut_id` sits under a field the
+`render` all refuse a file whose malformed `rec_id` sits under a field the
 traversal would not follow. `scan_refs` — the reference scan behind traversal and
 the change receipt — therefore only ever sees a validated entity, and its internal
 assertion is unreachable from a loaded store:
 
 ```text
-scan_refs requires a validated entity: a `smut_id` that is not a nonempty string is corruption
+scan_refs requires a validated entity: a `rec_id` that is not a nonempty string is corruption
 ```
 
 ### The diagnostic path
@@ -308,32 +308,37 @@ component per step:
 - `[<index>]` for an array position.
 
 Objects are traversed lexically and arrays positionally, so the first failure in
-an entity is deterministic: `$["payload"]["tags"][2]["smut_id"]` is the third
+an entity is deterministic: `$["payload"]["tags"][2]["rec_id"]` is the third
 element of `payload.tags`. The notation is a diagnostic only, never query syntax.
 
 ### The version break
 
-Version 1 is not read. A version-1 index is refused by version, at exit 1 — the
-first line of the block above — and a version-1 journal manifest is refused the
-same way **before any staged put or removal is replayed**: the manifest's version
+Versions 1 and 2 are not read. Version 2 is the format `smut` wrote, before the
+project was renamed to `receptacle`: its store directory is `.smut/` and its
+identity key is `smut_id`. This build does not look for `.smut/`, so such a store
+is reported absent rather than refused, and it stays readable with `smut`.
+Renaming the directory does not convert it.
+
+A version-2 index is refused by version, at exit 1 — the first line of the block
+above — and a version-2 journal manifest is refused the same way **before any staged put or removal is replayed**: the manifest's version
 is the first thing a `commit` state's validation checks, so a manifest this build
 does not read publishes no byte. The manifest's refusal is:
 
 ```
-smut: manifest.json is not a valid store entry: format_version 1 is not the version this build reads (2)
+receptacle: manifest.json is not a valid store entry: format_version 2 is not the version this build reads (3)
 ```
 
 Recovery's own bookkeeping — discarding a `prepare` state, removing protocol
 temporaries — still happens first, as it does for any command.
 
 Recovery still runs before validation: a crashed-but-recoverable store is
-recovered before it is judged, so an interrupted version-2 store recovers and
-serves. What is not offered is a way to carry a version-1 store across: no
+recovered before it is judged, so an interrupted version-3 store recovers and
+serves. What is not offered is a way to carry an older store across: no
 migration, no compatibility reader, no repair path.
 
 ### What is never adopted
 
-An unindexed entity-looking file is never adopted, and an `.smut/` that holds
+An unindexed entity-looking file is never adopted, and a `.receptacle/` that holds
 entity files but no `index.json` is refused rather than initialised over. There
 is no document editing, no file watching, and no supported way to add, rename or
 remove a store entry by hand: the index and the entity files are written by the
@@ -348,7 +353,7 @@ there; that is evidence of portability, not a second acceptance platform, and it
 makes no claim about `flock` or `fsync` on APFS that the paragraphs below do not
 already make.
 
-`flock` is advisory. It excludes cooperating `smut` commands and nothing else: a
+`flock` is advisory. It excludes cooperating `receptacle` commands and nothing else: a
 process that does not take the lock — an editor, `cat >`, a stray script — is
 not excluded, and the store's consistency does not survive edits made that way.
 Nothing is promised to a process that does not take the lock.

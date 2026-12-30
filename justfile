@@ -1,4 +1,4 @@
-# smut's gates: one word for the checks §11.4 names.
+# receptacle's gates: one word for the checks §11.4 names.
 
 build:
     cargo build

@@ -6,12 +6,12 @@
 //! The predicate language is one language, so only what depends on the key is
 //! repeated here.
 
+use receptacle::declare::Entities;
+use receptacle::select::{envelope, select};
 use serde_json::{Value, json};
-use smut::declare::Entities;
-use smut::select::{envelope, select};
 
 mod common;
-use common::{Ran, Scratch, parse, run, smut, store};
+use common::{Ran, Scratch, parse, receptacle, run, store};
 
 /// The envelope `specification` answers with over `entities`.
 fn answer(entities: &Entities, specification: Value) -> Value {
@@ -26,7 +26,7 @@ fn ids(envelope: &Value) -> Vec<&str> {
         .as_array()
         .expect("an envelope of entities")
         .iter()
-        .map(|entity| entity["smut_id"].as_str().expect("a stored identity"))
+        .map(|entity| entity["rec_id"].as_str().expect("a stored identity"))
         .collect()
 }
 
@@ -34,10 +34,10 @@ fn ids(envelope: &Value) -> Vec<&str> {
 /// also names an entity the store does not hold.
 fn chain() -> Entities {
     store(&[
-        json!({"smut_id": "a", "status": "open", "next": {"smut_id": "b"}}),
-        json!({"smut_id": "b", "status": "closed", "next": {"smut_id": "c"}}),
-        json!({"smut_id": "c", "status": "open", "next": {"smut_id": "d"}}),
-        json!({"smut_id": "d", "status": "open", "next": {"smut_id": "gone"}}),
+        json!({"rec_id": "a", "status": "open", "next": {"rec_id": "b"}}),
+        json!({"rec_id": "b", "status": "closed", "next": {"rec_id": "c"}}),
+        json!({"rec_id": "c", "status": "open", "next": {"rec_id": "d"}}),
+        json!({"rec_id": "d", "status": "open", "next": {"rec_id": "gone"}}),
     ])
 }
 
@@ -96,7 +96,7 @@ fn limit_counts_kept_entities_in_sorted_order() {
             "follow": ["next"],
             "depth": 3,
             "keep": {"status": "open"},
-            "order": [{"field": "smut_id", "direction": "desc"}],
+            "order": [{"field": "rec_id", "direction": "desc"}],
             "limit": limit,
         })
     };
@@ -121,7 +121,7 @@ fn limit_counts_kept_entities_in_sorted_order() {
 fn depths_and_edges_describe_the_kept_and_the_rest_describes_the_walk() {
     let answered = answer(
         &chain(),
-        json!({"from": "a", "follow": ["next"], "depth": 4, "keep": {"status": "open", "smut_id": {"$ne": "d"}}}),
+        json!({"from": "a", "follow": ["next"], "depth": 4, "keep": {"status": "open", "rec_id": {"$ne": "d"}}}),
     );
 
     assert_eq!(ids(&answered), ["a", "c"], "{answered}");
@@ -195,10 +195,10 @@ fn section() -> Scratch {
         &["declare", "-"],
         Some(
             &json!([
-                {"smut_id": "sec-tensions", "type": "section", "title": "Tensions"},
-                {"smut_id": "t-1", "status": "open", "title": "One", "part-of": {"smut_id": "sec-tensions"}},
-                {"smut_id": "t-2", "status": "settled", "title": "Two", "part-of": {"smut_id": "sec-tensions"}},
-                {"smut_id": "t-3", "status": "open", "title": "Three", "part-of": {"smut_id": "sec-tensions"}},
+                {"rec_id": "sec-tensions", "type": "section", "title": "Tensions"},
+                {"rec_id": "t-1", "status": "open", "title": "One", "part-of": {"rec_id": "sec-tensions"}},
+                {"rec_id": "t-2", "status": "settled", "title": "Two", "part-of": {"rec_id": "sec-tensions"}},
+                {"rec_id": "t-3", "status": "open", "title": "Three", "part-of": {"rec_id": "sec-tensions"}},
             ])
             .to_string(),
         ),
@@ -215,7 +215,7 @@ fn open_items_under_a_container_answer_in_one_call_in_every_verb() {
     let json = r#"{"from":"sec-tensions","backlinks":["part-of"],"keep":{"status":"open"}}"#;
     let spoken = |verb: &'static str| -> Ran {
         let line: Vec<&str> = std::iter::once(verb).chain(words).collect();
-        smut(&scratch, &line)
+        receptacle(&scratch, &line)
     };
 
     let q = spoken("q");
@@ -225,12 +225,12 @@ fn open_items_under_a_container_answer_in_one_call_in_every_verb() {
         ["t-1", "t-3"],
         "the section has no status, so it drops out of its own answer"
     );
-    assert_eq!(q.stdout, smut(&scratch, &["query", json]).stdout);
+    assert_eq!(q.stdout, receptacle(&scratch, &["query", json]).stdout);
 
     let r = spoken("r");
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert_eq!(r.stdout, "## One\n\n## Three\n");
-    assert_eq!(r.stdout, smut(&scratch, &["render", json]).stdout);
+    assert_eq!(r.stdout, receptacle(&scratch, &["render", json]).stdout);
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn a_bad_keep_is_refused_as_a_bad_where_is_before_any_store_is_opened() {
     // No store exists, so exit 2 rather than 1 is the ordering evidence.
     let scratch = Scratch::new();
     let refusal = |key: &str, predicate: &str| {
-        let ran = smut(&scratch, &["query", &format!(r#"{{"{key}":{predicate}}}"#)]);
+        let ran = receptacle(&scratch, &["query", &format!(r#"{{"{key}":{predicate}}}"#)]);
         assert_eq!(ran.code, 2, "{key} {predicate}: {}", ran.stderr);
         assert_eq!(ran.stdout, "", "{key} {predicate}");
 
@@ -248,7 +248,7 @@ fn a_bad_keep_is_refused_as_a_bad_where_is_before_any_store_is_opened() {
     // The one sentence that names the key names the key that was wrong.
     assert_eq!(
         refusal("keep", "[]"),
-        "smut: keep must be a predicate object\n"
+        "receptacle: keep must be a predicate object\n"
     );
 
     // The others name the operator or the field, and are the same sentence.

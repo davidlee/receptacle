@@ -15,13 +15,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use std::collections::BTreeSet;
 
+use receptacle::declare::Entities;
+use receptacle::entity::{Form, serialise};
+use receptacle::id::Id;
+use receptacle::spec;
+use receptacle::store::Store;
+use receptacle::store::index::Index;
 use serde_json::{Value, json};
-use smut::declare::Entities;
-use smut::entity::{Form, serialise};
-use smut::id::Id;
-use smut::spec;
-use smut::store::Store;
-use smut::store::index::Index;
 
 /// A scratch working directory holding at most one store, removed when dropped.
 pub struct Scratch {
@@ -37,7 +37,7 @@ impl Scratch {
         static NEXT: AtomicU64 = AtomicU64::new(0);
 
         let path = std::env::temp_dir().join(format!(
-            "smut-{}-{}-{}",
+            "receptacle-{}-{}-{}",
             env!("CARGO_CRATE_NAME"),
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
@@ -52,9 +52,9 @@ impl Scratch {
         &self.path
     }
 
-    /// The `.smut` directory a store in this scratch lives in.
+    /// The `.receptacle` directory a store in this scratch lives in.
     pub fn store_dir(&self) -> PathBuf {
-        self.path.join(".smut")
+        self.path.join(".receptacle")
     }
 
     /// The store in this scratch, opened through the library.
@@ -66,7 +66,7 @@ impl Scratch {
         self.store_dir().is_dir()
     }
 
-    /// Every entry under `.smut/`, sorted; none when there is no store.
+    /// Every entry under `.receptacle/`, sorted; none when there is no store.
     pub fn store_entries(&self) -> Vec<String> {
         listing(&self.store_dir())
     }
@@ -90,7 +90,7 @@ impl Scratch {
     /// then read the developer's own sets. This is the only place a run's
     /// environment is spelled.
     pub fn command(&self, cwd: &Path) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_smut"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_receptacle"));
         command
             .current_dir(cwd)
             .env("HOME", self.home())
@@ -130,7 +130,7 @@ impl Scratch {
     }
 
     /// Runs the binary in `cwd` with no stdin fixture at all.
-    pub fn smut_in<A: AsRef<OsStr>>(&self, cwd: &Path, arguments: &[A]) -> Ran {
+    pub fn receptacle_in<A: AsRef<OsStr>>(&self, cwd: &Path, arguments: &[A]) -> Ran {
         self.run_in(cwd, arguments, None)
     }
 }
@@ -147,7 +147,7 @@ pub fn run<A: AsRef<OsStr>>(scratch: &Scratch, arguments: &[A], stdin: Option<&s
 }
 
 /// Runs the binary in `scratch`'s root with no stdin fixture at all.
-pub fn smut<A: AsRef<OsStr>>(scratch: &Scratch, arguments: &[A]) -> Ran {
+pub fn receptacle<A: AsRef<OsStr>>(scratch: &Scratch, arguments: &[A]) -> Ran {
     run(scratch, arguments, None)
 }
 
@@ -200,14 +200,14 @@ pub fn listing(directory: &Path) -> Vec<String> {
     names
 }
 
-/// An in-memory store of `entities`, keyed by each one's `smut_id`.
+/// An in-memory store of `entities`, keyed by each one's `rec_id`.
 pub fn store(entities: &[Value]) -> Entities {
     entities
         .iter()
         .map(|entity| {
-            let id = entity["smut_id"]
+            let id = entity["rec_id"]
                 .as_str()
-                .expect("every fixture names its smut_id");
+                .expect("every fixture names its rec_id");
             (Id::new(id), entity.clone())
         })
         .collect()
@@ -230,7 +230,7 @@ pub fn parse(input: Value) -> spec::Spec {
 
 /// An entity with an id and a body, and nothing else.
 pub fn entity(id: &str, body: &str) -> Value {
-    json!({ "smut_id": id, "body": body })
+    json!({ "rec_id": id, "body": body })
 }
 
 /// An entity's file bytes, exactly as the store writes them.

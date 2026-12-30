@@ -1,26 +1,26 @@
-# smut
+# receptacle
 
-![smut - cli graph db](https://github.com/davidlee/smut/raw/main/smut.jpg)
+![receptacle - cli graph db](https://github.com/davidlee/receptacle/raw/main/receptacle.jpg)
 
-`smut` is the flagrantly permissive graph database CLI for agents.
+`receptacle` is the flagrantly permissive graph database CLI for agents.
 
 It's schemaless, unceremonious, and apt to make a mess. You choose 
 whether to clean it up, hide it, or just pretend it was someone else's.
 
-There's no server. `smut` is private, though it can be shared.
+There's no server. `receptacle` is private, though it can be shared.
 
-`smut` is so easy to use, it's hard to be sure that's a feature.
+`receptacle` is so easy to use, it's hard to be sure that's a feature.
 
-## Getting smut
+## Getting receptacle
 
 ```sh
-cargo install smut
+cargo install receptacle
 ```
 
 That'll get you one self-contained binary. Now just tell your agent to:
 
 ```sh
-smut learn
+receptacle learn
 ```
 
 They'll love it.
@@ -29,28 +29,28 @@ There's also a flake, if that floats your boat:
 
 ```nix
 inputs = {
-  smut = {
-    url = "github:davidlee/smut";
+  receptacle = {
+    url = "github:davidlee/receptacle";
     inputs.nixpkgs.follows = "nixpkgs";
   }
 };
 
-# packages = [ inputs.smut.packages.${system}.smut ];
+# packages = [ inputs.receptacle.packages.${system}.receptacle ];
 ```
 
 ## Take a peek
 
-An entity is a JSON object. Name an entity with `smut_id`;
-leave that out and `smut` draws an eight-char nanoid for you.
+An entity is a JSON object. Name an entity with `rec_id`;
+leave that out and `receptacle` draws an eight-char nanoid for you.
 
 `title` and `body` are ordinary fields that `render` treats
 as Markdown by convention, and every other field is
 data it prints only when asked:
 
 ```console
-$ smut declare '{"smut_id":"principles","title":"principles","body":"- one\n- two\n- three"}'
+$ receptacle declare '{"rec_id":"principles","title":"principles","body":"- one\n- two\n- three"}'
 {"counts":{"created":1,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
-$ smut render '{"from":"principles"}'
+$ receptacle render '{"from":"principles"}'
 ## principles
 
 - one
@@ -60,15 +60,15 @@ $ smut render '{"from":"principles"}'
 
 The reply is a receipt. `missing` names any reference that points at nothing, which
 is how a mistyped id shows up, and `previous` holds what the declaration replaced,
-which smut keeps nowhere else. `--compact` leaves `previous` out.
+which receptacle keeps nowhere else. `--compact` leaves `previous` out.
 
 `declare` patches. It changes the fields it names and leaves the rest alone, so
 an entity can grow one field at a time:
 
 ```console
-$ smut declare '{"smut_id":"principles","score":5.6}'
-{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"smut_id":"principles","body":"- one\n- two\n- three","title":"principles"}]}
-$ smut render '{"from":"principles"}' --show-fields
+$ receptacle declare '{"rec_id":"principles","score":5.6}'
+{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"rec_id":"principles","body":"- one\n- two\n- three","title":"principles"}]}
+$ receptacle render '{"from":"principles"}' --show-fields
 ## principles
 
 - one
@@ -82,9 +82,9 @@ $ smut render '{"from":"principles"}' --show-fields
 references with `--refs`:
 
 ```console
-$ smut append principles body 'Held since the first release.' --compact
+$ receptacle append principles body 'Held since the first release.' --compact
 {"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[]}
-$ smut render '{"from":"principles","select":["title","body"]}'
+$ receptacle render '{"from":"principles","select":["title","body"]}'
 ## principles
 
 - one
@@ -94,24 +94,24 @@ $ smut render '{"from":"principles","select":["title","body"]}'
 Held since the first release.
 ```
 
-An embedded object carrying a `smut_id` is a reference. One declaration can
+An embedded object carrying a `rec_id` is a reference. One declaration can
 carry a whole small graph — the entities, their fields and the references
 between them — and the reference is stored as the id alone:
 
 ```console
-$ smut declare '
- {"smut_id":"today",
+$ receptacle declare '
+ {"rec_id":"today",
   "title":"completed today",
   "tasks":[
-  {"smut_id":"task-1","status":"DONE","title":"Ship 0.2"},
-  {"smut_id":"task-2","status":"DONE","title":"Write the README"}
+  {"rec_id":"task-1","status":"DONE","title":"Ship 0.2"},
+  {"rec_id":"task-2","status":"DONE","title":"Write the README"}
   ]}
 '
 {"counts":{"created":3,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
-$ smut render '{"from":"today","follow":["tasks"]}' --show-fields
+$ receptacle render '{"from":"today","follow":["tasks"]}' --show-fields
 ## completed today
 
-- **tasks:** [{"smut_id":"task-1"},{"smut_id":"task-2"}]
+- **tasks:** [{"rec_id":"task-1"},{"rec_id":"task-2"}]
 
 ## Ship 0.2
 
@@ -124,15 +124,15 @@ $ smut render '{"from":"today","follow":["tasks"]}' --show-fields
 
 The worked example below takes the same shapes end to end: a filtered read, the
 Mermaid request this release refuses, `"DROP"`, a delete, and the dangling
-reference the delete leaves behind. `smut learn` prints the rules.
+reference the delete leaves behind. `receptacle learn` prints the rules.
 
 ## What it is
 
-`smut` is a single binary. Everything — entities, their fields and
-the references between them — lives as JSON under `.smut/` in the directory
-you run it in (or the one `smut -C <dir>` names), and reads come back as JSON or as Markdown.
+`receptacle` is a single binary. Everything — entities, their fields and
+the references between them — lives as JSON under `.receptacle/` in the directory
+you run it in (or the one `receptacle -C <dir>` names), and reads come back as JSON or as Markdown.
 
-Smut aims very low - which makes it accessible, dirt cheap, and extremely unassuming.
+Receptacle aims very low - which makes it accessible, dirt cheap, and extremely unassuming.
 
 An agent can build you a persistent object graph almost by accident.
 Render it to markdown when you want to. Swap in a fresh agent,
@@ -156,98 +156,98 @@ delete, and a walk that follows the reference the delete left behind. The last
 step reports that reference as dangling rather than recreating it.
 
 ```console
-$ smut declare '[{"smut_id":"smut","title":"Smut","body":"Persist conversational structure.","questions":[{"smut_id":"q-query","type":"question","status":"open","title":"Query design","body":"Keep selection small."}]}]'
+$ receptacle declare '[{"rec_id":"receptacle","title":"Receptacle","body":"Persist conversational structure.","questions":[{"rec_id":"q-query","type":"question","status":"open","title":"Query design","body":"Keep selection small."}]}]'
 {"counts":{"created":2,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
-$ smut get smut q-query
-{"dangling":[],"missing":[],"objects":[{"smut_id":"smut","body":"Persist conversational structure.","questions":[{"smut_id":"q-query"}],"title":"Smut"},{"smut_id":"q-query","body":"Keep selection small.","status":"open","title":"Query design","type":"question"}],"truncated":false,"truncation_reasons":[]}
-$ smut query '{"from":"smut","follow":["questions"],"select":["title","body"]}'
-{"dangling":[],"missing":[],"objects":[{"smut_id":"smut","body":"Persist conversational structure.","title":"Smut"},{"smut_id":"q-query","body":"Keep selection small.","title":"Query design"}],"traversal":{"depths":{"q-query":1,"smut":0},"edges":[{"field":"questions","source":"smut","target":"q-query"}],"frontier":["q-query"]},"truncated":false,"truncation_reasons":[]}
-$ smut render '{"from":"smut","follow":["questions"],"select":["title","body"]}'
-## Smut
+$ receptacle get receptacle q-query
+{"dangling":[],"missing":[],"objects":[{"rec_id":"receptacle","body":"Persist conversational structure.","questions":[{"rec_id":"q-query"}],"title":"Receptacle"},{"rec_id":"q-query","body":"Keep selection small.","status":"open","title":"Query design","type":"question"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle query '{"from":"receptacle","follow":["questions"],"select":["title","body"]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"receptacle","body":"Persist conversational structure.","title":"Receptacle"},{"rec_id":"q-query","body":"Keep selection small.","title":"Query design"}],"traversal":{"depths":{"q-query":1,"receptacle":0},"edges":[{"field":"questions","source":"receptacle","target":"q-query"}],"frontier":["q-query"]},"truncated":false,"truncation_reasons":[]}
+$ receptacle render '{"from":"receptacle","follow":["questions"],"select":["title","body"]}'
+## Receptacle
 
 Persist conversational structure.
 
 ## Query design
 
 Keep selection small.
-$ smut declare '{"smut_id":"q-query","status":"resolved","body":"Use bounded traversal and simple predicates."}'
-{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"smut_id":"q-query","body":"Keep selection small.","status":"open","title":"Query design","type":"question"}]}
-$ smut query '{"where":{"type":"question","status":"resolved"}}'
-{"dangling":[],"missing":[],"objects":[{"smut_id":"q-query","body":"Use bounded traversal and simple predicates.","status":"resolved","title":"Query design","type":"question"}],"truncated":false,"truncation_reasons":[]}
-$ smut render '{"from":"smut","follow":["questions"]}' --format mermaid
-smut: --format mermaid is not supported in this release; planned for 1.0
-$ smut declare '{"smut_id":"q-query","status":"DROP"}'
-{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"smut_id":"q-query","body":"Use bounded traversal and simple predicates.","status":"resolved","title":"Query design","type":"question"}]}
-$ smut delete q-query
+$ receptacle declare '{"rec_id":"q-query","status":"resolved","body":"Use bounded traversal and simple predicates."}'
+{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"rec_id":"q-query","body":"Keep selection small.","status":"open","title":"Query design","type":"question"}]}
+$ receptacle query '{"where":{"type":"question","status":"resolved"}}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"q-query","body":"Use bounded traversal and simple predicates.","status":"resolved","title":"Query design","type":"question"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle render '{"from":"receptacle","follow":["questions"]}' --format mermaid
+receptacle: --format mermaid is not supported in this release; planned for 1.0
+$ receptacle declare '{"rec_id":"q-query","status":"DROP"}'
+{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"rec_id":"q-query","body":"Use bounded traversal and simple predicates.","status":"resolved","title":"Query design","type":"question"}]}
+$ receptacle delete q-query
 {"deleted":["q-query"],"missing":[]}
-$ smut query '{"from":"smut","follow":["questions"]}'
-{"dangling":[{"field":"questions","source":"smut","target":"q-query"}],"missing":[],"objects":[{"smut_id":"smut","body":"Persist conversational structure.","questions":[{"smut_id":"q-query"}],"title":"Smut"}],"traversal":{"depths":{"smut":0},"edges":[],"frontier":[]},"truncated":false,"truncation_reasons":[]}
+$ receptacle query '{"from":"receptacle","follow":["questions"]}'
+{"dangling":[{"field":"questions","source":"receptacle","target":"q-query"}],"missing":[],"objects":[{"rec_id":"receptacle","body":"Persist conversational structure.","questions":[{"rec_id":"q-query"}],"title":"Receptacle"}],"traversal":{"depths":{"receptacle":0},"edges":[],"frontier":[]},"truncated":false,"truncation_reasons":[]}
 ```
 
 What the transcript shows, in order: one declaration that produced two entities
-and made the nested declaration a `smut_id`-only reference; a read of both; a
+and made the nested declaration a `rec_id`-only reference; a read of both; a
 traversal query that follows `questions` to a depth-1 discovery and reports the
 depth, the edge and the frontier behind it; the same selection rendered as
 Markdown; an amend that preserved the fields it did not name; a filter that
 selects on the amended status; the Mermaid request, refused by name because that
 format is 1.0's; a `DROP` that removed exactly one field; a delete, after which
-`smut`'s reference to the deleted entity is left dangling rather than cascaded;
+`receptacle`'s reference to the deleted entity is left dangling rather than cascaded;
 and finally the same walk over the reference the delete left behind, reported as
 dangling and left alone.
 
 ## Querying, quickly
 
-`smut q` takes the same query as a line of words instead of a JSON object: a bare
+`receptacle q` takes the same query as a line of words instead of a JSON object: a bare
 word is a thing, `field=value` is a filter, and `--word` is structure. The cast
 is the worked example's, with two more questions and a decision so each line has
 something to find:
 
 ```console
-$ smut declare -c '[{"smut_id":"smut","title":"Smut","body":"Persist conversational structure.","questions":[{"smut_id":"q-query"}]}]'
+$ receptacle declare -c '[{"rec_id":"receptacle","title":"Receptacle","body":"Persist conversational structure.","questions":[{"rec_id":"q-query"}]}]'
 {"counts":{"created":1,"unchanged":0,"updated":0},"generated":[],"missing":["q-query"]}
-$ smut declare -c '[{"smut_id":"q-query","type":"question","status":"open","title":"Query design","body":"Keep selection small."},{"smut_id":"q-limit","type":"question","status":"closed","title":"Does the limit stop the walk?","body":"Discovery is bounded separately."},{"smut_id":"d-escape","type":"decision","title":"JSON stays the complete surface","body":"Grouping and structural operands stay in query."}]'
+$ receptacle declare -c '[{"rec_id":"q-query","type":"question","status":"open","title":"Query design","body":"Keep selection small."},{"rec_id":"q-limit","type":"question","status":"closed","title":"Does the limit stop the walk?","body":"Discovery is bounded separately."},{"rec_id":"d-escape","type":"decision","title":"JSON stays the complete surface","body":"Grouping and structural operands stay in query."}]'
 {"counts":{"created":3,"unchanged":0,"updated":0},"generated":[],"missing":[]}
-$ smut declare -c '[{"smut_id":"q-query","part-of":[{"smut_id":"smut"}]},{"smut_id":"q-limit","part-of":[{"smut_id":"smut"}]}]'
+$ receptacle declare -c '[{"rec_id":"q-query","part-of":[{"rec_id":"receptacle"}]},{"rec_id":"q-limit","part-of":[{"rec_id":"receptacle"}]}]'
 {"counts":{"created":0,"unchanged":0,"updated":2},"generated":[],"missing":[]}
 ```
 
-The envelope is the one `smut query` returns — `missing`, `dangling`, `truncated`,
+The envelope is the one `receptacle query` returns — `missing`, `dangling`, `truncated`,
 `truncation_reasons` — because `q` is a front end and not a second engine. The
 line and its JSON twin print the same bytes:
 
 ```console
-$ smut q status=open --ids
-{"dangling":[],"missing":[],"objects":[{"smut_id":"q-query"}],"truncated":false,"truncation_reasons":[]}
-$ smut query '{"where":{"status":"open"},"select":["smut_id"]}'
-{"dangling":[],"missing":[],"objects":[{"smut_id":"q-query"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle q status=open --ids
+{"dangling":[],"missing":[],"objects":[{"rec_id":"q-query"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle query '{"where":{"status":"open"},"select":["rec_id"]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"q-query"}],"truncated":false,"truncation_reasons":[]}
 ```
 
 `~` is a substring test on a string and a member test on an array, and the answer
 does not say which ran. `=` with a comma list means one of them:
 
 ```console
-$ smut q title~design --select smut_id,title
-{"dangling":[],"missing":[],"objects":[{"smut_id":"q-query","title":"Query design"}],"truncated":false,"truncation_reasons":[]}
-$ smut q type=question,decision --select smut_id,type
-{"dangling":[],"missing":[],"objects":[{"smut_id":"d-escape","type":"decision"},{"smut_id":"q-limit","type":"question"},{"smut_id":"q-query","type":"question"}],"truncated":false,"truncation_reasons":[]}
-$ smut r q-query --select title,body
+$ receptacle q title~design --select rec_id,title
+{"dangling":[],"missing":[],"objects":[{"rec_id":"q-query","title":"Query design"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle q type=question,decision --select rec_id,type
+{"dangling":[],"missing":[],"objects":[{"rec_id":"d-escape","type":"decision"},{"rec_id":"q-limit","type":"question"},{"rec_id":"q-query","type":"question"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle r q-query --select title,body
 ## Query design
 
 Keep selection small.
 ```
 
-`smut r` takes the same line, with render's display flags beside it when you want
-them, and prints the Markdown `smut render` would print for the specification
+`receptacle r` takes the same line, with render's display flags beside it when you want
+them, and prints the Markdown `receptacle render` would print for the specification
 that line denotes.
 
 The direction is the token you read first, and it is the footgun the guide warns
 about. Same root, same field, opposite direction:
 
 ```console
-$ smut q smut --follow questions --depth 1 --ids
-{"dangling":[],"missing":[],"objects":[{"smut_id":"smut"},{"smut_id":"q-query"}],"traversal":{"depths":{"q-query":1,"smut":0},"edges":[{"field":"questions","source":"smut","target":"q-query"},{"field":"part-of","source":"q-query","target":"smut"}],"frontier":["q-query"]},"truncated":false,"truncation_reasons":[]}
-$ smut q smut --backlinks questions --depth 1 --ids
-{"dangling":[],"missing":[],"objects":[{"smut_id":"smut"}],"traversal":{"depths":{"smut":0},"edges":[],"frontier":[]},"truncated":false,"truncation_reasons":[]}
+$ receptacle q receptacle --follow questions --depth 1 --ids
+{"dangling":[],"missing":[],"objects":[{"rec_id":"receptacle"},{"rec_id":"q-query"}],"traversal":{"depths":{"q-query":1,"receptacle":0},"edges":[{"field":"questions","source":"receptacle","target":"q-query"},{"field":"part-of","source":"q-query","target":"receptacle"}],"frontier":["q-query"]},"truncated":false,"truncation_reasons":[]}
+$ receptacle q receptacle --backlinks questions --depth 1 --ids
+{"dangling":[],"missing":[],"objects":[{"rec_id":"receptacle"}],"traversal":{"depths":{"receptacle":0},"edges":[],"frontier":[]},"truncated":false,"truncation_reasons":[]}
 ```
 
 `depths` says how far each returned entity was found, `edges` is the induced edge
@@ -258,11 +258,11 @@ A condition always filters the answer. Beside a direction it filters what the wa
 reached, the root included, so what is open under a container is one call:
 
 ```console
-$ smut q smut --backlinks part-of status=open --ids
-{"dangling":[],"missing":[],"objects":[{"smut_id":"q-query"}],"traversal":{"depths":{"q-query":1},"edges":[],"frontier":["q-limit","q-query"]},"truncated":false,"truncation_reasons":[]}
+$ receptacle q receptacle --backlinks part-of status=open --ids
+{"dangling":[],"missing":[],"objects":[{"rec_id":"q-query"}],"traversal":{"depths":{"q-query":1},"edges":[],"frontier":["q-limit","q-query"]},"truncated":false,"truncation_reasons":[]}
 ```
 
-`smut` has no `status`, so it drops out. `frontier` still describes the walk, and
+`receptacle` has no `status`, so it drops out. `frontier` still describes the walk, and
 names the closed question the condition dropped.
 
 **A reference is an object, not text.** Comparing a field that refers to `q-query`
@@ -271,23 +271,23 @@ with the text `q-query` matches nothing, and says so only by answering empty.
 an array of them, or one nested deeper:
 
 ```console
-$ smut q questions=q-query --ids
+$ receptacle q questions=q-query --ids
 {"dangling":[],"missing":[],"objects":[],"truncated":false,"truncation_reasons":[]}
-$ smut q --refers questions=q-query --select title
-{"dangling":[],"missing":[],"objects":[{"smut_id":"smut","title":"Smut"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle q --refers questions=q-query --select title
+{"dangling":[],"missing":[],"objects":[{"rec_id":"receptacle","title":"Receptacle"}],"truncated":false,"truncation_reasons":[]}
 ```
 
 **What it cannot say, and the JSON that can.** `$or`, `$and` and `$not` have no short
 form at all:
 
 ```console
-$ smut query '{"where":{"$or":[{"type":"question","status":"open"},{"type":"decision"}]},"select":["smut_id","type"]}'
-{"dangling":[],"missing":[],"objects":[{"smut_id":"d-escape","type":"decision"},{"smut_id":"q-query","type":"question"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle query '{"where":{"$or":[{"type":"question","status":"open"},{"type":"decision"}]},"select":["rec_id","type"]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"d-escape","type":"decision"},{"rec_id":"q-query","type":"question"}],"truncated":false,"truncation_reasons":[]}
 ```
 
 A comma list covers "one of a list on one field", which is the common case. An object
 or array to compare with has no short form either: the value rule keeps
-`tags~{"k":1}` as text, so it matches no array member. Both are `smut query`'s.
+`tags~{"k":1}` as text, so it matches no array member. Both are `receptacle query`'s.
 
 Worth knowing, once each:
 
@@ -299,36 +299,36 @@ Worth knowing, once each:
 - **Choosing a walk's roots by condition takes `-j`** and the `where` key: beside a
   direction, a condition in `q` or `r` is `keep`.
 - **`--depth` needs a direction** and says so — a JSON caller may generate a depth
-  it does not use, a human may not. **There is no unlimited `--limit`**: `smut get`
+  it does not use, a human may not. **There is no unlimited `--limit`**: `receptacle get`
   is the unlimited path.
 - **A field name no entity carries answers empty at exit 0**, in both verbs. The
   typo is silent; a filter that matches nothing is a legal way to probe a store.
 - The rest of the short surface — `--select`, `--order`, `--limit`, `--has`,
   `--missing`, `--refers`, `--edges`, `--from=ID` — and every refusal it can raise are in
-  `smut learn`, which prints every flag and the five token shapes in one
+  `receptacle learn`, which prints every flag and the five token shapes in one
   place.
 
 ## Commands
 
 | command | what it does |
 | --- | --- |
-| `smut declare [JSON] [-c\|--compact]` | record or amend entities; the only command that creates a store |
-| `smut append <ID> <FIELD> [TEXT] [-c\|--compact]` | add text to one field of a stored entity, after a blank line |
-| `smut append <ID> <FIELD> --refs ID[,ID]` | add references to one field, skipping any it already lists |
-| `smut get <ID>...` | fetch entities by `smut_id`, in the order given, with no limit |
-| `smut delete <ID>...` | remove entities in one batch; incoming references are left untouched |
-| `smut query [JSON]` | select entities with a query specification |
-| `smut q [TOKEN]... [-j\|--json JSON]` | the same selection as a line of words: bare roots and `field=value` filters, with `--flags` for everything else |
-| `smut render [JSON]` | the same selection, printed as Markdown |
-| `smut r [TOKEN]... [-j\|--json JSON]` | the same line of words, printed as Markdown (with render's display flags) |
-| `smut conventions [NAME] [-f\|--format json]` | list the built-in conventions sets, print one, or print it as a declaration |
-| `smut learn` | print the embedded guide |
+| `receptacle declare [JSON] [-c\|--compact]` | record or amend entities; the only command that creates a store |
+| `receptacle append <ID> <FIELD> [TEXT] [-c\|--compact]` | add text to one field of a stored entity, after a blank line |
+| `receptacle append <ID> <FIELD> --refs ID[,ID]` | add references to one field, skipping any it already lists |
+| `receptacle get <ID>...` | fetch entities by `rec_id`, in the order given, with no limit |
+| `receptacle delete <ID>...` | remove entities in one batch; incoming references are left untouched |
+| `receptacle query [JSON]` | select entities with a query specification |
+| `receptacle q [TOKEN]... [-j\|--json JSON]` | the same selection as a line of words: bare roots and `field=value` filters, with `--flags` for everything else |
+| `receptacle render [JSON]` | the same selection, printed as Markdown |
+| `receptacle r [TOKEN]... [-j\|--json JSON]` | the same line of words, printed as Markdown (with render's display flags) |
+| `receptacle conventions [NAME] [-f\|--format json]` | list the built-in conventions sets, print one, or print it as a declaration |
+| `receptacle learn` | print the embedded guide |
 
-`smut -C <dir> <command>` runs any command as if smut was started in `<dir>`:
-the store is `<dir>/.smut/`, and conventions come from the checkout `<dir>` is
+`receptacle -C <dir> <command>` runs any command as if receptacle was started in `<dir>`:
+the store is `<dir>/.receptacle/`, and conventions come from the checkout `<dir>` is
 in. A relative `<dir>` is taken from the current directory, as with `git -C`. It
 saves an agent the `cd <dir> &&` prefix, which does not survive between a
-harness's shell calls and defeats a `smut`-prefixed permission rule.
+harness's shell calls and defeats a `receptacle`-prefixed permission rule.
 
 `declare`, `query` and `render` take one JSON argument or one complete JSON value
 on stdin, when the argument is absent or is `-`. With no argument and a terminal
@@ -339,14 +339,14 @@ the same JSON after `-j`, `-` included, in place of their words. `q` or `r` with
 no words answers every entity, capped at 100, rather than waiting or refusing.
 
 The specification keys are `from`, `where`, `select`, `order`, `limit`,
-`follow`, `backlinks`, `depth`, `budget`, `edges` and `keep`. `smut q` compiles
+`follow`, `backlinks`, `depth`, `budget`, `edges` and `keep`. `receptacle q` compiles
 a line of words to this same specification, so both verbs obey one pipeline, one
 envelope and one set of exit codes. Absent `from` means every
 entity in
-`smut_id` order; absent `select` means every field, and `smut_id` is always
+`rec_id` order; absent `select` means every field, and `rec_id` is always
 returned whatever `select` names; `order` is
 `[{"field": NAME, "direction": "asc" | "desc"}]`, sorting missing values last
-and breaking ties by `smut_id`; and no `limit` still caps a result at 100 with
+and breaking ties by `rec_id`; and no `limit` still caps a result at 100 with
 `"truncated": true` and a reason. `where` is a predicate over
 one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists`, `$contains` and
 `$refers` (the field refers to an id, or to any of an array of ids),
@@ -377,14 +377,14 @@ a success envelope.
 
 ## Conventions
 
-`smut conventions` prints advice, not a schema. It needs no store, it reads no
+`receptacle conventions` prints advice, not a schema. It needs no store, it reads no
 store, it validates nothing and it selects nothing for you: it is one shipped set
 of prose about how entities and references are shaped, versioned with the build
 that prints it. With no argument it lists the sets; with a name it prints that
 set; with `--format json` it prints the set as one declaration, which you can
-pipe straight into `smut declare -` —
-`smut conventions hygiene --format json | smut declare -` creates a single entity
-with a fixed `smut_id` (`conventions-hygiene`) that a later install updates in
+pipe straight into `receptacle declare -` —
+`receptacle conventions hygiene --format json | receptacle declare -` creates a single entity
+with a fixed `rec_id` (`conventions-hygiene`) that a later install updates in
 place rather than duplicating. The seeded `body` is advice and is replaced on
 re-install; fields you add to that entity survive.
 
@@ -395,7 +395,7 @@ entities the walk is allowed to open. It is not a bound on total work. Every hop
 that looks backwards scans the store for incoming references, and a query with no
 `from` or `where` scans the whole store before it has any roots at all. A small
 `budget` beside a `backlinks` request therefore does not mean a small amount of
-work, and `smut` makes no total-work claim.
+work, and `receptacle` makes no total-work claim.
 
 **What a traversal reports, and what it does not.** A query that supplies
 `follow` or `backlinks` — even as an empty array — carries a `traversal` member
@@ -428,12 +428,12 @@ traversal that follows nothing, so the reply carries the edge set and nothing wa
 expanded:
 
 ```console
-$ smut declare '[{"smut_id":"hub","title":"Hub","children":[{"smut_id":"leaf","title":"Leaf #2"},{"smut_id":"stem","title":"Stem","up":{"smut_id":"hub"}}]}]'
+$ receptacle declare '[{"rec_id":"hub","title":"Hub","children":[{"rec_id":"leaf","title":"Leaf #2"},{"rec_id":"stem","title":"Stem","up":{"rec_id":"hub"}}]}]'
 {"counts":{"created":3,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
-$ smut query '{"where":{"title":{"$in":["Hub","Stem"]}},"edges":true,"select":["title"]}'
-{"dangling":[],"missing":[],"objects":[{"smut_id":"hub","title":"Hub"},{"smut_id":"stem","title":"Stem"}],"traversal":{"depths":{"hub":0,"stem":0},"edges":[{"field":"children","source":"hub","target":"stem"},{"field":"up","source":"stem","target":"hub"}],"frontier":[]},"truncated":false,"truncation_reasons":[]}
-$ smut query '{"edges":true,"select":["smut_id","title"]}'
-{"dangling":[],"missing":[],"objects":[{"smut_id":"hub","title":"Hub"},{"smut_id":"leaf","title":"Leaf #2"},{"smut_id":"stem","title":"Stem"}],"traversal":{"depths":{"hub":0,"leaf":0,"stem":0},"edges":[{"field":"children","source":"hub","target":"leaf"},{"field":"children","source":"hub","target":"stem"},{"field":"up","source":"stem","target":"hub"}],"frontier":[]},"truncated":false,"truncation_reasons":[]}
+$ receptacle query '{"where":{"title":{"$in":["Hub","Stem"]}},"edges":true,"select":["title"]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"hub","title":"Hub"},{"rec_id":"stem","title":"Stem"}],"traversal":{"depths":{"hub":0,"stem":0},"edges":[{"field":"children","source":"hub","target":"stem"},{"field":"up","source":"stem","target":"hub"}],"frontier":[]},"truncated":false,"truncation_reasons":[]}
+$ receptacle query '{"edges":true,"select":["rec_id","title"]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"hub","title":"Hub"},{"rec_id":"leaf","title":"Leaf #2"},{"rec_id":"stem","title":"Stem"}],"traversal":{"depths":{"hub":0,"leaf":0,"stem":0},"edges":[{"field":"children","source":"hub","target":"leaf"},{"field":"children","source":"hub","target":"stem"},{"field":"up","source":"stem","target":"hub"}],"frontier":[]},"truncated":false,"truncation_reasons":[]}
 ```
 
 Two things in the second reply. The edges point opposite ways because that is how
@@ -461,9 +461,9 @@ def esc:     gsub("#"; "#35;") | gsub("\""; "#quot;");
 def escpipe: esc | gsub("\\|"; "#124;");
 
 .objects as $objs
-| ($objs | to_entries | map({key: .value.smut_id, value: "n\(.key)"}) | from_entries) as $sym
+| ($objs | to_entries | map({key: .value.rec_id, value: "n\(.key)"}) | from_entries) as $sym
 | [ "flowchart LR",
-    ( $objs[] | "  \($sym[.smut_id])[\"\((.title // .smut_id) | esc)\"]" ),
+    ( $objs[] | "  \($sym[.rec_id])[\"\((.title // .rec_id) | esc)\"]" ),
     ( .traversal.edges[] | "  \($sym[.source]) -->|\(.field | escpipe)| \($sym[.target])" ) ]
 | .[]
 ```
@@ -488,18 +488,18 @@ What no program can recover from `edges` alone: the picture is cut by `limit`
 along with `objects` and says nothing about it, and a dangling reference is not
 an edge, so a broken link looks like no link. Both are readable in the envelope,
 and a drawing has no room for either — which is the reason the renderer inside
-`smut` has to keep saying it.
+`receptacle` has to keep saying it.
 
 ## Sharp edges
 
-- **`smut_id` is structural at every depth; `id` is yours.** An embedded object
-  carrying a `smut_id` is a reference: it is hoisted into an entity of its own
-  and replaced by `{"smut_id": "..."}` in the container, so a payload cannot
-  store a field named `smut_id` verbatim. The rename to `smut_id` is what frees
+- **`rec_id` is structural at every depth; `id` is yours.** An embedded object
+  carrying a `rec_id` is a reference: it is hoisted into an entity of its own
+  and replaced by `{"rec_id": "..."}` in the container, so a payload cannot
+  store a field named `rec_id` verbatim. Reserving `rec_id` is what frees
   `id` — it is ordinary data at any depth, zero or many across the tree, stored,
   queried and projected like any other field.
 - **`"DROP"` is a top-level field sentinel and cannot be assigned as a value.**
-  `{"smut_id":"x","status":"DROP"}` removes `status`; inside an embedded value
+  `{"rec_id":"x","status":"DROP"}` removes `status`; inside an embedded value
   or an array, the string `"DROP"` is ordinary data. `null` is an ordinary stored
   value everywhere.
 - **Appending text twice adds it twice.** `declare` can be repeated safely and
@@ -507,15 +507,15 @@ and a drawing has no room for either — which is the reason the renderer inside
   call. `--refs` skips a reference the field already lists.
 - **A missing store is exit 1, not an empty store.** `get`, `append`, `delete` and `query`
   never create one, and a declaration with nothing to write
-  (`smut declare '{}'`) does not either.
-- **A store another `smut` wrote is refused, not migrated.** The store format is
+  (`receptacle declare '{}'`) does not either.
+- **A store another `receptacle` wrote is refused, not migrated.** The store format is
   versioned; a store of an older format is exit 1, and there is no upgrade path
   and no repair path — the loader refuses what it cannot trust rather than
   reconstructing it.
 - **`1` and `1.0` are distinct values that compare equal.** Structural equality
   says they differ, so a batch giving one entity's field both is refused as a
   conflicting declaration; ordering says they tie, and the tie breaks by
-  `smut_id`.
+  `rec_id`.
 - **`where` filters roots only, and `$` is reserved inside a predicate.** A
   traversal may still return an entity that fails the predicate, and a root the
   predicate rejects is omitted rather than reported missing. `keep` is the key that
@@ -527,7 +527,7 @@ and a drawing has no room for either — which is the reason the renderer inside
   a later release. `--format` is the only surface still promising one (Mermaid,
   in 1.0).
 - **`--` reaches an opaque id.** Ids are opaque, case-sensitive strings and may
-  begin with a hyphen. `--` ends flag parsing, so `smut get -- -weird-id` reaches
+  begin with a hyphen. `--` ends flag parsing, so `receptacle get -- -weird-id` reaches
   that id and nothing else does. Without `--` the word is read as flags:
   `-weird-id` is a usage error, but on `q` and `r` a word such as `-jane` is read
   as `-j ane`, and on `r` a word such as `-title` is read as `-t itle` without an
@@ -538,11 +538,11 @@ and a drawing has no room for either — which is the reason the renderer inside
   incomplete result is the document's first block, so nothing stored can swallow
   it.
 
-## What smut promises
+## What receptacle promises
 
 The store is written through a journal. Its bytes, its states and its fsync
 obligations are described in
-[the store format document](https://github.com/davidlee/smut/blob/main/docs/store-format.md), and
+[the store format document](https://github.com/davidlee/receptacle/blob/main/docs/store-format.md), and
 this is the guarantee that protocol licenses, quoted in full:
 
 > Under the documented filesystem and fsync assumptions, cooperating commands
@@ -567,21 +567,21 @@ acknowledged batch — exit 0, response printed — is committed and durable.
 Linux is the acceptance platform. The store is plain files and directories and
 nothing in it is Linux-specific by intent, but nothing else is tested.
 
-The store lock is `flock`, which is advisory: it excludes cooperating `smut`
+The store lock is `flock`, which is advisory: it excludes cooperating `receptacle`
 commands and nothing else. A process that does not take the lock — an editor, a
 shell redirect, a stray script — is not excluded, and nothing is promised to it.
-Editing `.smut/` by hand is not supported.
+Editing `.receptacle/` by hand is not supported.
 
 ## Learn
 
-`smut learn` prints the embedded guide: the conventions, the response shapes, the
+`receptacle learn` prints the embedded guide: the conventions, the response shapes, the
 workflows, and the rules in the order you hit them. It needs no store, and it is
 version-matched to the build that prints it.
 
 ## License
 
-`smut` is free software under the GNU General Public License, version 3
+`receptacle` is free software under the GNU General Public License, version 3
 (GPL-3.0-only): you may redistribute it and/or modify it under those terms, and
 it comes with no warranty. See
-[the licence text](https://github.com/davidlee/smut/blob/main/LICENSE) for the
+[the licence text](https://github.com/davidlee/receptacle/blob/main/LICENSE) for the
 full text.

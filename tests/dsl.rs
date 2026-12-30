@@ -1,4 +1,4 @@
-//! SL-010 PHASE-01: `smut q`'s compiler, from outside the crate.
+//! SL-010 PHASE-01: `receptacle q`'s compiler, from outside the crate.
 //!
 //! One spine runs through this file: **a line of words equals the specification
 //! it denotes.** Each case compiles a printed line and compares the object — and
@@ -10,21 +10,21 @@
 //! Nothing here opens a store: `compile` is a pure function of the line it is
 //! handed, and a case that needed a directory would be testing the verb.
 
-use serde_json::{Value, json};
-use smut::dsl::{self, Flags, Line};
-use smut::error::Reject;
-use smut::learn::{
+use receptacle::dsl::{self, Flags, Line};
+use receptacle::error::Reject;
+use receptacle::learn::{
     EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP, EXAMPLE_KEEP_Q,
     EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
 };
-use smut::spec::{self, Spec};
+use receptacle::spec::{self, Spec};
+use serde_json::{Value, json};
 
 /// The one sentence a `{`-led word earns, whichever escape it meant: the check is
 /// the first character alone, so a JSON specification and a `{`-led id are refused
 /// alike (DEC-036, DEC-039, DEC-045).
 const JSON_OPERAND_SENTENCE: &str = "a word beginning with { is not read as a token: a JSON specification goes after -j, and an id after --from=";
 
-/// The `(tokens, flags)` a printed `smut q` line denotes.
+/// The `(tokens, flags)` a printed `receptacle q` line denotes.
 ///
 /// The guide prints one argument line per recipe, so a whitespace split plus the
 /// flag table is the whole conversion: `--name=value` and `--name value` are the
@@ -152,7 +152,7 @@ fn a_line_of_words_equals_the_specification_it_denotes() {
         json!({
             "from": ["q-query", "q-other"],
             "where": {"status": {"$eq": "open"}},
-            "select": ["smut_id"],
+            "select": ["rec_id"],
         }),
     );
 
@@ -509,7 +509,7 @@ fn a_flag_sets_the_key_it_names() {
 
     // `--ids` is DEC-041's shorthand for the single-field projection.
     equals("--select a,b", json!({"select": ["a", "b"]}));
-    equals("--ids", json!({"select": ["smut_id"]}));
+    equals("--ids", json!({"select": ["rec_id"]}));
 
     // A sort key's direction defaults to `asc`, and the emitted entry spells it
     // out rather than leaving the key ambiguous.
@@ -623,11 +623,11 @@ fn every_refusal_names_what_was_typed_and_never_a_field_it_invented() {
         (r#"{"where":{"status":"open"}}"#, JSON_OPERAND_SENTENCE),
         (
             "--limit all",
-            "the limit is a positive number and has no unlimited spelling; use smut get to read everything",
+            "the limit is a positive number and has no unlimited spelling; use receptacle get to read everything",
         ),
         (
             "--ids --select title",
-            "--ids is select smut_id; it cannot also be given --select",
+            "--ids is select rec_id; it cannot also be given --select",
         ),
         (
             "--depth 2",
@@ -836,6 +836,6 @@ fn numeric_flags_are_read_by_the_same_value_rule_as_a_token() {
     // and reading everything is `get`'s work.
     assert_eq!(
         refused("--limit all").to_string(),
-        "the limit is a positive number and has no unlimited spelling; use smut get to read everything"
+        "the limit is a positive number and has no unlimited spelling; use receptacle get to read everything"
     );
 }

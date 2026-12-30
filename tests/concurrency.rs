@@ -16,11 +16,11 @@ use std::process::{Child, Output, Stdio};
 
 use serde_json::{Value, json};
 
-use smut::declare::{Entities, WriteSet};
-use smut::error::Reject;
-use smut::id::{Id, IdSource, Occupied};
-use smut::store::journal::{COMMIT_STATE, MANIFEST_FORMAT_VERSION};
-use smut::store::{
+use receptacle::declare::{Entities, WriteSet};
+use receptacle::error::Reject;
+use receptacle::id::{Id, IdSource, Occupied};
+use receptacle::store::journal::{COMMIT_STATE, MANIFEST_FORMAT_VERSION};
+use receptacle::store::{
     Command, Computed, INDEX_BASENAME, JOURNAL_STATES, LOCK_BASENAME, MANIFEST_BASENAME,
     STORE_DIRECTORY, Snapshot,
 };
@@ -47,7 +47,7 @@ const FREE: &str = "parent-second";
 
 /// This file's listings and reload; the scratch is `tests/common`'s.
 impl Scratch {
-    /// Every entry under `.smut/`, sorted.
+    /// Every entry under `.receptacle/`, sorted.
     fn listing(&self) -> Vec<String> {
         listing(&self.store_dir())
     }
@@ -109,7 +109,7 @@ fn named(entries: &[String], name: &str) -> Vec<String> {
 // ── VT-2 · scenario 1: two simultaneous first declarations ───────────────────
 
 /// One run of the race: two processes, both declaring an id-less entity into a
-/// directory with no `.smut/`, started so they overlap.
+/// directory with no `.receptacle/`, started so they overlap.
 fn race_attempt(attempt: usize) {
     let scratch = Scratch::new();
     let bodies = ["the first process's", "the second process's"];
@@ -216,7 +216,7 @@ fn race_attempt(attempt: usize) {
         "attempt {attempt}: the two declarations did not generate the same id"
     );
 
-    // Every stored id maps to a distinct file, and every file's `smut_id` is
+    // Every stored id maps to a distinct file, and every file's `rec_id` is
     // its index key. (`load()` refused any disagreement on the way here.)
     let mut files = Vec::new();
     for (id, basename) in snapshot.index().entries() {
@@ -229,7 +229,7 @@ fn race_attempt(attempt: usize) {
         let bytes = fs::read(scratch.store_dir().join(basename)).expect("a mapped file");
         let stored: Value = serde_json::from_slice(&bytes).expect("an entity file");
         assert_eq!(
-            stored["smut_id"],
+            stored["rec_id"],
             json!(id.as_str()),
             "attempt {attempt}: {basename}"
         );
@@ -259,7 +259,7 @@ fn termination_before_the_first_lock_acquisition_leaves_nothing_half_written() {
         &scratch,
         &[
             "declare",
-            r#"[{"smut_id":"killed-one","body":"one"},{"smut_id":"killed-two","body":"two"}]"#,
+            r#"[{"rec_id":"killed-one","body":"one"},{"rec_id":"killed-two","body":"two"}]"#,
         ],
     );
     child.kill().expect("the child is killed");
@@ -301,7 +301,7 @@ fn termination_before_the_first_lock_acquisition_leaves_nothing_half_written() {
     // The store converged: the next declaration succeeds and publishes.
     let survivor = run_in(
         &scratch,
-        &["declare", r#"{"smut_id":"survivor","body":"survives"}"#],
+        &["declare", r#"{"rec_id":"survivor","body":"survives"}"#],
     );
     assert_eq!(
         code(&survivor),
@@ -313,7 +313,7 @@ fn termination_before_the_first_lock_acquisition_leaves_nothing_half_written() {
         scratch.load().entities(),
         &Entities::from([(
             Id::new("survivor"),
-            json!({"smut_id":"survivor","body":"survives"})
+            json!({"rec_id":"survivor","body":"survives"})
         )])
     );
 }
@@ -500,14 +500,14 @@ impl Command for StalePrecheck<'_> {
 
             // The child creates the store and commits the id this pass would
             // have been free to use — the precheck is now provably stale.
-            let declaration = format!(r#"{{"smut_id":"{COLLIDING}","body":"the child's"}}"#);
+            let declaration = format!(r#"{{"rec_id":"{COLLIDING}","body":"the child's"}}"#);
             let output = run_in(self.scratch, &["declare", &declaration]);
             assert_eq!(code(&output), 0, "{}", stderr(&output));
             assert_eq!(envelope(&output)["counts"], counts(1, 0, 0));
 
             return Ok(Computed {
                 write_set: WriteSet {
-                    put: vec![json!({ "smut_id": COLLIDING, "body": "the parent's" })],
+                    put: vec![json!({ "rec_id": COLLIDING, "body": "the parent's" })],
                     remove: Vec::new(),
                 },
                 value: format!("precheck:{COLLIDING}"),
@@ -524,7 +524,7 @@ impl Command for StalePrecheck<'_> {
 
         Ok(Computed {
             write_set: WriteSet {
-                put: vec![json!({ "smut_id": id, "body": "the parent's" })],
+                put: vec![json!({ "rec_id": id, "body": "the parent's" })],
                 remove: Vec::new(),
             },
             value: format!("authoritative:{id}"),
@@ -563,11 +563,11 @@ fn stale_empty_snapshot_precheck() {
         &Entities::from([
             (
                 Id::new(COLLIDING),
-                json!({ "smut_id": COLLIDING, "body": "the child's" })
+                json!({ "rec_id": COLLIDING, "body": "the child's" })
             ),
             (
                 Id::new(FREE),
-                json!({ "smut_id": FREE, "body": "the parent's" })
+                json!({ "rec_id": FREE, "body": "the parent's" })
             ),
         ])
     );

@@ -1,17 +1,17 @@
 //! The conventions command, from outside the process (§9.1–§9.3, §13.3
 //! scenario 5).
 //!
-//! `smut conventions` is pure text: one shipped set, printed as a listing or as
+//! `receptacle conventions` is pure text: one shipped set, printed as a listing or as
 //! the body below its frontmatter, plus a pipeable declaration of that same
 //! body. The tests below pin the surface a caller can observe — the listing's
 //! one line, the prose's eight items, the refusals' exit code and words, the
-//! seed's fixed public id carried under its structural `smut_id`, its title,
+//! seed's fixed public id carried under its structural `rec_id`, its title,
 //! which is the file's own heading, and the crate's version — and the two things
 //! the command must *not* do: open a store, and lose an amendment silently on
 //! re-install.
 //!
 //! The last section answers where a set comes from: the project's
-//! `.config/smut`, then the config home, then the binary, with the first layer
+//! `.config/receptacle`, then the config home, then the binary, with the first layer
 //! holding a name the set in force. Those rows spawn the binary in a working
 //! directory of the fixture's choosing under a `$HOME` and `$XDG_CONFIG_HOME`
 //! the scratch makes, so none of them depends on the machine's own sets.
@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, counts, run, smut};
+use common::{Ran, Scratch, counts, receptacle, run};
 
 /// The shipped set's file, as this tree holds it: its frontmatter and its body.
 ///
@@ -127,27 +127,34 @@ impl Scratch {
     }
 
     /// The project layer of `repository`, created:
-    /// `<repository>/.config/smut/conventions`.
+    /// `<repository>/.config/receptacle/conventions`.
     fn project_sets(&self, repository: &Path) -> PathBuf {
-        let path = repository.join(".config").join("smut").join("conventions");
+        let path = repository
+            .join(".config")
+            .join("receptacle")
+            .join("conventions");
         fs::create_dir_all(&path).expect("a project layer directory");
 
         path
     }
 
     /// The layer this scratch's `$XDG_CONFIG_HOME` names, created:
-    /// `<config-home>/smut/conventions`.
+    /// `<config-home>/receptacle/conventions`.
     fn user_sets(&self) -> PathBuf {
-        let path = self.config_home().join("smut").join("conventions");
+        let path = self.config_home().join("receptacle").join("conventions");
         fs::create_dir_all(&path).expect("a user layer directory");
 
         path
     }
 
     /// The layer a home read as a config home would name, created:
-    /// `<home>/.config/smut/conventions`.
+    /// `<home>/.config/receptacle/conventions`.
     fn home_sets(&self) -> PathBuf {
-        let path = self.home().join(".config").join("smut").join("conventions");
+        let path = self
+            .home()
+            .join(".config")
+            .join("receptacle")
+            .join("conventions");
         fs::create_dir_all(&path).expect("a home's config layer directory");
 
         path
@@ -187,7 +194,7 @@ impl Scratch {
 
 /// The seed, as the binary prints it: the declaration a caller pipes on.
 fn seed(scratch: &Scratch) -> String {
-    let printed = smut(scratch, &["conventions", "hygiene", "--format", "json"]);
+    let printed = receptacle(scratch, &["conventions", "hygiene", "--format", "json"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
 
     printed.stdout
@@ -199,7 +206,7 @@ fn seed(scratch: &Scratch) -> String {
 fn the_bare_command_lists_exactly_one_set_on_one_line() {
     let scratch = Scratch::new();
 
-    let listed = smut(&scratch, &["conventions"]);
+    let listed = receptacle(&scratch, &["conventions"]);
 
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(listed.stderr, "", "a listing says nothing on stderr");
@@ -246,7 +253,7 @@ fn the_bare_command_lists_exactly_one_set_on_one_line() {
 fn a_named_set_prints_the_body_verbatim() {
     let scratch = Scratch::new();
 
-    let printed = smut(&scratch, &["conventions", "hygiene"]);
+    let printed = receptacle(&scratch, &["conventions", "hygiene"]);
 
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(printed.stderr, "");
@@ -274,10 +281,10 @@ fn a_named_set_prints_the_body_verbatim() {
     // The set tells the reader which id a re-install will overwrite, so that id
     // must be the one the seed actually emits: a renamed set whose prose still
     // named the old id would send the reader to an entity nothing updates.
-    let seed = smut(&scratch, &["conventions", "hygiene", "--format", "json"]).json();
-    let id = seed["smut_id"]
+    let seed = receptacle(&scratch, &["conventions", "hygiene", "--format", "json"]).json();
+    let id = seed["rec_id"]
         .as_str()
-        .expect("the seed names its entity in smut_id");
+        .expect("the seed names its entity in rec_id");
     assert!(
         printed.stdout.contains(id),
         "the printed set names the id the seed emits ({id})"
@@ -299,7 +306,7 @@ fn a_named_set_prints_the_body_verbatim() {
 fn the_seed_title_is_the_heading_verbatim() {
     let scratch = Scratch::new();
 
-    let declaration = smut(&scratch, &["conventions", "hygiene", "--format", "json"]).json();
+    let declaration = receptacle(&scratch, &["conventions", "hygiene", "--format", "json"]).json();
     let title = declaration["title"]
         .as_str()
         .expect("the seed carries a title");
@@ -324,7 +331,7 @@ fn the_seed_title_is_the_heading_verbatim() {
 fn an_unknown_name_still_exits_two() {
     let scratch = Scratch::new();
 
-    let refused = smut(&scratch, &["conventions", "nonsense"]);
+    let refused = receptacle(&scratch, &["conventions", "nonsense"]);
 
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     assert_eq!(refused.stdout, "", "a refusal prints no success text");
@@ -351,7 +358,7 @@ fn an_unknown_name_still_exits_two() {
 fn the_deferred_epistemic_records_set_is_refused_rather_than_half_shipped() {
     let scratch = Scratch::new();
 
-    let refused = smut(&scratch, &["conventions", "epistemic-records"]);
+    let refused = receptacle(&scratch, &["conventions", "epistemic-records"]);
 
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     assert_eq!(refused.stdout, "");
@@ -380,8 +387,8 @@ fn format_text_is_identical_to_no_flag_at_all() {
     ];
 
     for (plain, spelled) in cases {
-        let without = smut(&scratch, plain);
-        let with = smut(&scratch, spelled);
+        let without = receptacle(&scratch, plain);
+        let with = receptacle(&scratch, spelled);
 
         assert_eq!(without.code, with.code, "{}", with.stderr);
         assert_eq!(without.stdout, with.stdout);
@@ -394,7 +401,7 @@ fn format_text_is_identical_to_no_flag_at_all() {
 fn json_without_a_name_is_still_a_usage_error() {
     let scratch = Scratch::new();
 
-    let refused = smut(&scratch, &["conventions", "--format", "json"]);
+    let refused = receptacle(&scratch, &["conventions", "--format", "json"]);
 
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     assert_eq!(refused.stdout, "", "no seed is printed for a listing");
@@ -418,7 +425,7 @@ fn an_unknown_format_is_still_refused_before_the_operand() {
     let scratch = Scratch::new();
 
     for format in ["dot", "yaml", "JSON", "markdown"] {
-        let refused = smut(&scratch, &["conventions", "nonsense", "--format", format]);
+        let refused = receptacle(&scratch, &["conventions", "nonsense", "--format", format]);
 
         assert_eq!(refused.code, 2, "{format}: {}", refused.stderr);
         assert_eq!(refused.stdout, "", "{format} prints nothing");
@@ -441,7 +448,7 @@ fn an_unknown_format_is_still_refused_before_the_operand() {
 fn the_seed_key_set_is_six_names() {
     let scratch = Scratch::new();
 
-    let printed = smut(&scratch, &["conventions", "hygiene", "--format", "json"]);
+    let printed = receptacle(&scratch, &["conventions", "hygiene", "--format", "json"]);
 
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(printed.stderr, "");
@@ -458,7 +465,7 @@ fn the_seed_key_set_is_six_names() {
 
     let seed = printed.json();
 
-    assert_eq!(seed["smut_id"], json!("conventions-hygiene"));
+    assert_eq!(seed["rec_id"], json!("conventions-hygiene"));
     assert_eq!(seed["type"], json!("convention"));
     assert_eq!(
         seed["version"],
@@ -475,7 +482,7 @@ fn the_seed_key_set_is_six_names() {
         json!(body()),
         "the body is the file below its frontmatter, not an inline copy of it"
     );
-    // Structural identity is the `smut_id` member — so an ordinary `id` field
+    // Structural identity is the `rec_id` member — so an ordinary `id` field
     // here would be data the seed does not carry, not a second spelling of the
     // same identity. The key list pins both: six names, and `id` is not one.
     let fields: Vec<&str> = seed
@@ -487,8 +494,8 @@ fn the_seed_key_set_is_six_names() {
 
     assert_eq!(
         fields,
-        ["body", "smut_id", "source", "title", "type", "version"],
-        "the seed supplies exactly smut_id, type, version, source, title and body — six names, \
+        ["body", "rec_id", "source", "title", "type", "version"],
+        "the seed supplies exactly rec_id, type, version, source, title and body — six names, \
          and no second spelling of identity: {seed}"
     );
 }
@@ -499,7 +506,7 @@ fn the_seed_key_set_is_six_names() {
 fn the_seed_is_one_compact_line() {
     let scratch = Scratch::new();
 
-    let printed = smut(&scratch, &["conventions", "hygiene", "--format", "json"]);
+    let printed = receptacle(&scratch, &["conventions", "hygiene", "--format", "json"]);
 
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(printed.stderr, "");
@@ -527,9 +534,9 @@ fn the_seed_is_one_compact_line() {
         printed.stdout
     );
 
-    // The whole line, field order included: `smut_id` is hoisted and the rest
+    // The whole line, field order included: `rec_id` is hoisted and the rest
     // print lexically, so the printer's documented order for a seed is
-    // `smut_id, body, source, title, type, version`. One equality pins the
+    // `rec_id, body, source, title, type, version`. One equality pins the
     // order, the compactness and the single newline together, so a reordering
     // that leaves the JSON valid reddens here.
     let quoted = |text: &str| Value::String(text.to_owned()).to_string();
@@ -537,7 +544,7 @@ fn the_seed_is_one_compact_line() {
     assert_eq!(
         printed.stdout,
         format!(
-            "{{\"smut_id\":\"conventions-hygiene\",\"body\":{},\"source\":\"conventions/hygiene.md\",\"title\":{},\"type\":\"convention\",\"version\":{}}}\n",
+            "{{\"rec_id\":\"conventions-hygiene\",\"body\":{},\"source\":\"conventions/hygiene.md\",\"title\":{},\"type\":\"convention\",\"version\":{}}}\n",
             quoted(&body()),
             quoted(&heading()),
             quoted(env!("CARGO_PKG_VERSION")),
@@ -561,7 +568,7 @@ fn the_command_still_creates_no_store() {
         vec!["conventions", "hygiene", "--format", "json"],
         vec!["conventions", "hygiene", "--format", "text"],
     ] {
-        let ran = smut(&scratch, &arguments);
+        let ran = receptacle(&scratch, &arguments);
 
         assert_eq!(ran.code, 0, "{arguments:?}: {}", ran.stderr);
         assert!(
@@ -575,20 +582,23 @@ fn the_command_still_creates_no_store() {
     // disk, and the command that would read a store refusing for its absence
     // rather than for corruption. The message is what discriminates a store that
     // was never written from one this suite cannot see.
-    let refused = smut(&scratch, &["get", "conventions-hygiene"]);
+    let refused = receptacle(&scratch, &["get", "conventions-hygiene"]);
     assert_eq!(refused.code, 1, "{}", refused.stderr);
     assert_eq!(refused.stdout, "", "a refusal prints no entity");
     assert_eq!(
         refused.stderr,
-        format!("smut: no store at {}\n", scratch.store_dir().display()),
+        format!(
+            "receptacle: no store at {}\n",
+            scratch.store_dir().display()
+        ),
         "the store no conventions run created is absent, not corrupt"
     );
 
     // A path where a store would be, holding something no snapshot can read.
     // Every command that opened it would exit 1; conventions answers anyway.
-    fs::write(scratch.store_dir(), b"not a store\n").expect("a decoy path at .smut");
+    fs::write(scratch.store_dir(), b"not a store\n").expect("a decoy path at .receptacle");
 
-    let printed = smut(&scratch, &["conventions", "hygiene"]);
+    let printed = receptacle(&scratch, &["conventions", "hygiene"]);
     assert_eq!(
         printed.code, 0,
         "the command never opens a store: {}",
@@ -607,7 +617,7 @@ fn the_command_still_creates_no_store() {
 fn the_prose_carries_the_eight_items_including_retracted_versus_superseded() {
     let scratch = Scratch::new();
 
-    let printed = smut(&scratch, &["conventions", "hygiene"]);
+    let printed = receptacle(&scratch, &["conventions", "hygiene"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
 
     let numbered: Vec<&str> = printed
@@ -652,7 +662,7 @@ fn the_prose_carries_the_eight_items_including_retracted_versus_superseded() {
 fn the_prose_says_the_seeded_body_is_advice_and_points_at_the_guide() {
     let scratch = Scratch::new();
 
-    let printed = smut(&scratch, &["conventions", "hygiene"]);
+    let printed = receptacle(&scratch, &["conventions", "hygiene"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
 
     let prose = &printed.stdout;
@@ -667,7 +677,7 @@ fn the_prose_says_the_seeded_body_is_advice_and_points_at_the_guide() {
         "and names the field it replaces: {prose:?}"
     );
     assert!(
-        prose.contains("smut learn"),
+        prose.contains("receptacle learn"),
         "the printed set points at the guide for the recipe: {prose:?}"
     );
     assert!(
@@ -702,7 +712,7 @@ fn the_seed_declares_once_and_a_second_install_updates_the_same_entity() {
         second.stdout
     );
 
-    let fetched = smut(&scratch, &["query", r#"{"from":"conventions-hygiene"}"#]);
+    let fetched = receptacle(&scratch, &["query", r#"{"from":"conventions-hygiene"}"#]);
     assert_eq!(fetched.code, 0, "{}", fetched.stderr);
     assert_eq!(
         fetched.json()["objects"].as_array().expect("objects").len(),
@@ -710,7 +720,7 @@ fn the_seed_declares_once_and_a_second_install_updates_the_same_entity() {
         "the fixed id means one entity, however many times the pipe runs"
     );
     assert_eq!(
-        fetched.json()["objects"][0]["smut_id"],
+        fetched.json()["objects"][0]["rec_id"],
         json!("conventions-hygiene"),
         "the one entity is stored under the seed's structural identity: {}",
         fetched.stdout
@@ -727,11 +737,11 @@ fn a_second_install_reports_the_body_it_replaced() {
 
     // The operator amends the stored copy in place and adds a field the seed
     // has never heard of.
-    let amended = smut(
+    let amended = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"conventions-hygiene","body":"Our house rule: one label per relation.","owner":"ops"}"#,
+            r#"{"rec_id":"conventions-hygiene","body":"Our house rule: one label per relation.","owner":"ops"}"#,
         ],
     );
     assert_eq!(amended.code, 0, "{}", amended.stderr);
@@ -746,7 +756,7 @@ fn a_second_install_reports_the_body_it_replaced() {
     let previous = &reply["previous"][0];
     assert_eq!(reply["counts"], counts(0, 0, 1));
     assert_eq!(
-        previous["smut_id"],
+        previous["rec_id"],
         json!("conventions-hygiene"),
         "`previous` is the entity as it stood before the batch, identity included: {}",
         reinstalled.stdout
@@ -763,7 +773,7 @@ fn a_second_install_reports_the_body_it_replaced() {
         "previous is the whole entity as it stood before the batch"
     );
 
-    let fetched = smut(&scratch, &["get", "conventions-hygiene"]);
+    let fetched = receptacle(&scratch, &["get", "conventions-hygiene"]);
     assert_eq!(fetched.code, 0, "{}", fetched.stderr);
     let stored = &fetched.json()["objects"][0];
 
@@ -786,11 +796,11 @@ fn compact_omits_the_previous_body_the_re_install_replaced() {
 
     let installed = run(&scratch, &["declare"], Some(&seed));
     assert_eq!(installed.code, 0, "{}", installed.stderr);
-    let amended = smut(
+    let amended = receptacle(
         &scratch,
         &[
             "declare",
-            r#"{"smut_id":"conventions-hygiene","body":"Draft."}"#,
+            r#"{"rec_id":"conventions-hygiene","body":"Draft."}"#,
         ],
     );
     assert_eq!(amended.code, 0, "{}", amended.stderr);
@@ -887,7 +897,7 @@ const USER_VERSIONED_HYGIENE_BODY: &str = "\
 
 user advice: this copy is a later release of the same advice.";
 
-/// A set in a home's `.config/smut`, which is no layer while
+/// A set in a home's `.config/receptacle`, which is no layer while
 /// `$XDG_CONFIG_HOME` points elsewhere.
 const HOME_HYGIENE: &str = "\
 ---
@@ -928,7 +938,8 @@ fn the_seed_names_its_source_and_the_authors_version() {
         PROJECT_VERSIONED_HYGIENE,
     );
 
-    let printed = scratch.smut_in(&repository, &["conventions", "hygiene", "--format", "json"]);
+    let printed =
+        scratch.receptacle_in(&repository, &["conventions", "hygiene", "--format", "json"]);
 
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(printed.stderr, "", "a seed is no diagnostic");
@@ -936,7 +947,7 @@ fn the_seed_names_its_source_and_the_authors_version() {
     let declaration = printed.json();
 
     assert_eq!(
-        declaration["smut_id"],
+        declaration["rec_id"],
         json!("conventions-hygiene"),
         "the id is fixed and layer-blind: {}",
         printed.stdout
@@ -999,9 +1010,10 @@ fn the_source_is_the_same_at_every_layer() {
     // user layer is the only file layer this declaration can come from.
     scratch.assert_no_repository_above(&work);
 
-    let from_project = scratch.smut_in(&inside, &["conventions", "hygiene", "--format", "json"]);
+    let from_project =
+        scratch.receptacle_in(&inside, &["conventions", "hygiene", "--format", "json"]);
     assert_eq!(from_project.code, 0, "{}", from_project.stderr);
-    let from_user = scratch.smut_in(&work, &["conventions", "hygiene", "--format", "json"]);
+    let from_user = scratch.receptacle_in(&work, &["conventions", "hygiene", "--format", "json"]);
     assert_eq!(from_user.code, 0, "{}", from_user.stderr);
 
     let project_seed = from_project.json();
@@ -1035,18 +1047,18 @@ fn the_source_is_the_same_at_every_layer() {
     );
     // The two exact bodies and the two exact versions above are what make the
     // identical strings below a rule rather than a coincidence: the two replies
-    // provably read two different files, so a shared `source` and `smut_id`
+    // provably read two different files, so a shared `source` and `rec_id`
     // cannot come from a shared file.
 
     // … and one id and one source for both, because neither names a layer.
     assert_eq!(
-        project_seed["smut_id"],
+        project_seed["rec_id"],
         json!("conventions-hygiene"),
         "the fixed id does not name the project layer: {}",
         from_project.stdout
     );
     assert_eq!(
-        user_seed["smut_id"],
+        user_seed["rec_id"],
         json!("conventions-hygiene"),
         "the user layer declares under the same fixed id: {}",
         from_user.stdout
@@ -1073,9 +1085,9 @@ fn the_prose_and_the_seed_agree_on_the_body() {
         PROJECT_VERSIONED_HYGIENE,
     );
 
-    let prose = scratch.smut_in(&repository, &["conventions", "hygiene"]);
+    let prose = scratch.receptacle_in(&repository, &["conventions", "hygiene"]);
     assert_eq!(prose.code, 0, "{}", prose.stderr);
-    let seed = scratch.smut_in(&repository, &["conventions", "hygiene", "--format", "json"]);
+    let seed = scratch.receptacle_in(&repository, &["conventions", "hygiene", "--format", "json"]);
     assert_eq!(seed.code, 0, "{}", seed.stderr);
 
     // A re-introduced heading or an appended footer would make these two bodies
@@ -1110,7 +1122,7 @@ fn the_project_set_beats_the_user_set_beats_the_binary() {
     let user = scratch.set(&scratch.user_sets(), "hygiene", USER_HYGIENE);
     let inside = scratch.sub(&repository, "sub");
 
-    let printed = scratch.smut_in(&inside, &["conventions", "hygiene"]);
+    let printed = scratch.receptacle_in(&inside, &["conventions", "hygiene"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(printed.stderr, "");
     assert_eq!(
@@ -1118,7 +1130,7 @@ fn the_project_set_beats_the_user_set_beats_the_binary() {
         "the nearest layer's body, below its frontmatter, plus exactly one newline"
     );
 
-    let listed = scratch.smut_in(&inside, &["conventions"]);
+    let listed = scratch.receptacle_in(&inside, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
 
     let rows: Vec<Vec<&str>> = listed
@@ -1192,7 +1204,7 @@ fn a_set_that_exists_only_in_the_config_home_resolves() {
     let work = scratch.dir("work");
     scratch.assert_no_repository_above(&work);
 
-    let printed = scratch.smut_in(&work, &["conventions", "mine"]);
+    let printed = scratch.receptacle_in(&work, &["conventions", "mine"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(printed.stderr, "");
     // The file has no frontmatter, so its body is the whole of it: a reader that
@@ -1202,7 +1214,7 @@ fn a_set_that_exists_only_in_the_config_home_resolves() {
         "the config home's set, printed as prose"
     );
 
-    let listed = scratch.smut_in(&work, &["conventions"]);
+    let listed = scratch.receptacle_in(&work, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     // The third field is `-` because the fixture declares no summary: a set that
     // declares none is still in force and still has a row.
@@ -1227,7 +1239,7 @@ fn the_walk_up_finds_the_repositorys_set() {
     scratch.set(&scratch.project_sets(&repository), "mine", MINE);
     let inside = scratch.sub(&scratch.sub(&repository, "sub"), "dir");
 
-    let printed = scratch.smut_in(&inside, &["conventions", "mine"]);
+    let printed = scratch.receptacle_in(&inside, &["conventions", "mine"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(printed.stderr, "");
     assert_eq!(
@@ -1245,7 +1257,7 @@ fn a_worktree_is_a_repository() {
     let mine = scratch.set(&scratch.project_sets(&tree), "mine", MINE);
     let inside = scratch.sub(&tree, "src");
 
-    let printed = scratch.smut_in(&inside, &["conventions", "mine"]);
+    let printed = scratch.receptacle_in(&inside, &["conventions", "mine"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(printed.stderr, "");
     assert_eq!(
@@ -1253,7 +1265,7 @@ fn a_worktree_is_a_repository() {
         "the worktree's own set, found through a `.git` regular file"
     );
 
-    let listed = scratch.smut_in(&inside, &["conventions"]);
+    let listed = scratch.receptacle_in(&inside, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(
         listed.stdout,
@@ -1280,7 +1292,7 @@ fn the_walk_stops_at_the_repository() {
     fs::create_dir_all(repository.join(".git")).expect("a repository's .git directory");
     let inside = scratch.sub(&repository, "sub");
 
-    let listed = scratch.smut_in(&inside, &["conventions"]);
+    let listed = scratch.receptacle_in(&inside, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
 
     let rows: Vec<Vec<&str>> = listed
@@ -1335,7 +1347,7 @@ fn no_repository_means_the_cwd_and_no_walk_up() {
     let own = scratch.set(&scratch.project_sets(&leaf), "own", OWN);
     scratch.set(&scratch.project_sets(scratch.path()), "parent", PARENT);
 
-    let listed = scratch.smut_in(&leaf, &["conventions"]);
+    let listed = scratch.receptacle_in(&leaf, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(
         listed.stdout,
@@ -1347,7 +1359,7 @@ fn no_repository_means_the_cwd_and_no_walk_up() {
         "the leaf's own file is the whole project layer, and the parent's is not listed"
     );
 
-    let refused = scratch.smut_in(&leaf, &["conventions", "parent"]);
+    let refused = scratch.receptacle_in(&leaf, &["conventions", "parent"]);
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     assert_eq!(refused.stdout, "", "a refusal prints no prose");
     assert!(
@@ -1378,7 +1390,7 @@ fn a_broken_project_set_shadows_a_good_user_set() {
     let user = scratch.set(&scratch.user_sets(), "hygiene", USER_HYGIENE);
     let inside = scratch.sub(&repository, "sub");
 
-    let refused = scratch.smut_in(&inside, &["conventions", "hygiene"]);
+    let refused = scratch.receptacle_in(&inside, &["conventions", "hygiene"]);
     assert_eq!(refused.code, 1, "{}", refused.stderr);
     assert_eq!(refused.stdout, "", "a refusal prints no prose");
     assert!(
@@ -1409,7 +1421,7 @@ fn a_broken_project_set_shadows_a_good_user_set() {
     // The same fixture, listed: the user's copy is still behind the broken
     // nearer file and says so, rather than being promoted into force by a
     // failure it had no part in.
-    let listed = scratch.smut_in(&inside, &["conventions"]);
+    let listed = scratch.receptacle_in(&inside, &["conventions"]);
     assert_eq!(
         listed.code, 0,
         "a listing reports and succeeds: {}",
@@ -1438,7 +1450,7 @@ fn a_failed_row_behind_a_working_one_keeps_its_reason() {
     let user = scratch.set(&scratch.user_sets(), "hygiene", SILENT);
     let inside = scratch.sub(&repository, "sub");
 
-    let listed = scratch.smut_in(&inside, &["conventions"]);
+    let listed = scratch.receptacle_in(&inside, &["conventions"]);
     assert_eq!(
         listed.code, 0,
         "a listing reports and succeeds: {}",
@@ -1482,7 +1494,7 @@ fn an_absent_layer_is_not_an_error() {
     // repository of its own and redden this fixture for a reason it is not about.
     scratch.assert_no_repository_above(&work);
 
-    let listed = scratch.smut_in(&work, &["conventions"]);
+    let listed = scratch.receptacle_in(&work, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(listed.stderr, "", "an absent layer is not a diagnostic");
     assert_eq!(
@@ -1491,7 +1503,7 @@ fn an_absent_layer_is_not_an_error() {
         "no project and no user layer contribute no row and no failure"
     );
 
-    let printed = scratch.smut_in(&work, &["conventions", "hygiene"]);
+    let printed = scratch.receptacle_in(&work, &["conventions", "hygiene"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(
         printed.stdout,
@@ -1512,11 +1524,11 @@ fn an_unreadable_layer_exits_one() {
     // directory below it cannot be read as one. Portable and root-proof: a
     // mode-000 directory still opens for a root process, and that row is IMP-020's.
     fs::create_dir_all(scratch.config_home()).expect("a config home");
-    let root = scratch.config_home().join("smut");
+    let root = scratch.config_home().join("receptacle");
     fs::write(&root, b"not a directory\n").expect("a file where the user layer root belongs");
     let unreachable = root.join("conventions");
 
-    let refused = scratch.smut_in(&work, &["conventions"]);
+    let refused = scratch.receptacle_in(&work, &["conventions"]);
     assert_eq!(refused.code, 1, "{}", refused.stderr);
     assert_eq!(refused.stdout, "", "a refusal prints no listing at all");
     assert!(
@@ -1542,7 +1554,7 @@ fn a_bare_markdown_file_lists_with_a_dash() {
     scratch.assert_no_repository_above(&work);
     let mine = scratch.set(&scratch.project_sets(&work), "mine", MINE);
 
-    let listed = scratch.smut_in(&work, &["conventions"]);
+    let listed = scratch.receptacle_in(&work, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(
         listed.stdout,
@@ -1564,7 +1576,7 @@ fn the_listing_reports_a_broken_file_and_succeeds() {
     scratch.assert_no_repository_above(&work);
     let broken = scratch.set(&scratch.user_sets(), "hygiene", SILENT);
 
-    let listed = scratch.smut_in(&work, &["conventions"]);
+    let listed = scratch.receptacle_in(&work, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(
         listed.stderr, "",
@@ -1599,27 +1611,30 @@ fn the_two_roots_disagree_on_purpose() {
     scratch.set(&scratch.project_sets(&repository), "mine", MINE);
     let inside = scratch.sub(&scratch.sub(&repository, "sub"), "dir");
 
-    let printed = scratch.smut_in(&inside, &["conventions", "mine"]);
+    let printed = scratch.receptacle_in(&inside, &["conventions", "mine"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
     assert_eq!(
         printed.stdout, MINE,
         "the advice walks up to the repository from sub/dir"
     );
 
-    // The same cwd, the other root: a store is data placed at `<cwd>/.smut` and
+    // The same cwd, the other root: a store is data placed at `<cwd>/.receptacle` and
     // nothing above the cwd is read (DEC-004).
-    let refused = scratch.smut_in(&inside, &["get", "conventions-hygiene"]);
+    let refused = scratch.receptacle_in(&inside, &["get", "conventions-hygiene"]);
     assert_eq!(refused.code, 1, "{}", refused.stderr);
     assert_eq!(refused.stdout, "", "an absent store prints no entity");
     assert_eq!(
         refused.stderr,
-        format!("smut: no store at {}\n", inside.join(".smut").display()),
+        format!(
+            "receptacle: no store at {}\n",
+            inside.join(".receptacle").display()
+        ),
         "the store root is the cwd alone, so the repository's sets are no store"
     );
     assert!(
-        !inside.join(".smut").exists(),
+        !inside.join(".receptacle").exists(),
         "and the failed read created nothing beside the cwd: {}",
-        inside.join(".smut").display()
+        inside.join(".receptacle").display()
     );
 }
 
@@ -1654,7 +1669,7 @@ fn dash_c_finds_the_project_layer_of_the_named_directory() {
     let outside = scratch.dir("outside");
     scratch.assert_no_repository_above(&outside);
 
-    let printed = scratch.smut_in(
+    let printed = scratch.receptacle_in(
         &outside,
         &[
             "-C",

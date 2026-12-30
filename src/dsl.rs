@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 
 use crate::error::Reject;
 
-/// One `smut q` argument line, already lexed by the shell and cut into flags by
+/// One `receptacle q` argument line, already lexed by the shell and cut into flags by
 /// clap.
 pub struct Line<'a> {
     /// The bare positional words, in source order.
@@ -30,7 +30,7 @@ pub struct Line<'a> {
     pub flags: Flags,
 }
 
-/// The flags `smut q` accepts: one per promoted specification key, plus five
+/// The flags `receptacle q` accepts: one per promoted specification key, plus five
 /// shorthands.
 ///
 /// The numeric and enumeration flags arrive as text, so that no numeric refusal is
@@ -48,7 +48,7 @@ pub struct Flags {
     pub budget: Option<String>,
     /// `--select`: the fields to project.
     pub select: Option<String>,
-    /// `--ids`: project `smut_id` alone, which is `select: ["smut_id"]`.
+    /// `--ids`: project `rec_id` alone, which is `select: ["rec_id"]`.
     pub ids: bool,
     /// `--order`: the sort keys, each with an optional direction.
     pub order: Option<String>,
@@ -161,7 +161,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         // projection is `--ids`'s alone: DEC-041's shape, which the guide's recipes use.
         spec.insert(
             "select".to_owned(),
-            Value::Array(vec![Value::String("smut_id".to_owned())]),
+            Value::Array(vec![Value::String("rec_id".to_owned())]),
         );
     }
 
@@ -177,7 +177,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     if let Some(raw) = &flags.limit {
         // There is no unlimited limit to read: the parsed `Limit` has no
         // user-reachable unlimited form (DEC-001 rule 4), and reading everything is
-        // `smut get`'s work.
+        // `receptacle get`'s work.
         if raw == "all" {
             return Err(Reject::UnreachableLimit);
         }
@@ -561,7 +561,7 @@ impl Filter {
 
     /// Adds the `$refers` condition `--refers field=id[,id]` carries.
     ///
-    /// Ids are text and never read as JSON scalars, because a `smut_id` is always a
+    /// Ids are text and never read as JSON scalars, because a `rec_id` is always a
     /// string.
     fn add_refers(&mut self, spelled: &str) -> Result<(), Reject> {
         let (field, raw) = spelled

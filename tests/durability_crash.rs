@@ -9,7 +9,7 @@
 //! The journal's interruption evidence (§4.3–§4.5, DEC-003).
 //!
 //! Every interruption here is at a named boundary from
-//! [`smut::store::boundary::Boundary`], armed through the fault seam: an injected
+//! [`receptacle::store::boundary::Boundary`], armed through the fault seam: an injected
 //! failure for a step that returns an error, and a real abort — a child process
 //! of this test binary — for a step that stops the process. The parent then
 //! inspects what the crash left behind and requires the next command to converge
@@ -28,13 +28,15 @@ use std::process::{Command as Process, ExitStatus};
 
 use serde_json::{Value, json};
 
-use smut::declare::WriteSet;
-use smut::error::Reject;
-use smut::id::Id;
-use smut::store::boundary::Boundary;
-use smut::store::fault;
-use smut::store::journal::{COMMIT_STATE, DONE_STATE, MANIFEST_FORMAT_VERSION, PREPARE_STATE};
-use smut::store::{
+use receptacle::declare::WriteSet;
+use receptacle::error::Reject;
+use receptacle::id::Id;
+use receptacle::store::boundary::Boundary;
+use receptacle::store::fault;
+use receptacle::store::journal::{
+    COMMIT_STATE, DONE_STATE, MANIFEST_FORMAT_VERSION, PREPARE_STATE,
+};
+use receptacle::store::{
     Command, Computed, INDEX_BASENAME, LOCK_BASENAME, MANIFEST_BASENAME, STORE_DIRECTORY, Snapshot,
     Store,
 };
@@ -46,10 +48,10 @@ use common::{Scratch, entity, entity_bytes, index_bytes};
 const SIGABRT: i32 = 6;
 
 /// The environment variable that names the scenario the child runs.
-const CHILD_SCENARIO: &str = "SMUT_TEST_SCENARIO";
+const CHILD_SCENARIO: &str = "RECEPTACLE_TEST_SCENARIO";
 
 /// The environment variable that carries the store path to the child.
-const CHILD_STORE: &str = "SMUT_TEST_STORE";
+const CHILD_STORE: &str = "RECEPTACLE_TEST_STORE";
 
 /// The pre-commit store's two entity files: `alpha` and `beta`.
 const ALPHA_FILE: &str = "Ab3.json";
@@ -58,10 +60,10 @@ const BETA_FILE: &str = "Zq7.json";
 /// The uid the hand-built staging fixtures use for the entity the batch adds.
 const STAGED_UID: &str = "Fresh.json";
 
-/// The format version every older build wrote. The version-refusal fixtures name
+/// The format version the last older builds wrote. The version-refusal fixtures name
 /// it literally, so the version they claim an old document declared cannot
 /// follow the constant under test.
-const OLD_FORMAT_VERSION: u64 = 1;
+const OLD_FORMAT_VERSION: u64 = 2;
 
 /// The batch every interruption test drives: update `alpha`, add `gamma`, delete
 /// `beta` — one put on a mapped file, one on a fresh uid, one removal.
@@ -82,7 +84,7 @@ impl Scratch {
         scratch
     }
 
-    /// Every entry under `.smut/`, keyed by its relative path, with its bytes.
+    /// Every entry under `.receptacle/`, keyed by its relative path, with its bytes.
     fn tree(&self) -> BTreeMap<String, Vec<u8>> {
         tree(&self.store_dir())
     }
@@ -413,7 +415,7 @@ fn assert_pre_commit(scratch: &Scratch) {
     );
 }
 
-/// The published store: every entry under `.smut/` that is not journal state.
+/// The published store: every entry under `.receptacle/` that is not journal state.
 ///
 /// Replay effects are asserted on this, separately from what recovery did to the
 /// protocol's own staging directories and temporaries (§5).
@@ -692,7 +694,7 @@ impl Drop for Armed {
     }
 }
 
-fn failed_batch(boundary: Boundary) -> (Scratch, smut::error::Error) {
+fn failed_batch(boundary: Boundary) -> (Scratch, receptacle::error::Error) {
     let scratch = Scratch::seeded();
     let error = {
         let _armed = Armed::failing(boundary);
@@ -797,7 +799,7 @@ fn the_barrier_stages_every_put_and_the_manifest_before_the_decision() {
         .into_iter()
         .filter(|(key, _)| key.starts_with(&format!("{COMMIT_STATE}/")))
         .collect();
-    let manifest = smut::store::journal::Manifest::parse(
+    let manifest = receptacle::store::journal::Manifest::parse(
         &staged[&format!("{COMMIT_STATE}/{MANIFEST_BASENAME}")],
     )
     .expect("the staged manifest");
@@ -1357,9 +1359,9 @@ fn readable_manifest_replays() {
     assert_whole_batch(&scratch);
 }
 
-/// The documents this build actually writes declare version 2 (EX-7).
+/// The documents this build actually writes declare version 3 (EX-7).
 #[test]
-fn the_committed_manifest_and_the_published_index_carry_version_2() {
+fn the_committed_manifest_and_the_published_index_carry_version_3() {
     let scratch = Scratch::seeded();
 
     // A failure after the decision leaves the store's own committed manifest on
@@ -1383,8 +1385,8 @@ fn the_committed_manifest_and_the_published_index_carry_version_2() {
             .expect("the committed manifest"),
             MANIFEST_BASENAME,
         ),
-        2,
-        "the manifest the commit decided on declares version 2"
+        3,
+        "the manifest the commit decided on declares version 3"
     );
 
     recover(&scratch);
@@ -1394,14 +1396,14 @@ fn the_committed_manifest_and_the_published_index_carry_version_2() {
             &fs::read(scratch.store_dir().join(INDEX_BASENAME)).expect("the published index"),
             INDEX_BASENAME,
         ),
-        2,
-        "the index the commit published declares version 2"
+        3,
+        "the index the commit published declares version 3"
     );
 }
 
 /// An old index is refused by version before any other check can speak (§3, EX-3).
 #[test]
-fn a_version_1_index_is_refused_by_version_before_anything_else() {
+fn a_version_2_index_is_refused_by_version_before_anything_else() {
     let scratch = Scratch::seeded();
     fs::write(
         scratch.store_dir().join(INDEX_BASENAME),
@@ -1433,11 +1435,11 @@ fn a_version_1_index_is_refused_by_version_before_anything_else() {
     let message = error.to_string();
 
     assert!(
-        message.contains("the store index has format_version") && message.contains("1"),
+        message.contains("the store index has format_version") && message.contains("2"),
         "the refusal names the index's version and the version it found: {message}"
     );
     assert!(
-        message.contains("only 2"),
+        message.contains("only 3"),
         "the refusal names the version this build reads: {message}"
     );
     assert!(

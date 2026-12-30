@@ -32,7 +32,7 @@ pub const COMMIT_STATE: &str = JOURNAL_STATES[1];
 pub const DONE_STATE: &str = JOURNAL_STATES[2];
 
 /// The manifest format this build writes and reads (§4.7).
-pub const MANIFEST_FORMAT_VERSION: u64 = 2;
+pub const MANIFEST_FORMAT_VERSION: u64 = 3;
 
 const FORMAT_VERSION_KEY: &str = "format_version";
 const PUTS_KEY: &str = "puts";
@@ -746,7 +746,7 @@ mod tests {
             static NEXT: AtomicU64 = AtomicU64::new(0);
 
             let path = std::env::temp_dir().join(format!(
-                "smut-journal-{}-{}",
+                "receptacle-journal-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
@@ -771,12 +771,12 @@ mod tests {
             fs::write(directory.join(crate::store::LOCK_BASENAME), b"").expect("the lock");
             fs::write(
                 directory.join("Ab3.json"),
-                entity_bytes(json!({"smut_id": "alpha", "body": "first"})),
+                entity_bytes(json!({"rec_id": "alpha", "body": "first"})),
             )
             .expect("alpha's file");
             fs::write(
                 directory.join("Zq7.json"),
-                entity_bytes(json!({"smut_id": "beta", "body": "second"})),
+                entity_bytes(json!({"rec_id": "beta", "body": "second"})),
             )
             .expect("beta's file");
             fs::write(
@@ -852,7 +852,7 @@ mod tests {
 
         assert_eq!(
             manifest.to_bytes(),
-            "{\n  \"format_version\": 2,\n  \"puts\": [\n    \"Ab3.json\",\n    \"index.json\"\n  ],\n  \"removes\": [\n    \"Zq7.json\"\n  ]\n}\n"
+            "{\n  \"format_version\": 3,\n  \"puts\": [\n    \"Ab3.json\",\n    \"index.json\"\n  ],\n  \"removes\": [\n    \"Zq7.json\"\n  ]\n}\n"
         );
         assert_eq!(
             Manifest::parse(manifest.to_bytes().as_bytes()).expect("its own bytes"),
@@ -866,7 +866,7 @@ mod tests {
 
         assert_eq!(
             manifest.to_bytes(),
-            "{\n  \"format_version\": 2,\n  \"puts\": [],\n  \"removes\": []\n}\n"
+            "{\n  \"format_version\": 3,\n  \"puts\": [],\n  \"removes\": []\n}\n"
         );
         assert_eq!(
             Manifest::parse(manifest.to_bytes().as_bytes()).expect("its own bytes"),
@@ -877,6 +877,7 @@ mod tests {
     #[test]
     fn a_manifest_of_another_format_version_is_refused() {
         for document in [
+            r#"{"format_version":2,"puts":[],"removes":[]}"#,
             r#"{"format_version":1,"puts":[],"removes":[]}"#,
             r#"{"format_version":"1","puts":[],"removes":[]}"#,
             r#"{"puts":[],"removes":[]}"#,
@@ -897,10 +898,10 @@ mod tests {
         for document in [
             "not json",
             "[]",
-            r#"{"format_version":2}"#,
-            r#"{"format_version":2,"puts":{},"removes":[]}"#,
-            r#"{"format_version":2,"puts":[1],"removes":[]}"#,
-            r#"{"format_version":2,"puts":[]}"#,
+            r#"{"format_version":3}"#,
+            r#"{"format_version":3,"puts":{},"removes":[]}"#,
+            r#"{"format_version":3,"puts":[1],"removes":[]}"#,
+            r#"{"format_version":3,"puts":[]}"#,
         ] {
             let error = Manifest::parse(document.as_bytes()).expect_err(document);
 
@@ -967,7 +968,7 @@ mod tests {
             &scratch.directory(),
             &snapshot(),
             &write_set(
-                vec![json!({"smut_id": "alpha", "body": "changed"})],
+                vec![json!({"rec_id": "alpha", "body": "changed"})],
                 &["beta"],
             ),
         )
@@ -979,7 +980,7 @@ mod tests {
         assert_eq!(staged.files()[0].0, "Ab3.json");
         assert_eq!(
             staged.files()[0].1,
-            serialise(&json!({"smut_id": "alpha", "body": "changed"}), Form::File).into_bytes()
+            serialise(&json!({"rec_id": "alpha", "body": "changed"}), Form::File).into_bytes()
         );
 
         let successor = Index::parse(&staged.files()[1].1).expect("a parseable index");
@@ -993,7 +994,7 @@ mod tests {
         let staged = translate(
             &scratch.directory(),
             &snapshot(),
-            &write_set(vec![json!({"smut_id": "alpha"})], &[]),
+            &write_set(vec![json!({"rec_id": "alpha"})], &[]),
         )
         .expect("a consistent write set");
 
@@ -1011,7 +1012,7 @@ mod tests {
         let staged = translate(
             &scratch.directory(),
             &snapshot(),
-            &write_set(vec![json!({"smut_id": "gamma"})], &[]),
+            &write_set(vec![json!({"rec_id": "gamma"})], &[]),
         )
         .expect("a consistent write set");
 
@@ -1112,7 +1113,7 @@ mod tests {
         let both = translate(
             &scratch.directory(),
             &snapshot(),
-            &write_set(vec![json!({"smut_id": "beta"})], &["beta"]),
+            &write_set(vec![json!({"rec_id": "beta"})], &["beta"]),
         )
         .expect_err("one id cannot be put and removed");
         assert!(matches!(both, StoreError::InvalidWriteSet { .. }), "{both}");
@@ -1130,7 +1131,7 @@ mod tests {
             &scratch.directory(),
             &snapshot,
             &write_set(
-                vec![json!({"smut_id": "alpha", "body": "changed"})],
+                vec![json!({"rec_id": "alpha", "body": "changed"})],
                 &["beta"],
             ),
         )
@@ -1194,7 +1195,7 @@ mod tests {
             &scratch.directory(),
             &snapshot,
             &write_set(
-                vec![json!({"smut_id": "alpha", "body": "changed"})],
+                vec![json!({"rec_id": "alpha", "body": "changed"})],
                 &["beta"],
             ),
         )
@@ -1225,7 +1226,7 @@ mod tests {
                 &scratch.directory(),
                 &snapshot,
                 &write_set(
-                    vec![json!({"smut_id": "alpha", "body": "changed"})],
+                    vec![json!({"rec_id": "alpha", "body": "changed"})],
                     &["beta"],
                 ),
             )
@@ -1258,7 +1259,7 @@ mod tests {
                 &scratch.directory(),
                 &snapshot,
                 &write_set(
-                    vec![json!({"smut_id": "alpha", "body": "changed"})],
+                    vec![json!({"rec_id": "alpha", "body": "changed"})],
                     &["beta"],
                 ),
             )
@@ -1305,11 +1306,11 @@ mod tests {
             &[
                 (
                     "Ab3.json",
-                    &entity_bytes(json!({"smut_id": "alpha", "body": "changed"})),
+                    &entity_bytes(json!({"rec_id": "alpha", "body": "changed"})),
                 ),
                 (
                     STAGED_UID,
-                    &entity_bytes(json!({"smut_id": "gamma", "body": "new"})),
+                    &entity_bytes(json!({"rec_id": "gamma", "body": "new"})),
                 ),
                 (
                     INDEX_BASENAME,
@@ -1431,7 +1432,7 @@ mod tests {
                 &scratch,
                 PREPARE_STATE,
                 &manifest,
-                &[("Ab3.json", b"{\"smut_id\":\"alpha\"}")],
+                &[("Ab3.json", b"{\"rec_id\":\"alpha\"}")],
             );
 
             recover(&scratch.directory()).expect("a prepare state is always discardable");
@@ -1465,7 +1466,7 @@ mod tests {
 
         fs::write(
             scratch.directory().join("Ab3.json"),
-            entity_bytes(json!({"smut_id": "alpha", "body": "changed"})),
+            entity_bytes(json!({"rec_id": "alpha", "body": "changed"})),
         )
         .expect("an earlier attempt got this far");
         fs::remove_file(scratch.directory().join("Zq7.json")).expect("and this far");
@@ -1498,7 +1499,7 @@ mod tests {
     }
 
     fn disagreeing() -> Vec<Disagreeing> {
-        let entity = entity_bytes(json!({"smut_id": "alpha", "body": "changed"}));
+        let entity = entity_bytes(json!({"rec_id": "alpha", "body": "changed"}));
         let staged = |name: &'static str| vec![(name, entity.clone())];
 
         vec![
@@ -1584,7 +1585,7 @@ mod tests {
         let outside = scratch.path.join("outside.json");
         fs::write(
             &outside,
-            entity_bytes(json!({"smut_id": "gamma", "body": "outside"})),
+            entity_bytes(json!({"rec_id": "gamma", "body": "outside"})),
         )
         .expect("an entity outside the store");
         write_state(
@@ -1593,7 +1594,7 @@ mod tests {
             &manifest_json(&["Ab3.json", STAGED_UID], &[]),
             &[(
                 "Ab3.json",
-                &entity_bytes(json!({"smut_id": "alpha", "body": "changed"})),
+                &entity_bytes(json!({"rec_id": "alpha", "body": "changed"})),
             )],
         );
         std::os::unix::fs::symlink(

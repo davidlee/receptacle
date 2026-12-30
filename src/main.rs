@@ -1,4 +1,4 @@
-//! The `smut` binary: route a command line, then write what the library returns.
+//! The `receptacle` binary: route a command line, then write what the library returns.
 
 #![forbid(unsafe_code)]
 
@@ -7,11 +7,11 @@ use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use smut::cli::{self, CommandLine, Invocation};
-use smut::conventions::{self, Roots, project_root, user_root};
-use smut::error::{Error, Reject, STORE_FAILURE, SUCCESS, StoreError};
-use smut::learn;
-use smut::store::Store;
+use receptacle::cli::{self, CommandLine, Invocation};
+use receptacle::conventions::{self, Roots, project_root, user_root};
+use receptacle::error::{Error, Reject, STORE_FAILURE, SUCCESS, StoreError};
+use receptacle::learn;
+use receptacle::store::Store;
 
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -30,7 +30,7 @@ fn main() -> ExitCode {
 ///
 /// The bytes were prepared in full, and already end in exactly one newline: the
 /// shell never adds one of its own (§5.3). They are written *fallibly* — a reader
-/// that closes the pipe (`smut query | head -1`) is ordinary use, and must not
+/// that closes the pipe (`receptacle query | head -1`) is ordinary use, and must not
 /// panic the process out of the brief's 0/1/2 exit table — and a response that
 /// could not be delivered exits with the failure code, never success. The closed
 /// pipe itself is not worth a diagnostic; anything else is.
@@ -40,7 +40,7 @@ fn emit(stdout: &mut dyn Write, stderr: &mut dyn Write, rendered: Rendered) -> u
         .and_then(|()| stdout.flush())
     {
         if error.kind() != io::ErrorKind::BrokenPipe {
-            let _ = writeln!(stderr, "smut: failed to write output: {error}");
+            let _ = writeln!(stderr, "receptacle: failed to write output: {error}");
         }
 
         return STORE_FAILURE;
@@ -127,7 +127,7 @@ fn execute(
 /// `XDG_CONFIG_HOME` when the process has one, else the home
 /// `std::env::home_dir()` reports. Everything below takes the result as a
 /// parameter, so no function deeper in the call chain reads a developer's
-/// `~/.config/smut` and the in-process tests pass their own (DEC-032). No root is
+/// `~/.config/receptacle` and the in-process tests pass their own (DEC-032). No root is
 /// spelled here: [`Roots::under`] joins the project layer's segment, and
 /// [`user_root`] returns the user layer whole.
 fn roots(start: &Path) -> Roots {
@@ -142,7 +142,7 @@ fn roots(start: &Path) -> Roots {
     )
 }
 
-/// The directory smut acts as if it was started in: `-C`'s, joined to the
+/// The directory receptacle acts as if it was started in: `-C`'s, joined to the
 /// current directory when relative, else the current directory itself.
 ///
 /// The store lives beside it, and is never searched for in a parent (DEC-004).
@@ -171,9 +171,9 @@ fn diagnostic(error: &Error) -> String {
     match error {
         Error::Reject(Reject::InvalidUsage { message }) => message.clone(),
         Error::Reject(Reject::MissingInput) => {
-            format!("smut: {error}\n\n{}", cli::usage())
+            format!("receptacle: {error}\n\n{}", cli::usage())
         }
-        _ => format!("smut: {error}\n"),
+        _ => format!("receptacle: {error}\n"),
     }
 }
 
@@ -195,7 +195,10 @@ mod tests {
     /// from the environment would make these assertions depend on the machine
     /// running them, and would read a developer's own sets (DEC-032).
     fn no_layer_roots(_start: &Path) -> Roots {
-        Roots::under(std::env::temp_dir().join("smut-in-process-no-layer"), None)
+        Roots::under(
+            std::env::temp_dir().join("receptacle-in-process-no-layer"),
+            None,
+        )
     }
 
     #[test]
@@ -204,7 +207,7 @@ mod tests {
 
         assert_eq!(rendered.exit, 0);
         for named in [
-            "Usage: smut",
+            "Usage: receptacle",
             "declare",
             "append",
             "get",
@@ -237,7 +240,7 @@ mod tests {
         assert_eq!(rendered.exit, 0);
         assert_eq!(
             rendered.stdout,
-            concat!("smut ", env!("CARGO_PKG_VERSION"), "\n")
+            concat!("receptacle ", env!("CARGO_PKG_VERSION"), "\n")
         );
         assert!(rendered.stderr.is_empty(), "{}", rendered.stderr);
     }
@@ -259,7 +262,7 @@ mod tests {
 
         assert_eq!(rendered.exit, 2);
         assert_eq!(rendered.stdout, "");
-        assert_eq!(rendered.stderr, "smut: no command given\n");
+        assert_eq!(rendered.stderr, "receptacle: no command given\n");
     }
 
     #[test]
@@ -286,7 +289,7 @@ mod tests {
         assert_eq!(rendered.stdout, "");
         assert!(rendered.stderr.contains("no input"), "{}", rendered.stderr);
         assert!(
-            rendered.stderr.contains("Usage: smut"),
+            rendered.stderr.contains("Usage: receptacle"),
             "{}",
             rendered.stderr
         );
@@ -355,7 +358,7 @@ mod tests {
         let mut stderr = Vec::new();
         let failure = Rendered {
             stdout: String::new(),
-            stderr: "smut: no command given\n".to_owned(),
+            stderr: "receptacle: no command given\n".to_owned(),
             exit: 2,
         };
 
@@ -363,6 +366,6 @@ mod tests {
 
         assert_eq!(exit, 2);
         assert!(stdout.is_empty(), "a failure carries no success envelope");
-        assert_eq!(stderr, b"smut: no command given\n");
+        assert_eq!(stderr, b"receptacle: no command given\n");
     }
 }

@@ -4,9 +4,9 @@
 //! The answers go through the public surface a command drives, as
 //! `tests/predicates.rs` does. The short form's `--refers` is `tests/dsl.rs`'s.
 
+use receptacle::select::select;
+use receptacle::spec;
 use serde_json::{Value, json};
-use smut::select::select;
-use smut::spec;
 
 mod common;
 use common::{parse, store};
@@ -14,17 +14,17 @@ use common::{parse, store};
 /// One entity per shape a reference field takes, and the near misses.
 fn shapes() -> Vec<Value> {
     vec![
-        json!({"smut_id": "absent"}),
-        json!({"smut_id": "array", "basis": [{"smut_id": "y"}, {"smut_id": "x"}]}),
-        json!({"smut_id": "nested", "basis": {"notes": [{"source": {"smut_id": "x"}, "page": 4}]}}),
-        json!({"smut_id": "object", "basis": {"smut_id": "x"}}),
-        json!({"smut_id": "other", "basis": {"smut_id": "y"}}),
-        json!({"smut_id": "other-field", "about": {"smut_id": "x"}}),
-        json!({"smut_id": "text", "basis": "x"}),
+        json!({"rec_id": "absent"}),
+        json!({"rec_id": "array", "basis": [{"rec_id": "y"}, {"rec_id": "x"}]}),
+        json!({"rec_id": "nested", "basis": {"notes": [{"source": {"rec_id": "x"}, "page": 4}]}}),
+        json!({"rec_id": "object", "basis": {"rec_id": "x"}}),
+        json!({"rec_id": "other", "basis": {"rec_id": "y"}}),
+        json!({"rec_id": "other-field", "about": {"rec_id": "x"}}),
+        json!({"rec_id": "text", "basis": "x"}),
     ]
 }
 
-/// The ids `filter` selects from [`shapes`], in `smut_id` order. `x` and `y` are not
+/// The ids `filter` selects from [`shapes`], in `rec_id` order. `x` and `y` are not
 /// stored, so every match here is also a match on a dangling reference.
 fn selected(filter: Value) -> Vec<String> {
     let store = store(&shapes());
@@ -75,7 +75,7 @@ fn an_operand_that_is_not_an_id_or_ids_is_refused() {
         json!(1),
         json!(null),
         json!(""),
-        json!({"smut_id": "x"}),
+        json!({"rec_id": "x"}),
         json!(["x", 1]),
         json!(["x", ""]),
     ] {
@@ -104,11 +104,11 @@ fn a_refers_that_cannot_hold_is_refused() {
         ),
         // Not an entity node, so no stored field equals it: refused, not a panic.
         (
-            json!({"$eq": {"smut_id": 1}, "$refers": "x"}),
+            json!({"$eq": {"rec_id": 1}, "$refers": "x"}),
             "$refers is not satisfied by the $eq value",
         ),
         (
-            json!({"$in": ["x", {"smut_id": "y"}], "$refers": "x"}),
+            json!({"$in": ["x", {"rec_id": "y"}], "$refers": "x"}),
             "$refers is not satisfied by any value $in lists",
         ),
     ] {
@@ -119,6 +119,6 @@ fn a_refers_that_cannot_hold_is_refused() {
         );
     }
 
-    spec::parse(&json!({"where": {"basis": {"$eq": {"smut_id": "x"}, "$refers": "x"}}}))
+    spec::parse(&json!({"where": {"basis": {"$eq": {"rec_id": "x"}, "$refers": "x"}}}))
         .expect("a pinned reference can satisfy `$refers`");
 }

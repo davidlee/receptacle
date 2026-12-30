@@ -1,7 +1,7 @@
-# smut: dev shell and the crane-built binary. Agents and quotient forms come
+# receptacle: dev shell and the crane-built binary. Agents and quotient forms come
 # from the dev-envs consumer (`use_dev_envs` in .envrc).
 {
-  description = "smut: dev shell and package";
+  description = "receptacle: dev shell and package";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -23,7 +23,7 @@
     # 'nixpkgs'".
     crane.url = "github:ipetkov/crane";
     # Only `capsule-tools` uses this. It shares the inputs above, so that every
-    # flake that takes smut does not lock a second copy of each.
+    # flake that takes receptacle does not lock a second copy of each.
     doctrine = {
       url = "github:davidlee/doctrine";
       inputs = {
@@ -116,7 +116,7 @@
         # `doCheck` stays on, so a package that builds is one whose `cargo test`
         # passed. Not `just check`: the fault-injection doubles belong to the gate,
         # and coupling them here would let a sandbox quirk read as a broken build.
-        smut = craneLib.buildPackage {
+        receptacle = craneLib.buildPackage {
           src = crateSrc;
           strictDeps = true;
         };
@@ -124,11 +124,11 @@
         _module.args.pkgs = pkgs;
 
         packages = {
-          default = smut;
-          inherit smut;
+          default = receptacle;
+          inherit receptacle;
 
           dev-tools = pkgs.buildEnv {
-            name = "smut-dev-tools";
+            name = "receptacle-dev-tools";
             paths = devToolPkgs;
           };
           # What the room takes: `dev-tools` plus Doctrine, as a room has no host install
@@ -139,35 +139,35 @@
             # that, and goes when Doctrine declares aarch64-linux too.
             doctrine =
               inputs.doctrine.packages.${system}.default
-              or (throw "smut: capsule-tools needs a Doctrine package for ${system}, and Doctrine's flake publishes none");
+              or (throw "receptacle: capsule-tools needs a Doctrine package for ${system}, and Doctrine's flake publishes none");
           in
             pkgs.buildEnv {
-              name = "smut-capsule-tools";
+              name = "receptacle-capsule-tools";
               paths = devToolPkgs ++ [doctrine];
               ignoreCollisions = true;
             };
         };
 
         # `nix flake check` builds the package on every declared system.
-        checks = {inherit smut;};
+        checks = {inherit receptacle;};
 
         devshells.default = {
           packages = devToolPkgs;
         };
       };
 
-      # `pkgs.smut` for a nixpkgs instance someone else owns: a host, a home
+      # `pkgs.receptacle` for a nixpkgs instance someone else owns: a host, a home
       # manager, a jail. A *binary* overlay — the value is this flake's own build
-      # at this flake's pins, so `final`'s stdenv and glibc are not the ones smut
+      # at this flake's pins, so `final`'s stdenv and glibc are not the ones receptacle
       # links, and no overlay can be cheaper than the package it names.
       #
       # `final.system` is read inside the value, so it is lazy: reading a system
       # at attribute position would force the target fixpoint while the overlay is
       # being applied (the recursion `~/flakes/overlays/agents.nix` documents).
       flake.overlays.default = final: _prev: {
-        smut =
+        receptacle =
           self.packages.${final.system}.default
-          or (throw "smut: this flake builds no package for ${final.system}");
+          or (throw "receptacle: this flake builds no package for ${final.system}");
       };
     });
 }
