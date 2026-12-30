@@ -120,6 +120,8 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
 - PHASE-01, with no field list, a time named as the Markdown heading is shown there although the shared visibility rule hides it; with a list, the list decides. This is EX-4 as written, applied in `heading` alone (decided).
 - PHASE-01, `docs/store-format.md` gives the rename as one declaration; it was run with the published 0.5.0 binary (decided).
 - PHASE-01, a traversal's `edges` still names the field a reference sits under, so a legacy reference stored under a reserved name shows that name, not its value. The design does not mention it; left as is, for audit (deferred).
+- PHASE-03, `time` is used through its built-in RFC 3339 format, so `macros` stays off. A cutoff's byte shape is checked
+  first, and it must format back to itself, which refuses second 60 (decided).
 
 ### PHASE-01 results
 
@@ -151,3 +153,14 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
 | drop `$gt`, then `$lte`, from the `$eq` step | 3 unit and 1 integration, then 2 unit |
 | drop `$gt`, then `$lte`, from the `$in` step | 2 unit each |
 | list order in the `$in` step | 1 unit, `the_first_failed_operator_in_the_fixed_order_is_named_however_they_are_listed` |
+
+### PHASE-03 results
+
+- One Sonnet worker, no Opus. `just check` exits 0.
+- `src/timestamp.rs`: `CommandTime` with `as_str()` and `TryFrom<SystemTime>`, whose error is the unit struct
+  `OutOfRange` (no `Display`; the caller words it), and `parse_cutoff(&str) -> Option<String>`.
+- `Cargo.lock` gains `time` 0.3.47 and, through it, `deranged`, `num-conv`, `powerfmt`, `time-core` and `time-macros`. No
+  existing version moved. `time-macros` is listed although its feature is off.
+- Three mutation probes, run by the worker, each failed a test and were reverted: truncating toward zero, dropping the
+  shape check, dropping the format-back check.
+- Tests build year 10000 from the epoch with checked addition. They have not been run on macOS.
