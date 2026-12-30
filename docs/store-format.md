@@ -91,6 +91,21 @@ written.
 it is stored, queried, projected and rendered like any other field, and the store
 never reads it as identity.
 
+### Reserved names at the entity root
+
+`rec_created` and `rec_updated`, spelled exactly so, are reserved at an entity's
+root. No command sets, drops, appends to or replaces them there. An embedded
+ordinary object keeps the names as its own data.
+
+A store may already hold a field under either name. A default read hides it, and
+a read that names the field returns it. The receipt's `previous` omits it. An
+owner of such a store should rename the field with the older version of
+`receptacle` before upgrading, by setting a new name and dropping the old one in
+one declaration: `{"rec_id":"n","modified":"x","rec_updated":"DROP"}`.
+
+Loading and recovery do not check the names, so such a store still loads and a
+pending committed batch is still replayed.
+
 ## The journal manifest
 
 `journal.prepare/manifest.json` names the write set:

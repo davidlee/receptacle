@@ -7,7 +7,7 @@
 use serde_json::{Map, Value};
 
 use crate::declare::{Batch, Entities, stored_entity};
-use crate::entity::{Decl, ENTITY_ID};
+use crate::entity::{Decl, ENTITY_ID, refuse_reserved_time};
 use crate::error::Reject;
 use crate::id::Id;
 
@@ -29,11 +29,13 @@ pub struct Replace {
 
 impl Replace {
     /// Reads `{"old": TEXT, "new": TEXT}` or a nonempty array of them, and refuses
-    /// the identity field.
+    /// the identity field and the reserved names.
     pub fn new(id: Id, field: String, input: Value) -> Result<Self, Reject> {
         if field == ENTITY_ID {
             return Err(Reject::IdentityIsFixed);
         }
+
+        refuse_reserved_time(&field)?;
 
         let items = match input {
             Value::Array(items) => items,

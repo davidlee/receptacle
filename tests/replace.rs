@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, assert_refused, counts, field, receptacle, run, stored};
+use common::{Scratch, assert_refused, counts, field, hand_built, receptacle, run, stored};
 
 fn body(text: &str) -> Scratch {
     stored(json!({"rec_id": "a", "body": text}))
@@ -173,4 +173,32 @@ fn an_absent_store_is_not_created() {
 
     assert_eq!(ran.code, 1, "{}", ran.stderr);
     assert!(!scratch.has_store());
+}
+
+#[test]
+fn rec_created_and_rec_updated_are_refused_before_the_store_is_read() {
+    // The stored values are of a type replace cannot work on.
+    let scratch = hand_built(json!([{"rec_id": "a", "rec_created": 1, "rec_updated": 1}]));
+    let before = scratch.tree();
+    let absent = Scratch::new();
+
+    for name in ["rec_created", "rec_updated"] {
+        let sentence = format!("{name} is reserved at an entity's root");
+
+        let replacement = r#"{"old": "1", "new": "2"}"#;
+
+        for arguments in [
+            vec!["replace", "a", name, replacement],
+            vec!["replace", "a", name, "{}"],
+            vec!["replace", "ghost", name, replacement],
+        ] {
+            assert_refused(&scratch, &arguments, &sentence);
+
+            let ran = receptacle(&absent, &arguments);
+            assert_eq!(ran.code, 2, "{arguments:?}: {}", ran.stderr);
+        }
+    }
+
+    assert_eq!(scratch.tree(), before);
+    assert!(!absent.has_store());
 }

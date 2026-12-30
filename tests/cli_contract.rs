@@ -17,7 +17,7 @@ use receptacle::learn::{
 use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, counts, receptacle, run};
+use common::{Ran, Scratch, counts, hand_built, receptacle, run};
 
 fn store_of_three(scratch: &Scratch) {
     let declared = receptacle(
@@ -2801,5 +2801,106 @@ fn help_teaches_dash_c() {
             .any(|line| line.trim_start().starts_with("-C <DIR>")),
         "{}",
         help.stdout
+    );
+}
+
+// ── SL-013: the reserved times ──────────────────────────────────────────────
+
+/// The names reserved at an entity's root.
+const RESERVED: [&str; 2] = ["rec_created", "rec_updated"];
+
+const STORED_TIME: &str = "2026-12-01T00:00:00Z";
+
+/// Entity `a`, holding both reserved times as an older writer left them.
+fn timed_store() -> Scratch {
+    hand_built(json!([{
+        "rec_id": "a", "body": "text",
+        "rec_created": STORED_TIME, "rec_updated": STORED_TIME,
+    }]))
+}
+
+#[test]
+fn a_reserved_time_is_refused_and_the_batch_is_cancelled() {
+    let scratch = timed_store();
+    let before = scratch.tree();
+
+    for name in RESERVED {
+        let values = [json!("x"), json!("DROP"), Value::Null, json!(STORED_TIME)];
+        let mut declarations = Vec::new();
+
+        for value in &values {
+            let root = json!({"rec_id": "a", name: value});
+            declarations.push(json!([{"rec_id": "b", "body": "new"}, root]));
+            declarations.push(root);
+        }
+
+        for value in &values[..2] {
+            declarations.push(json!([
+                {"rec_id": "a", "body": "changed"},
+                {"rec_id": "c", "child": {"rec_id": "d", name: value}},
+            ]));
+        }
+
+        declarations.push(json!([{"rec_id": "a", "body": "changed"}, {name: "x"}]));
+        // A conflict between two declarations of a time does not mask it.
+        declarations.push(json!([{"rec_id": "a", name: "x"}, {"rec_id": "a", name: "y"}]));
+
+        let sentence = format!("{name} is reserved at an entity's root");
+
+        for declaration in declarations {
+            let ran = receptacle(&scratch, &["declare", &declaration.to_string()]);
+
+            assert_eq!(ran.code, 2, "{declaration}: {}", ran.stderr);
+            assert_eq!(ran.stdout, "", "{declaration}");
+            assert!(
+                ran.stderr.contains(&sentence),
+                "{declaration}: {}",
+                ran.stderr
+            );
+            assert_eq!(scratch.tree(), before, "{declaration}");
+        }
+    }
+}
+
+#[test]
+fn an_embedded_object_keeps_the_reserved_names() {
+    let scratch = Scratch::new();
+    let source = json!({"rec_created": "then", "rec_updated": "yesterday"});
+
+    let declared = receptacle(
+        &scratch,
+        &[
+            "declare",
+            &json!({"rec_id": "a", "source": source, "Rec_Created": 1}).to_string(),
+        ],
+    );
+    assert_eq!(declared.code, 0, "{}", declared.stderr);
+
+    let stored = receptacle(&scratch, &["get", "a"]).json();
+    assert_eq!(stored["objects"][0]["source"], source);
+    assert_eq!(stored["objects"][0]["Rec_Created"], json!(1));
+}
+
+#[test]
+fn an_edit_beside_stored_times_keeps_them() {
+    let scratch = timed_store();
+
+    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","body":"new"}"#]);
+    assert_eq!(declared.code, 0, "{}", declared.stderr);
+    assert_eq!(declared.json()["counts"], counts(0, 0, 1));
+
+    let ran = receptacle(
+        &scratch,
+        &[
+            "query",
+            r#"{"select":["rec_created","rec_updated","body"]}"#,
+        ],
+    );
+    assert_eq!(
+        ran.json()["objects"],
+        json!([{
+            "rec_id": "a", "body": "new",
+            "rec_created": STORED_TIME, "rec_updated": STORED_TIME,
+        }])
     );
 }

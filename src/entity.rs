@@ -16,6 +16,28 @@ use crate::id::Id;
 /// The entity's public key. The entity root carries it first.
 pub const ENTITY_ID: &str = "rec_id";
 
+/// The names reserved at an entity's root beside [`ENTITY_ID`], matched
+/// case-sensitively: no caller operation targets one, and no reply shows one the
+/// request did not name (DEC-052, DEC-055). An embedded ordinary object may use
+/// them freely.
+pub const RESERVED_TIMES: [&str; 2] = ["rec_created", "rec_updated"];
+
+/// Whether `field`, at an entity's root, is one of [`RESERVED_TIMES`].
+pub fn is_reserved_time(field: &str) -> bool {
+    RESERVED_TIMES.contains(&field)
+}
+
+/// Refuses a caller operation on a reserved root field.
+pub fn refuse_reserved_time(field: &str) -> Result<(), Reject> {
+    if is_reserved_time(field) {
+        return Err(Reject::ReservedTime {
+            field: field.to_owned(),
+        });
+    }
+
+    Ok(())
+}
+
 /// The literal string that removes a top-level entity field, and only that: below
 /// the top level it is ordinary data (DEC-002).
 const DROP: &str = "DROP";

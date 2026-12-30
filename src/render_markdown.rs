@@ -123,8 +123,10 @@ fn entity_blocks(selection: &Selection<'_>, options: &Options, id: &Id) -> Vec<S
     blocks
 }
 
-/// The heading block, when the heading field is selected, a string and
-/// non-empty. Newlines inside heading text are structural, so they collapse.
+/// The heading block, when the heading field is wanted, a string and non-empty.
+/// Without a field list, naming a field as the heading is itself asking for it,
+/// reserved times included; a list still decides. Newlines inside heading text
+/// are structural, so they collapse.
 fn heading(
     entity: &Map<String, Value>,
     selection: &Selection<'_>,
@@ -132,7 +134,7 @@ fn heading(
 ) -> Option<String> {
     let field = options.heading_field.as_str();
 
-    if !is_selected(selection, field) {
+    if selection.fields.is_some() && !selection.shows(field) {
         return None;
     }
 
@@ -157,7 +159,7 @@ fn body(
     selection: &Selection<'_>,
     options: &Options,
 ) -> Option<String> {
-    if options.heading_field.as_str() == BODY_FIELD || !is_selected(selection, BODY_FIELD) {
+    if options.heading_field.as_str() == BODY_FIELD || !selection.shows(BODY_FIELD) {
         return None;
     }
 
@@ -168,19 +170,6 @@ fn body(
     }
 
     Some(text.to_owned())
-}
-
-/// Whether `field` is part of what the selection asked for. `id` is always
-/// selected, because identity is not a projected field (DEC-001 rule 8).
-fn is_selected(selection: &Selection<'_>, field: &str) -> bool {
-    if field == ENTITY_ID {
-        return true;
-    }
-
-    match selection.fields {
-        None => true,
-        Some(fields) => fields.iter().any(|name| name == field),
-    }
 }
 
 /// The `- **name:** value` lines, in the entity's own (lexical, §4.2) field
@@ -198,7 +187,7 @@ fn attribute_lines(
 
     entity
         .iter()
-        .filter(|(field, _)| *field != ENTITY_ID && is_selected(selection, field))
+        .filter(|(field, _)| *field != ENTITY_ID && selection.shows(field))
         .filter(|(field, _)| !rendered_specially.contains(&field.as_str()))
         .map(|(field, value)| format!("- **{}:** {}", escape_label(field), plain(value)))
         .collect()

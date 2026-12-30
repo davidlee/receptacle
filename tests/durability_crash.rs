@@ -42,7 +42,7 @@ use receptacle::store::{
 };
 
 mod common;
-use common::{Scratch, entity, entity_bytes, index_bytes};
+use common::{Scratch, entity, entity_bytes, index_bytes, receptacle};
 
 /// The signal a real abort ends a process with.
 const SIGABRT: i32 = 6;
@@ -74,7 +74,7 @@ fn the_batch() -> WriteSet {
     }
 }
 
-/// This file's seeded fixture and tree; the scratch is `tests/common`'s.
+/// This file's seeded fixture; the scratch is `tests/common`'s.
 impl Scratch {
     /// A store with two indexed entities, published and valid.
     fn seeded() -> Self {
@@ -82,11 +82,6 @@ impl Scratch {
         seed(scratch.path());
 
         scratch
-    }
-
-    /// Every entry under `.receptacle/`, keyed by its relative path, with its bytes.
-    fn tree(&self) -> BTreeMap<String, Vec<u8>> {
-        tree(&self.store_dir())
     }
 }
 
@@ -109,40 +104,6 @@ fn seed(root: &Path) {
         index_bytes(&[("alpha", ALPHA_FILE), ("beta", BETA_FILE)]),
     )
     .expect("the index");
-}
-
-fn tree(directory: &Path) -> BTreeMap<String, Vec<u8>> {
-    fn walk(directory: &Path, prefix: &str, into: &mut BTreeMap<String, Vec<u8>>) {
-        let mut entries: Vec<_> = fs::read_dir(directory)
-            .expect("a store directory")
-            .map(|entry| entry.expect("a directory entry"))
-            .collect();
-        entries.sort_by_key(|entry| entry.file_name());
-
-        for entry in entries {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let path = entry.path();
-            let key = if prefix.is_empty() {
-                name
-            } else {
-                format!("{prefix}/{name}")
-            };
-
-            if path.is_dir() {
-                walk(&path, &key, into);
-            } else {
-                into.insert(key, fs::read(&path).expect("a store entry"));
-            }
-        }
-    }
-
-    let mut into = BTreeMap::new();
-
-    if directory.is_dir() {
-        walk(directory, "", &mut into);
-    }
-
-    into
 }
 
 /// The bytes the canonical batch stages, in the order the commit stages them.
@@ -1498,4 +1459,32 @@ fn an_armed_failure_is_cleared_when_the_guard_drops() {
     }
 
     fault::checkpoint(Boundary::CleanupRemoved).expect("the seam is disarmed");
+}
+
+/// SL-013: a batch committed before the times were reserved is replayed as
+/// staged, whatever it holds under a reserved name.
+#[test]
+fn a_colliding_name_in_a_committed_batch_is_replayed() {
+    let scratch = Scratch::seeded();
+    let colliding = json!({"rec_id": "alpha", "body": "changed", "rec_updated": [1, 2]});
+    let mut files = staged_files();
+    files[0].1 = entity_bytes(&colliding);
+    write_state(&scratch, COMMIT_STATE, &staged_manifest(), &files);
+
+    // The second run opens the store recovery left behind.
+    for _ in 0..2 {
+        let ran = receptacle(
+            &scratch,
+            &["query", r#"{"from":["alpha"],"select":["rec_updated"]}"#],
+        );
+
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        assert_eq!(
+            ran.json()["objects"],
+            json!([{"rec_id": "alpha", "rec_updated": [1, 2]}])
+        );
+        assert!(!scratch.store_dir().join(COMMIT_STATE).exists());
+        assert!(!scratch.store_dir().join(DONE_STATE).exists());
+        assert_eq!(scratch.tree()[ALPHA_FILE], entity_bytes(&colliding));
+    }
 }

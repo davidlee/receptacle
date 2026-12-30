@@ -6,7 +6,7 @@ use std::process::Stdio;
 use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, assert_refused, counts, field, receptacle, run, stored};
+use common::{Ran, Scratch, assert_refused, counts, field, hand_built, receptacle, run, stored};
 
 fn missing(ran: &Ran) -> Value {
     ran.json()["missing"].clone()
@@ -215,4 +215,31 @@ fn simultaneous_appends_all_land() {
     let mut landed: Vec<&str> = body.as_str().expect("text").split("\n\n").skip(1).collect();
     landed.sort_unstable();
     assert_eq!(landed, texts);
+}
+
+#[test]
+fn rec_created_and_rec_updated_are_refused_before_the_store_is_read() {
+    // The stored values are of a type append cannot work on.
+    let scratch = hand_built(json!([{"rec_id": "a", "rec_created": 1, "rec_updated": 1}]));
+    let before = scratch.tree();
+    let absent = Scratch::new();
+
+    for name in ["rec_created", "rec_updated"] {
+        let sentence = format!("{name} is reserved at an entity's root");
+
+        for arguments in [
+            vec!["append", "a", name, "text"],
+            vec!["append", "a", name, "--refs", "a"],
+            vec!["append", "a", name, "\n"],
+            vec!["append", "ghost", name, "text"],
+        ] {
+            assert_refused(&scratch, &arguments, &sentence);
+
+            let ran = receptacle(&absent, &arguments);
+            assert_eq!(ran.code, 2, "{arguments:?}: {}", ran.stderr);
+        }
+    }
+
+    assert_eq!(scratch.tree(), before);
+    assert!(!absent.has_store());
 }

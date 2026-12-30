@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, counts, keys, receptacle};
+use common::{Scratch, counts, hand_built, keys, receptacle};
 
 /// The three-entity store every pin below reads: a plain entity, one with a
 /// reference to it, and a body-only one.
@@ -460,4 +460,193 @@ fn a_traversal_query_adds_one_member_beside_the_pinned_0_1_envelope() {
     let pinned = receptacle(&scratch, &["query", "{}"]);
     pinned.assert_one_json_line("the pinned 0.1 query, after a traversal query");
     assert_eq!(pinned.json(), default_query_pin());
+}
+
+// ── SL-013: the reserved times ──────────────────────────────────────────────
+
+const CREATED: &str = "2026-12-01T00:00:00Z";
+const UPDATED: &str = "2026-12-02T00:00:00Z";
+const LATER: &str = "2026-12-03T00:00:00Z";
+
+/// An ordinary embedded object using the reserved names, which are its own.
+fn source() -> Value {
+    json!({"rec_created": "then", "rec_updated": "yesterday"})
+}
+
+/// `a` with both times, `b` updated later, `c` with neither.
+fn timed_store() -> Scratch {
+    hand_built(json!([
+        {"rec_id": "a", "title": "A", "body": "b", "source": source(),
+         "rec_created": CREATED, "rec_updated": UPDATED},
+        {"rec_id": "b", "title": "B", "rec_updated": LATER},
+        {"rec_id": "c", "title": "C"},
+    ]))
+}
+
+/// Entity `a` as a default read shows it.
+fn a_without_times() -> Value {
+    json!({"rec_id": "a", "title": "A", "body": "b", "source": source()})
+}
+
+fn stdout(scratch: &Scratch, arguments: &[&str]) -> String {
+    let ran = receptacle(scratch, arguments);
+    assert_eq!(ran.code, 0, "{arguments:?}: {}", ran.stderr);
+
+    ran.stdout
+}
+
+fn objects(scratch: &Scratch, arguments: &[&str]) -> Value {
+    let ran = receptacle(scratch, arguments);
+    assert_eq!(ran.code, 0, "{arguments:?}: {}", ran.stderr);
+
+    ran.json()["objects"].clone()
+}
+
+#[test]
+fn seeded_times_are_hidden_until_named() {
+    let scratch = timed_store();
+    let b = json!({"rec_id": "b", "title": "B"});
+    let c = json!({"rec_id": "c", "title": "C"});
+
+    let reads: [(&[&str], Value); 10] = [
+        (&["query", "{}"], json!([a_without_times(), b, c])),
+        (&["get", "a"], json!([a_without_times()])),
+        (&["q", "a"], json!([a_without_times()])),
+        (
+            &["query", r#"{"from":["a"],"select":["rec_created"]}"#],
+            json!([{"rec_id": "a", "rec_created": CREATED}]),
+        ),
+        (
+            &["query", r#"{"from":["a"],"select":["rec_updated","body"]}"#],
+            json!([{"rec_id": "a", "rec_updated": UPDATED, "body": "b"}]),
+        ),
+        (
+            &["q", "a", "--select", "rec_created,rec_updated"],
+            json!([{"rec_id": "a", "rec_created": CREATED, "rec_updated": UPDATED}]),
+        ),
+        // Filters and order read the stored entity and add nothing to the reply.
+        (
+            &[
+                "query",
+                &format!(r#"{{"where":{{"rec_updated":"{UPDATED}"}}}}"#),
+            ],
+            json!([a_without_times()]),
+        ),
+        (
+            &["query", r#"{"where":{"rec_created":{"$exists":true}}}"#],
+            json!([a_without_times()]),
+        ),
+        (
+            &[
+                "query",
+                r#"{"order":[{"field":"rec_updated","direction":"desc"}]}"#,
+            ],
+            json!([b, a_without_times(), c]),
+        ),
+        (
+            &["query", r#"{"from":["a"],"select":["source"]}"#],
+            json!([{"rec_id": "a", "source": source()}]),
+        ),
+    ];
+
+    for (arguments, expected) in reads {
+        assert_eq!(objects(&scratch, arguments), expected, "{arguments:?}");
+    }
+
+    for (field, time) in [("rec_created", CREATED), ("rec_updated", UPDATED)] {
+        assert_eq!(
+            stdout(&scratch, &["get", "a", "--field", field]).trim_end(),
+            time
+        );
+    }
+
+    // Markdown: the times are attributes only when named.
+    let plain = stdout(&scratch, &["render", r#"{"from":["a"]}"#, "-s"]);
+    assert!(plain.contains("yesterday"), "{plain}");
+    assert!(
+        !plain.contains(CREATED) && !plain.contains(UPDATED),
+        "{plain}"
+    );
+
+    let named = stdout(
+        &scratch,
+        &["render", r#"{"from":["a"],"select":["rec_updated"]}"#, "-s"],
+    );
+    assert!(
+        named.contains(UPDATED) && !named.contains(CREATED),
+        "{named}"
+    );
+
+    // Naming a time as the heading asks for it there, and only there.
+    let headings = [
+        (r#"{"from":["a"]}"#, true),
+        (r#"{"from":["a"],"select":["body"]}"#, false),
+        (r#"{"from":["a"],"select":["rec_updated"]}"#, true),
+    ];
+
+    for (spec, shown) in headings {
+        let out = stdout(&scratch, &["render", spec, "-t", "rec_updated", "-s"]);
+
+        assert_eq!(
+            out.contains(&format!("## {UPDATED}")),
+            shown,
+            "{spec}: {out}"
+        );
+        assert_eq!(
+            out.matches(UPDATED).count(),
+            usize::from(shown),
+            "{spec}: {out}"
+        );
+        assert!(!out.contains(CREATED), "{spec}: {out}");
+    }
+
+    assert_eq!(stdout(&scratch, &["r", "a", "-f", "tsv"]), "a\tA\n");
+    assert_eq!(
+        stdout(
+            &scratch,
+            &[
+                "r",
+                "a",
+                "c",
+                "-f",
+                "tsv",
+                "--select",
+                "rec_created,rec_updated"
+            ]
+        ),
+        format!("a\t{CREATED}\t{UPDATED}\nc\t\t\n")
+    );
+}
+
+#[test]
+fn previous_omits_the_times_and_can_be_declared_again() {
+    let edits: [&[&str]; 3] = [
+        &["declare", r#"{"rec_id":"a","body":"edited"}"#],
+        &["append", "a", "body", "more"],
+        &["replace", "a", "body", r#"{"old":"b","new":"edited"}"#],
+    ];
+    let times = r#"{"from":["a"],"select":["rec_created","rec_updated"]}"#;
+    let stored_times = json!([{"rec_id": "a", "rec_created": CREATED, "rec_updated": UPDATED}]);
+
+    for edit in edits {
+        let scratch = timed_store();
+
+        let edited = receptacle(&scratch, edit);
+        assert_eq!(edited.code, 0, "{edit:?}: {}", edited.stderr);
+        let previous = edited.json()["previous"].clone();
+        assert_eq!(previous, json!([a_without_times()]), "{edit:?}");
+
+        // Restoring is an edit, and declaring it once more is a repeat.
+        for expected in [counts(0, 0, 1), counts(0, 1, 0)] {
+            let again = receptacle(&scratch, &["declare", &previous.to_string()]);
+            assert_eq!(again.code, 0, "{edit:?}: {}", again.stderr);
+            assert_eq!(again.json()["counts"], expected, "{edit:?}");
+        }
+
+        assert_eq!(
+            objects(&scratch, &["query", times]),
+            stored_times,
+            "{edit:?}"
+        );
+    }
 }

@@ -9,7 +9,9 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use crate::declare::{Batch, Entities, stored_entity};
-use crate::entity::{Decl, ENTITY_ID, is_reference, reference_id, reference_to};
+use crate::entity::{
+    Decl, ENTITY_ID, is_reference, reference_id, reference_to, refuse_reserved_time,
+};
 use crate::error::Reject;
 use crate::id::Id;
 
@@ -35,12 +37,14 @@ pub struct Append {
 }
 
 impl Append {
-    /// Refuses what no store could make valid: the identity field, and text that
-    /// is empty once its line breaks are trimmed.
+    /// Refuses what no store could make valid: the identity field, a reserved
+    /// name, and text that is empty once its line breaks are trimmed.
     pub fn new(id: Id, field: String, addition: Addition) -> Result<Self, Reject> {
         if field == ENTITY_ID {
             return Err(Reject::IdentityIsFixed);
         }
+
+        refuse_reserved_time(&field)?;
 
         let addition = match addition {
             Addition::Text(text) => match text.trim_matches(LINE_BREAKS) {

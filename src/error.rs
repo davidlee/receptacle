@@ -57,6 +57,12 @@ pub enum Reject {
     /// `append` or `replace` was pointed at `rec_id`, which is identity and not a
     /// field.
     IdentityIsFixed,
+    /// A command tried to set, drop or change a name reserved at an entity's root
+    /// (DEC-054).
+    ReservedTime {
+        /// The reserved name.
+        field: String,
+    },
     /// `append` was given text that is empty, or line breaks alone.
     NothingToAppend,
     /// The field holds a value `append` cannot extend with what it was given.
@@ -428,6 +434,10 @@ impl fmt::Display for Reject {
             Reject::IdentityIsFixed => write!(
                 formatter,
                 "rec_id is the entity's identity and cannot be changed"
+            ),
+            Reject::ReservedTime { field } => write!(
+                formatter,
+                "{field} is reserved at an entity's root and cannot be set, dropped or changed"
             ),
             Reject::NothingToAppend => {
                 write!(formatter, "nothing to append: the text is empty")

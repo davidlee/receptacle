@@ -30,7 +30,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value};
 
 use crate::declare::Entities;
-use crate::entity::{ENTITY_ID, scan_refs};
+use crate::entity::{ENTITY_ID, is_reserved_time, scan_refs};
 use crate::error::Reject;
 use crate::id::Id;
 use crate::order::{self, SortKey};
@@ -45,7 +45,7 @@ pub struct Selection<'a> {
     pub ids: Vec<&'a Id>,
     /// The snapshot itself, for full entities; it never widens [`Self::ids`].
     pub store: &'a Entities,
-    /// The fields to project; `None` means every field.
+    /// The fields to project; `None` means the default, [`Self::shows`].
     pub fields: Option<&'a [String]>,
     /// Roots that named no stored entity, in `from` order and unique.
     pub missing: Vec<&'a Id>,
@@ -67,6 +67,17 @@ pub struct Selection<'a> {
 }
 
 impl<'a> Selection<'a> {
+    /// Whether `field` of a selected entity is part of the answer (DEC-055).
+    /// Identity always is (DEC-001 rule 8); without a field list so is every
+    /// field but the reserved times; with one, exactly the fields it names.
+    pub fn shows(&self, field: &str) -> bool {
+        field == ENTITY_ID
+            || match self.fields {
+                None => !is_reserved_time(field),
+                Some(fields) => fields.iter().any(|name| name == field),
+            }
+    }
+
     /// The full stored entity behind one of the selection's ids.
     pub fn entity(&self, id: &Id) -> &'a Map<String, Value> {
         self.store
@@ -278,31 +289,13 @@ pub fn project(selection: &Selection<'_>) -> Vec<Value> {
 }
 
 fn project_one(selection: &Selection<'_>, id: &Id) -> Value {
-    let entity = selection.entity(id);
-
-    let mut object = Map::new();
+    let mut object: Map<String, Value> = selection
+        .entity(id)
+        .iter()
+        .filter(|(field, _)| selection.shows(field))
+        .map(|(field, value)| (field.clone(), value.clone()))
+        .collect();
     object.insert(ENTITY_ID.to_owned(), Value::String(id.as_str().to_owned()));
-
-    match selection.fields {
-        None => {
-            for (field, value) in entity {
-                if field != ENTITY_ID {
-                    object.insert(field.clone(), value.clone());
-                }
-            }
-        }
-        Some(fields) => {
-            for field in fields {
-                if field == ENTITY_ID {
-                    continue;
-                }
-
-                if let Some(value) = entity.get(field) {
-                    object.insert(field.clone(), value.clone());
-                }
-            }
-        }
-    }
 
     Value::Object(object)
 }

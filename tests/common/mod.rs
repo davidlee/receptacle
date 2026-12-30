@@ -13,14 +13,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use receptacle::declare::Entities;
 use receptacle::entity::{Form, serialise};
 use receptacle::id::Id;
 use receptacle::spec;
-use receptacle::store::Store;
 use receptacle::store::index::Index;
+use receptacle::store::{INDEX_BASENAME, LOCK_BASENAME, Store};
 use serde_json::{Value, json};
 
 /// A scratch working directory holding at most one store, removed when dropped.
@@ -69,6 +69,28 @@ impl Scratch {
     /// Every entry under `.receptacle/`, sorted; none when there is no store.
     pub fn store_entries(&self) -> Vec<String> {
         listing(&self.store_dir())
+    }
+
+    /// Every entry under `.receptacle/`, keyed by its relative path, with its
+    /// bytes; empty when there is no store.
+    pub fn tree(&self) -> BTreeMap<String, Vec<u8>> {
+        fn walk(directory: &Path, prefix: &str, into: &mut BTreeMap<String, Vec<u8>>) {
+            for name in listing(directory) {
+                let path = directory.join(&name);
+                let key = format!("{prefix}{name}");
+
+                if path.is_dir() {
+                    walk(&path, &format!("{key}/"), into);
+                } else {
+                    into.insert(key, fs::read(&path).expect("a store entry"));
+                }
+            }
+        }
+
+        let mut into = BTreeMap::new();
+        walk(&self.store_dir(), "", &mut into);
+
+        into
     }
 
     /// The `$HOME` every run sees. Not created: a fixture that needs a layer
@@ -261,6 +283,34 @@ pub fn stored(entities: Value) -> Scratch {
     let scratch = Scratch::new();
     let declared = receptacle(&scratch, &["declare", &entities.to_string()]);
     assert_eq!(declared.code, 0, "{}", declared.stderr);
+
+    scratch
+}
+
+/// A scratch store holding `entities` exactly as given, written straight to
+/// disk, so a fixture can hold what no command will write.
+pub fn hand_built(entities: Value) -> Scratch {
+    let scratch = Scratch::new();
+    let directory = scratch.store_dir();
+    let write = |basename: &str, bytes: &[u8]| {
+        fs::write(directory.join(basename), bytes).expect("a store entry");
+    };
+    fs::create_dir_all(&directory).expect("the store directory");
+    write(LOCK_BASENAME, b"");
+
+    let entities = entities.as_array().expect("an array of entities");
+    let basenames: Vec<String> = (0..entities.len()).map(|n| format!("{n}.json")).collect();
+    let mut objects = Vec::new();
+
+    for (entity, basename) in entities.iter().zip(&basenames) {
+        write(basename, &entity_bytes(entity));
+        let id = entity["rec_id"]
+            .as_str()
+            .expect("every fixture names its rec_id");
+        objects.push((id, basename.as_str()));
+    }
+
+    write(INDEX_BASENAME, &index_bytes(&objects));
 
     scratch
 }

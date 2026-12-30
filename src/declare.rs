@@ -14,7 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
-use crate::entity::{Decl, ENTITY_ID, Op, extract, reference_id, scan_refs};
+use crate::entity::{
+    Decl, ENTITY_ID, Op, extract, is_reserved_time, reference_id, refuse_reserved_time, scan_refs,
+};
 use crate::error::Reject;
 use crate::id::{Id, IdSource, Occupied};
 
@@ -76,7 +78,8 @@ pub struct Change {
     pub id: Id,
     /// What happened to it.
     pub status: Status,
-    /// The entity as it stood before the whole batch, when the batch updated it.
+    /// The entity as it stood before the whole batch, less the reserved times,
+    /// when the batch updated it.
     pub previous: Option<Value>,
 }
 
@@ -264,8 +267,8 @@ pub fn normalize(
 /// field given two incompatible operations refuses the whole batch. The fold runs
 /// before anything else is computed, so a refusal leaves the snapshot untouched
 /// and produces no `previous` values to report (DEC-002). `previous` is read from
-/// the pre-batch snapshot: the full entity for an update, `null` for a creation,
-/// absent for an unchanged entity.
+/// the pre-batch snapshot: the entity without its reserved root names for an
+/// update, `null` for a creation, absent for an unchanged entity.
 pub fn apply(store: &Entities, batch: Batch) -> Result<Outcome, Reject> {
     let folded = fold(batch.declarations)?;
     let mut changes = Vec::new();
@@ -303,7 +306,7 @@ pub fn apply(store: &Entities, batch: Batch) -> Result<Outcome, Reject> {
             Some(old) if *old == entity => (Status::Unchanged, None),
             Some(old) => {
                 write_set.put.push(entity);
-                (Status::Updated, Some(old.clone()))
+                (Status::Updated, Some(without_reserved_times(old)))
             }
         };
 
@@ -322,6 +325,18 @@ pub fn apply(store: &Entities, batch: Batch) -> Result<Outcome, Reject> {
         },
         write_set,
     })
+}
+
+/// A stored entity as a receipt's `previous` carries it: a copy without the
+/// reserved names at its root, so that it can be declared again (DEC-055).
+fn without_reserved_times(entity: &Value) -> Value {
+    let mut copy = entity.clone();
+
+    if let Some(fields) = copy.as_object_mut() {
+        fields.retain(|name, _| !is_reserved_time(name));
+    }
+
+    copy
 }
 
 /// Plans the delete of `ids` against `store`: the response the command prints and
@@ -367,6 +382,8 @@ fn fold(declarations: Vec<Decl>) -> Result<Vec<Decl>, Reject> {
         let entry = folded.entry(id.clone()).or_default();
 
         for (field, op) in ops {
+            refuse_reserved_time(&field)?;
+
             let merged = match entry.get(&field) {
                 None => op,
                 Some(left) => {
