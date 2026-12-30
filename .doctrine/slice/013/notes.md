@@ -133,3 +133,21 @@ One line per envelope decision: phase, what, why, tier (decided / deferred / esc
   `previous` left whole; Markdown attributes unfiltered; the heading exception removed; the heading ignoring a list.
 - The worker found `target/debug/receptacle` stale while cargo called it fresh; `cargo clean -p receptacle` fixed it.
   Cause unknown. Check `--help` before probing by hand.
+
+### PHASE-02 results
+
+- One Sonnet worker, no Opus. `just check` exits 0.
+- A bound is `Condition::Bound { side: Side, inclusive, limit: Limit }` in `src/predicate.rs`; `Limit` can only hold a
+  number or a string. The contradiction check's order is `Condition::rank`, one exhaustive match shared by the `$eq` and
+  `$in` steps, so a new condition no longer compiles unranked (this removes the plan's "compiler silence" risk).
+- A JSON object's keys arrive sorted, so permuting them in a request proves nothing. The order test reverses the parsed
+  condition list and walks all six operators in both steps.
+- Mutation probes (VA-1), run by the worker and reverted. Every one failed at least one test:
+
+| Probe | Failed |
+| --- | --- |
+| flip the inclusive bit | 4 unit, 4 integration |
+| swap a direction | 3 unit, 3 integration |
+| drop `$gt`, then `$lte`, from the `$eq` step | 3 unit and 1 integration, then 2 unit |
+| drop `$gt`, then `$lte`, from the `$in` step | 2 unit each |
+| list order in the `$in` step | 1 unit, `the_first_failed_operator_in_the_fixed_order_is_named_however_they_are_listed` |
