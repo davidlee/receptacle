@@ -66,6 +66,18 @@ pub struct Selection<'a> {
     pub walk: Option<Walk<'a>>,
 }
 
+impl<'a> Selection<'a> {
+    /// The full stored entity behind one of the selection's ids.
+    pub fn entity(&self, id: &Id) -> &'a Map<String, Value> {
+        self.store
+            .get(id)
+            .and_then(Value::as_object)
+            .unwrap_or_else(|| {
+                panic!("a selection's ids come from its store, and its entities are objects: {id}")
+            })
+    }
+}
+
 /// Why a selection is incomplete.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
@@ -266,13 +278,7 @@ pub fn project(selection: &Selection<'_>) -> Vec<Value> {
 }
 
 fn project_one(selection: &Selection<'_>, id: &Id) -> Value {
-    let entity = selection
-        .store
-        .get(id)
-        .and_then(Value::as_object)
-        .unwrap_or_else(|| {
-            panic!("a selection's ids come from its store, and its entities are objects: {id}")
-        });
+    let entity = selection.entity(id);
 
     let mut object = Map::new();
     object.insert(ENTITY_ID.to_owned(), Value::String(id.as_str().to_owned()));

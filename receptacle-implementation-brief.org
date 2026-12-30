@@ -17,9 +17,10 @@ receptacle declare [<json>] [--compact]
 receptacle append <id> <field> [<text>] [--compact]
 receptacle append <id> <field> --refs <id>[,<id>...] [--compact]
 receptacle get <id> [<id> ...]
+receptacle get <id> --field <field>
 receptacle delete <id> [<id> ...]
 receptacle query [<json>]
-receptacle render [<json>] [--format markdown|mermaid]
+receptacle render [<json>] [--format markdown|tsv|mermaid]
             [--heading-field title] [--heading-level 2]
             [--show-ids] [--show-fields]
 receptacle learn
@@ -169,7 +170,7 @@ Stop expansion at budget; return the discovered subset with traversal_budget rea
 Keep objects flat; do not inline referenced entities. =missing= contains absent explicit roots. =dangling= entries are {"source":"...","field":"...","target":"..."}, deduplicated; only report references encountered during requested traversal, not a store-wide integrity audit. Reasons are result_limit and/or traversal_budget. Query and get use this envelope.
 
 * Rendering
-Query and render share selection/traversal/order/limits. Renderer receives full selected entities plus display-field selection, so hidden reference attributes do not erase connectivity. No heuristics choosing output format: Markdown default, Mermaid explicit.
+Query and render share selection/traversal/order/limits. Renderer receives full selected entities plus display-field selection, so hidden reference attributes do not erase connectivity. No heuristics choosing output format: Markdown default, the listing and Mermaid explicit.
 
 ** Markdown
 - Entities appear in query order.
@@ -177,9 +178,14 @@ Query and render share selection/traversal/order/limits. Renderer receives full 
 - Selected string body renders verbatim, not as a key/value pair.
 - ID+body alone renders just body; do not inject an ID heading by default.
 - --show-ids adds identity separately.
-- --show-fields displays other selected fields as readable key/value entries, with compact JSON for structured values. Exclude already-rendered heading/body/id.
+- --show-fields displays other selected fields as readable key/value entries, a reference as its ID, a list of references as comma-joined IDs, and compact JSON for other structured values. Exclude already-rendered heading/body/id.
 - If nothing would be visible, render an ID fallback so a bodyless entity does not silently vanish.
 - Preserve Markdown content; do not execute content.
+
+** Listing
+=--format tsv= prints one line per entity: =rec_id=, then the selected fields in the order given (=title= without a select), separated by tabs, with no header. An absent field is an empty cell. Tab, newline, carriage return and backslash are backslash-escaped. Values print as under --show-fields. The completeness notice comes first, one line per diagnostic. The Markdown display flags are refused beside it (DEC-049).
+
+=get <id> --field <field>= prints that one value by the same rules, unescaped, plus one newline. Several IDs, an unknown entity and an absent field are refused with exit 2.
 
 ** Mermaid
 Emit a fenced Mermaid directed graph. Render selected entities, and references whose source and target are both selected (even if those fields are hidden by select). Use field names as edge labels; collapse duplicate source/field/target edges. Omit external nodes in v1. Do not infer edge direction from traversal direction.

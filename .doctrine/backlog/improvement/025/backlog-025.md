@@ -33,3 +33,12 @@ rarely found it.
 - How a tab or newline inside a value is escaped.
 - How a reference prints. Ids alone, not JSON: the complaint IMP-003 makes about
   `--show-fields`. Share one formatter.
+
+## Resolved, 2026-12-30
+
+Built without a slice, on the shape David agreed in DEC-049, which answers the *Decide
+first* list: `-f tsv` on `render` and `r`, and `get ID --field NAME`. The guide's
+*Reading only what you need* section teaches both and the outline spelling.
+
+`src/plain.rs` is the shared value formatter, `src/render_tsv.rs` the listing. Tests:
+`tests/compact_read.rs`.

@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::entity::ENTITY_ID;
 use crate::id::Id;
+use crate::plain::plain;
 use crate::select::Selection;
 
 /// The field a heading comes from unless `--heading-field` says otherwise.
@@ -81,7 +82,7 @@ fn finish(blocks: Vec<String>) -> String {
 }
 
 fn entity_blocks(selection: &Selection<'_>, options: &Options, id: &Id) -> Vec<String> {
-    let entity = entity_of(selection, id);
+    let entity = selection.entity(id);
     let heading = heading(entity, selection, options);
     let body = body(entity, selection, options);
 
@@ -120,17 +121,6 @@ fn entity_blocks(selection: &Selection<'_>, options: &Options, id: &Id) -> Vec<S
     }
 
     blocks
-}
-
-/// The selected entity, which the selection's ids are drawn from.
-fn entity_of<'a>(selection: &Selection<'a>, id: &Id) -> &'a Map<String, Value> {
-    selection
-        .store
-        .get(id)
-        .and_then(Value::as_object)
-        .unwrap_or_else(|| {
-            panic!("a selection's ids come from its store, and its entities are objects: {id}")
-        })
 }
 
 /// The heading block, when the heading field is selected, a string and
@@ -210,7 +200,7 @@ fn attribute_lines(
         .iter()
         .filter(|(field, _)| *field != ENTITY_ID && is_selected(selection, field))
         .filter(|(field, _)| !rendered_specially.contains(&field.as_str()))
-        .map(|(field, value)| format!("- **{}:** {}", escape_label(field), attribute_value(value)))
+        .map(|(field, value)| format!("- **{}:** {}", escape_label(field), plain(value)))
         .collect()
 }
 
@@ -232,16 +222,6 @@ fn escape_label(label: &str) -> String {
     }
 
     escaped
-}
-
-/// A string value is its own raw text; everything else is compact JSON.
-fn attribute_value(value: &Value) -> String {
-    match value {
-        Value::String(text) => text.clone(),
-        other => {
-            serde_json::to_string(other).expect("serialising a JSON value into memory cannot fail")
-        }
-    }
 }
 
 fn collapse_newlines(text: &str) -> String {
@@ -286,7 +266,7 @@ fn longest_backtick_run(content: &str) -> usize {
 /// new diagnostic would be the one channel left lying. Provenance — `depths`,
 /// `edges`, `frontier` — is never rendered, because the notice is
 /// incompleteness and diagnostics, not provenance.
-fn completeness_notice(selection: &Selection<'_>) -> Option<String> {
+pub(crate) fn completeness_notice(selection: &Selection<'_>) -> Option<String> {
     let mut lines = Vec::new();
 
     if selection.truncated {
@@ -527,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn a_string_value_is_raw_and_anything_else_is_compact_json() {
+    fn a_string_value_is_raw_and_anything_but_a_reference_is_compact_json() {
         let store = store(&[json!({
             "rec_id": "a",
             "flag": true,

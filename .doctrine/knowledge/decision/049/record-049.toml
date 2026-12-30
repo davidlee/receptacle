@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 49
+slug = "compact-reads-tsv-listing-and-get-field"
+title = "Compact reads: -f tsv lists one entity per line, and get --field prints one value alone"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "receptacle had two read forms: a JSON envelope and Markdown with whole bodies. In the usage sample 43 commands post-processed the JSON and 31 cut it by bytes and 48 cut rendered Markdown. A cut can split a record or hide truncated (IMP-025; RFC-001 usage sample)."
+choice = "render and r take -f tsv: rec_id then the selected fields in the order given (title without a select), tab-separated, no header, absent field an empty cell, with tab, newline, carriage return and backslash escaped. The completeness notice comes first. The Markdown display flags are refused beside it. get ID --field NAME prints one value unescaped plus one newline and refuses several ids, an unknown entity and an absent field. Both, and --show-fields, print a reference as its id, a list of references as ids joined by commas, and other non-text as compact JSON."
+alternatives = ["A listing flag on q", "Diagnostics on stderr (ruled out by DEC-027)", "Collapsing line breaks to spaces"]
+rationale = "render and r already had --format and already print the notice first. Escaping is reversible. Bare text has nowhere to report a missing entity or field so --field refuses where get reports. One formatter keeps the three surfaces from drifting."
+consequences = ["Changes existing --show-fields output for references", "A program reading rows must skip leading > lines", "An id containing a comma is ambiguous in a joined list", "An empty cell does not distinguish an absent field from empty text"]
+decided_by = "David"
+decided_on = "2026-12-30"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "IMP-025"

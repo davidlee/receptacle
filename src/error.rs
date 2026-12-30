@@ -38,12 +38,22 @@ pub enum Reject {
         /// The top-level field assigned both a value and a drop, or two values.
         field: String,
     },
-    /// `append` named an entity the store does not hold. It never creates one, so
-    /// a mistyped id is refused.
+    /// A command that works on one field named an entity the store does not hold.
+    /// None of them creates one, so a mistyped id is refused.
     UnknownEntity {
         /// The id asked for.
         id: String,
     },
+    /// The entity is stored and does not carry the field.
+    NoSuchField {
+        /// The entity.
+        id: String,
+        /// The field asked for.
+        field: String,
+    },
+    /// `get --field` was given several ids: its output is one bare value, with
+    /// nothing to say which entity it came from (DEC-049).
+    FieldOfSeveral,
     /// `append` was pointed at `rec_id`, which is identity and not a field.
     AppendToIdentity,
     /// `append` was given text that is empty, or line breaks alone.
@@ -199,8 +209,13 @@ pub enum Reject {
         /// The format's name.
         format: String,
     },
-    /// A `--format` no release plans. `markdown` is the only value this release
-    /// writes.
+    /// A display flag beside `--format tsv`, which has no headings and shows
+    /// every selected field (DEC-049).
+    MarkdownOnlyFlag {
+        /// The flag's long spelling.
+        flag: &'static str,
+    },
+    /// A `--format` no release plans. This release writes `markdown` and `tsv`.
     UnknownFormat {
         /// The format's name.
         format: String,
@@ -376,7 +391,12 @@ impl fmt::Display for Reject {
             ),
             Reject::UnknownEntity { id } => write!(
                 formatter,
-                "no entity {id}: append extends a stored entity and never creates one"
+                "no entity {id} is stored, and only declare creates one"
+            ),
+            Reject::NoSuchField { id, field } => write!(formatter, "{id} has no field {field}"),
+            Reject::FieldOfSeveral => write!(
+                formatter,
+                "--field prints one field of one entity, so get takes one id beside it"
             ),
             Reject::AppendToIdentity => write!(
                 formatter,
@@ -492,10 +512,15 @@ impl fmt::Display for Reject {
                 formatter,
                 "--format {format} is not supported in this release; planned for 1.0"
             ),
+            Reject::MarkdownOnlyFlag { flag } => write!(
+                formatter,
+                "{flag} shapes Markdown and does nothing for --format tsv; choose its \
+                 columns with select"
+            ),
             Reject::UnknownFormat { format } => {
                 write!(
                     formatter,
-                    "unknown --format {format}, and this release writes markdown"
+                    "unknown --format {format}, and this release writes markdown and tsv"
                 )
             }
             Reject::UnknownConvention { found, sets } => write!(
@@ -1156,7 +1181,7 @@ mod tests {
             format: "dot".to_owned(),
         };
         assert!(dot.to_string().contains("dot"), "{dot}");
-        assert!(dot.to_string().contains("markdown"), "{dot}");
+        assert!(dot.to_string().contains("markdown and tsv"), "{dot}");
     }
 
     // Asserted whole (DEC-030): the sentence is the whole migration story, and a

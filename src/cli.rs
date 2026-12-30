@@ -24,7 +24,9 @@ use crate::entity::Form;
 use crate::error::{Error, Reject};
 use crate::id::{HYPHEN_FREE, Id, IdSource};
 use crate::input::{self, Action};
+use crate::plain::plain;
 use crate::render_markdown::{self, Options};
+use crate::render_tsv;
 use crate::select;
 use crate::spec::{self, Spec};
 use crate::store::{Command, Computed, Snapshot, Store};
@@ -72,6 +74,8 @@ pub enum Request {
     Render(Render),
     /// Fetch entities by id.
     Get(Get),
+    /// Print one field of one entity.
+    GetField(GetField),
     /// Remove entities in one batch.
     Delete(Delete),
 }
@@ -88,6 +92,7 @@ impl Request {
             Request::Query(mut command) => store.run(&mut command),
             Request::Render(mut command) => store.run(&mut command),
             Request::Get(mut command) => store.run(&mut command),
+            Request::GetField(mut command) => store.run(&mut command),
             Request::Delete(mut command) => store.run(&mut command),
         }
     }
@@ -185,13 +190,21 @@ impl Command for Query {
     }
 }
 
-/// `render`: the same selection, rendered as Markdown instead of JSON.
+/// What `render` writes, with the choices that format has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Format {
+    /// Headings and bodies, shaped by the display flags.
+    Markdown(Options),
+    /// One tab-separated line per entity (DEC-049).
+    Tsv,
+}
+
+/// `render`: the same selection, rendered as text instead of JSON.
 pub struct Render {
     /// The specification, parsed before any store access.
     pub spec: Spec,
-    /// The rendering choices the flags produce, validated before any store
-    /// access.
-    pub options: Options,
+    /// The format the flags ask for, validated before any store access.
+    pub format: Format,
 }
 
 impl Command for Render {
@@ -206,7 +219,10 @@ impl Command for Render {
 
         Ok(Computed {
             write_set: declare::WriteSet::default(),
-            value: render_markdown::render(&selection, &self.options),
+            value: match &self.format {
+                Format::Markdown(options) => render_markdown::render(&selection, options),
+                Format::Tsv => render_tsv::render(&selection),
+            },
         })
     }
 
@@ -239,6 +255,45 @@ impl Command for Get {
 
     fn prepare_output(&self, value: Self::Value) -> String {
         serialise(&value)
+    }
+}
+
+/// `get --field`: one stored value as text, and nothing around it (DEC-049).
+pub struct GetField {
+    /// The entity.
+    pub id: Id,
+    /// The field.
+    pub field: String,
+}
+
+impl Command for GetField {
+    type Value = String;
+
+    fn creates_store(&self) -> bool {
+        false
+    }
+
+    /// Refuses an absent entity or field: bare text has nowhere to report one.
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Reject> {
+        let entity = snapshot
+            .entities()
+            .get(&self.id)
+            .ok_or_else(|| Reject::UnknownEntity {
+                id: self.id.to_string(),
+            })?;
+        let value = entity.get(&self.field).ok_or_else(|| Reject::NoSuchField {
+            id: self.id.to_string(),
+            field: self.field.clone(),
+        })?;
+
+        Ok(Computed {
+            write_set: declare::WriteSet::default(),
+            value: plain(value) + "\n",
+        })
+    }
+
+    fn prepare_output(&self, value: Self::Value) -> String {
+        value
     }
 }
 
@@ -347,7 +402,7 @@ pub struct SelectionArgs {
 // The display flags render and r share (DEC-009, IMP-007).
 #[derive(Debug, clap::Args)]
 pub struct DisplayArgs {
-    /// The output format: `markdown` is the only value this release writes.
+    /// The output format: `markdown` (default), or `tsv` for one line per entity.
     #[arg(long, short = 'f')]
     format: Option<String>,
     /// The field the heading comes from (default `title`).
@@ -396,6 +451,9 @@ enum Sub {
         /// The ids to fetch; `--` ends flags, so an id may begin with `-`.
         #[arg(required = true, value_name = "ID")]
         ids: Vec<String>,
+        /// Print this field of the one entity named, as text instead of JSON.
+        #[arg(long, value_name = "FIELD")]
+        field: Option<String>,
     },
     /// Remove entities in one batch; incoming references are left untouched.
     Delete {
@@ -413,7 +471,7 @@ enum Sub {
         #[command(flatten)]
         selection: SelectionArgs,
     },
-    /// Render a selection as Markdown.
+    /// Render a selection as Markdown, or list it one line per entity.
     Render {
         /// One specification object; `-` reads stdin.
         json: Option<String>,
@@ -525,26 +583,39 @@ fn invocation(
         Sub::Render { json, display } => {
             // The flags are validated before the operand is read, so a refusal
             // never waits on stdin (DEC-008).
-            let options = display.options()?;
+            let format = display.format()?;
 
             let input = operand(json.as_deref(), stdin_is_terminal, stdin)?;
 
             Ok(Invocation::Request(Request::Render(Render {
                 spec: spec::parse(&input)?,
-                options,
+                format,
             })))
         }
         Sub::R { selection, display } => {
             // As `render`: the display flags first, so a refusal never waits on
             // stdin (DEC-008); then the line, before any store (DEC-004).
-            let options = display.options()?;
+            let format = display.format()?;
 
             Ok(Invocation::Request(Request::Render(Render {
                 spec: selection.specification(stdin_is_terminal, stdin)?,
-                options,
+                format,
             })))
         }
-        Sub::Get { ids } => Ok(Invocation::Request(Request::Get(Get { ids: ids_of(ids) }))),
+        Sub::Get { ids, field: None } => {
+            Ok(Invocation::Request(Request::Get(Get { ids: ids_of(ids) })))
+        }
+        Sub::Get {
+            ids,
+            field: Some(field),
+        } => {
+            let [id] = <[Id; 1]>::try_from(ids_of(ids)).map_err(|_| Reject::FieldOfSeveral)?;
+
+            Ok(Invocation::Request(Request::GetField(GetField {
+                id,
+                field,
+            })))
+        }
         Sub::Delete { ids } => Ok(Invocation::Request(Request::Delete(Delete {
             ids: ids_of(ids),
         }))),
@@ -589,10 +660,37 @@ impl SelectionArgs {
 }
 
 impl DisplayArgs {
-    /// The render options, every flag validated before any operand is read.
-    fn options(self) -> Result<Options, Reject> {
-        check_format(self.format.as_deref())?;
+    /// The format asked for, every flag validated before any operand is read.
+    fn format(self) -> Result<Format, Reject> {
+        match self.format.as_deref() {
+            None | Some("markdown") => self.options().map(Format::Markdown),
+            Some("tsv") => match self.markdown_only_flag() {
+                Some(flag) => Err(Reject::MarkdownOnlyFlag { flag }),
+                None => Ok(Format::Tsv),
+            },
+            Some("mermaid") => Err(Reject::FutureFormat {
+                format: "mermaid".to_owned(),
+            }),
+            Some(other) => Err(Reject::UnknownFormat {
+                format: other.to_owned(),
+            }),
+        }
+    }
 
+    /// The first flag given that only Markdown reads.
+    fn markdown_only_flag(&self) -> Option<&'static str> {
+        [
+            (self.heading_field.is_some(), "--heading-field"),
+            (self.heading_level.is_some(), "--heading-level"),
+            (self.show_ids, "--show-ids"),
+            (self.show_fields, "--show-fields"),
+        ]
+        .into_iter()
+        .find_map(|(given, flag)| given.then_some(flag))
+    }
+
+    /// The Markdown options.
+    fn options(self) -> Result<Options, Reject> {
         let defaults = Options::default();
 
         Ok(Options {
@@ -664,19 +762,6 @@ fn text_operand(
         Action::Operand(text) => Ok(text.to_owned()),
         Action::Stdin => input::read_stdin(stdin),
         Action::Refuse => Err(Reject::MissingInput.into()),
-    }
-}
-
-/// `--format`: `markdown` is the default and the only value this release writes.
-fn check_format(format: Option<&str>) -> Result<(), Reject> {
-    match format {
-        None | Some("markdown") => Ok(()),
-        Some("mermaid") => Err(Reject::FutureFormat {
-            format: "mermaid".to_owned(),
-        }),
-        Some(other) => Err(Reject::UnknownFormat {
-            format: other.to_owned(),
-        }),
     }
 }
 
@@ -1095,13 +1180,13 @@ mod tests {
         };
 
         assert_eq!(
-            command.options,
-            Options {
+            command.format,
+            Format::Markdown(Options {
                 heading_field: "name".to_owned(),
                 heading_level: 3,
                 show_fields: true,
                 show_ids: true,
-            }
+            })
         );
     }
 
@@ -1113,7 +1198,7 @@ mod tests {
             panic!("render is a rendering");
         };
 
-        assert_eq!(command.options, Options::default());
+        assert_eq!(command.format, Format::Markdown(Options::default()));
     }
 
     #[test]
@@ -1236,7 +1321,11 @@ mod tests {
             panic!("render is a rendering");
         };
 
-        command.options
+        let Format::Markdown(options) = command.format else {
+            panic!("the line asks for Markdown");
+        };
+
+        options
     }
 
     #[test]
@@ -1334,7 +1423,7 @@ mod tests {
         match request(invocation.expect("the flags are valid")) {
             Request::Render(command) => (
                 "render".to_owned(),
-                format!("{:?}|{:?}", command.spec, command.options),
+                format!("{:?}|{:?}", command.spec, command.format),
             ),
             Request::Declare(command) => (
                 "declare".to_owned(),

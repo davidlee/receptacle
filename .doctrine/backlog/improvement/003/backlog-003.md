@@ -90,3 +90,7 @@ Product evidence, not audit evidence: RV-004's triage of the same store found no
   usage sample (RFC-001 § *Usage sample*) metanoia agents searched `.receptacle/` with `rg`
   for an id to find which file held it, at least five times. IMP-025 needs the same
   reference formatter as `--show-fields`.
+
+**2026-12-30, later:** the `--show-fields` part of cluster 3 is done. References print
+as ids, by the formatter built for IMP-025 (DEC-049). Readable filenames and weak
+document boundaries remain.

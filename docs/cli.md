@@ -170,10 +170,11 @@ Worth knowing, once each:
 | `receptacle append <ID> <FIELD> [TEXT] [-c\|--compact]` | add text to one field of a stored entity, after a blank line |
 | `receptacle append <ID> <FIELD> --refs ID[,ID]` | add references to one field, skipping any it already lists |
 | `receptacle get <ID>...` | fetch entities by `rec_id`, in the order given, with no limit |
+| `receptacle get <ID> --field FIELD` | print one field of one entity as text, with nothing around it |
 | `receptacle delete <ID>...` | remove entities in one batch; incoming references are left untouched |
 | `receptacle query [JSON]` | select entities with a query specification |
 | `receptacle q [TOKEN]... [-j\|--json JSON]` | the same selection as a line of words: bare roots and `field=value` filters, with `--flags` for everything else |
-| `receptacle render [JSON]` | the same selection, printed as Markdown |
+| `receptacle render [JSON]` | the same selection, printed as Markdown, or as a listing with `-f tsv` |
 | `receptacle r [TOKEN]... [-j\|--json JSON]` | the same line of words, printed as Markdown (with render's display flags) |
 | `receptacle conventions [NAME] [-f\|--format json]` | list the built-in conventions sets, print one, or print it as a declaration |
 | `receptacle learn` | print the embedded guide |
@@ -219,15 +220,44 @@ truncate, and the edge set is derived from the returned objects. `get` is
 selection with the ids you name, no limit and no truncation.
 
 `render` flags, each with a one-letter spelling because they are typed often:
-`-f|--format markdown` (the only format this release writes;
+`-f|--format markdown|tsv` (`markdown` is the default;
 `mermaid` is refused by name, because it is 1.0's), `-t|--heading-field`
 (default `title`), `-l|--heading-level 1-6` (default 2), `-s|--show-fields`,
-`-i|--show-ids`.
+`-i|--show-ids`. The last four shape Markdown and are refused beside `-f tsv`.
 
 Exit codes: `0` success, including reported missing ids and a truncated result;
 `1` no store, or a store that could not be read or written; `2` invalid input or
-usage. JSON goes to stdout, diagnostics go to stderr, and a failure never prints
+usage. Output goes to stdout, diagnostics go to stderr, and a failure never prints
 a success envelope.
+
+## Compact reads
+
+A listing prints one entity per line, and `get --field` prints one value alone:
+
+```console
+$ receptacle declare -c '[{"rec_id":"q-limit","title":"Result cap","status":"open","part-of":{"rec_id":"s1"},"body":"Is 100 right?\n\nAsk the callers."},{"rec_id":"q-order","title":"Sort order","part-of":{"rec_id":"s1"}},{"rec_id":"s1","title":"Session"}]'
+{"counts":{"created":3,"unchanged":0,"updated":0},"generated":[],"missing":[]}
+$ receptacle r --has part-of -f tsv --select title,part-of
+q-limit	Result cap	s1
+q-order	Sort order	s1
+$ receptacle get q-limit --field body
+Is 100 right?
+
+Ask the callers.
+```
+
+A listing is tab-separated with no header: `rec_id` first, then the `--select`
+fields in the order given, or `title` alone without one. A field the entity lacks
+is an empty cell. Tabs, line breaks and backslashes inside a value print as `\t`,
+`\n`, `\r` and `\\`. A truncated or otherwise incomplete listing opens with the
+same `>` lines Markdown does, so a program reading rows has to skip them.
+
+`get --field` takes one id and prints the value unescaped, with one newline added.
+It refuses an entity that is not stored and a field the entity lacks, because bare
+text has nowhere to report either.
+
+Both print a reference as its id, a list of references as ids joined by commas,
+and any other value that is not text as JSON. `--show-fields` does the same.
 
 ## Conventions
 

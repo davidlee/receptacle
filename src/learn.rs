@@ -47,6 +47,7 @@ Commands
   receptacle append <ID> <FIELD> [TEXT] [-c]       extend a text field
   receptacle append <ID> <FIELD> --refs ID[,ID]    extend a list of references
   receptacle get <ID>...                           fetch entities by identity, in your order
+  receptacle get <ID> --field FIELD                print one field's text alone
   receptacle delete <ID>...                        remove entities, never their references
   receptacle query [JSON]                          select entities with a query spec
   receptacle q <TOKEN>... [-j|--json JSON]         query as words: roots, filters, flags
@@ -55,6 +56,7 @@ Commands
   receptacle render [JSON] [-f|--format markdown]  print a selection as Markdown
               [-t|--heading-field NAME] [-l|--heading-level 1-6]
               [-i|--show-ids] [-s|--show-fields]
+  receptacle render [JSON] -f tsv                  list a selection, one line each
   receptacle conventions [NAME]                    print a conventions set
   receptacle conventions NAME -f|--format json     print it as a declaration
   receptacle learn                                 this guide
@@ -75,7 +77,7 @@ Exit codes
      could not be loaded
   2  invalid input or usage
 JSON goes to stdout and diagnostics go to stderr, and a failure never prints a
-success envelope. render prints Markdown, not JSON.
+success envelope. render and get --field print text, not JSON.
 
 Declaring
   An entity is a JSON object with a nonempty string \"rec_id\", and that member is
@@ -358,6 +360,29 @@ Filtering what a walk reached
   That is also why the specification carries no completeness key: completeness
   is not a thing the second call can be told.
 
+Reading only what you need
+  Choose the smallest read that answers the question, rather than cutting a
+  larger one with head, tail or grep: a cut can split a record, and can drop the
+  member or the notice that says the result was truncated.
+    receptacle r type=question -f tsv --select status,title
+                           one line per entity: rec_id, then the fields in the
+                           order named, separated by tabs
+    receptacle r session --backlinks part-of --select title -i
+                           an outline: headings and ids, no bodies
+    receptacle get q-query --field body
+                           one field's text alone, ready to pipe
+  A listing has no header line. Without --select its columns are rec_id and
+  title, and a field an entity lacks is an empty cell. A tab, line break or
+  backslash inside a value prints as \\t, \\n, \\r or \\\\. An incomplete listing opens
+  with the same > lines render prints, so a program reading rows skips those.
+  The display flags -t, -l, -i and -s are refused beside -f tsv.
+  --field takes one id and prints the value unescaped, with one newline added. An
+  entity that is not stored and a field it lacks are refused with exit 2, where
+  get without --field reports the first in \"missing\" and exits 0.
+  In both, and under --show-fields, a reference prints as its id and a list of
+  references as ids joined by commas; other values that are not text print as
+  JSON.
+
 Labels and rendering
   Keep the label vocabulary to a handful. One type, one status and the few
   relation fields you actually ask about are enough — define each in one line,
@@ -385,7 +410,8 @@ Rendering
   notice, so no stored text can hide it.
   r takes q's line and prints the same Markdown render prints for the
   specification that line denotes.
-  Markdown is the only render format. A Mermaid diagram arrives in 1.0.
+  -f tsv prints a listing instead, as Reading only what you need shows. A Mermaid
+  diagram arrives in 1.0.
 
 Opaque ids
   Ids are opaque, case-sensitive strings and may begin with a hyphen. -- ends
@@ -504,6 +530,8 @@ mod tests {
             "receptacle append",
             "--refs",
             "receptacle get",
+            "--field",
+            "-f tsv",
             "receptacle delete",
             "receptacle query",
             "receptacle render",

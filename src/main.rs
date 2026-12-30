@@ -28,8 +28,8 @@ fn main() -> ExitCode {
 /// Write what the invocation produced, and answer with the code the process exits
 /// with.
 ///
-/// The bytes were prepared in full, and already end in exactly one newline: the
-/// shell never adds one of its own (§5.3). They are written *fallibly* — a reader
+/// The bytes were prepared in full, final newline included: the shell never adds
+/// one of its own (§5.3). They are written *fallibly* — a reader
 /// that closes the pipe (`receptacle query | head -1`) is ordinary use, and must not
 /// panic the process out of the brief's 0/1/2 exit table — and a response that
 /// could not be delivered exits with the failure code, never success. The closed
