@@ -55,16 +55,14 @@ Previous values are captured once per affected entity from the state before the 
 ** Response contract
 #+begin_src json
 {
-  "ids": ["smut", "q-query"],
-  "changes": [
-    {"smut_id": "smut", "status": "updated", "previous": {"smut_id": "smut", "body": "Old text"}},
-    {"smut_id": "q-query", "status": "created", "previous": null}
-  ],
-  "missing": []
+  "counts": {"created": 1, "unchanged": 0, "updated": 1},
+  "generated": [],
+  "missing": [],
+  "previous": [{"smut_id": "smut", "body": "Old text"}]
 }
 #+end_src
 
-=ids= corresponds to top-level input order, including repeated IDs. =changes= contains each declared entity once (including nested declarations) in deterministic first-encounter order. Status is created, updated or unchanged. Updated entries contain the full previous entity; created entries use null; unchanged entries omit previous. =--compact= omits previous everywhere. =missing= lists unresolved =smut_id=-only references after the proposed batch, uniquely in encounter order. This does not reject the batch.
+=counts= gives the number of entities per status, zeros included, counting each declared entity once (nested declarations too). =generated= lists generated IDs in top-level input order; supplied IDs are not echoed. =missing= lists unresolved =smut_id=-only references after the proposed batch, uniquely in encounter order. This does not reject the batch. =previous= holds the full pre-batch value of each updated entity, in deterministic first-encounter order, and is printed last so a reply cut short loses it before =missing=. =--compact= omits =previous= and nothing else (DEC-047).
 
 * Storage and recovery
 Store only in =$PWD/.smut=; do not search ancestors. First nonempty mutating declaration creates a store. Reads/deletes against an absent store return a clear store-not-found error without creating it. Empty declaration can succeed without creating a store.

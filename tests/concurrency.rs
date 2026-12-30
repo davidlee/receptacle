@@ -26,7 +26,7 @@ use smut::store::{
 };
 
 mod common;
-use common::{Scratch, entity, entity_bytes, index_bytes, listing};
+use common::{Scratch, counts, entity, entity_bytes, index_bytes, listing};
 
 /// How many times the first-declaration race is run. Each attempt is a fresh
 /// store and asserts the whole invariant set; an attempt that fails fails the
@@ -181,22 +181,22 @@ fn race_attempt(attempt: usize) {
     for (output, body) in outputs.iter().zip(bodies) {
         let envelope = envelope(output);
         assert_eq!(
-            envelope["ids"].as_array().map(Vec::len),
+            envelope["generated"].as_array().map(Vec::len),
             Some(1),
             "attempt {attempt}: {envelope}"
         );
         assert_eq!(
-            envelope["changes"][0]["status"],
-            json!("created"),
+            envelope["counts"],
+            counts(1, 0, 0),
             "attempt {attempt}: {envelope}"
         );
         assert_eq!(
-            envelope["changes"][0]["previous"],
-            Value::Null,
+            envelope["previous"],
+            json!([]),
             "attempt {attempt}: {envelope}"
         );
 
-        let id = envelope["ids"][0]
+        let id = envelope["generated"][0]
             .as_str()
             .expect("a generated id")
             .to_owned();
@@ -503,7 +503,7 @@ impl Command for StalePrecheck<'_> {
             let declaration = format!(r#"{{"smut_id":"{COLLIDING}","body":"the child's"}}"#);
             let output = run_in(self.scratch, &["declare", &declaration]);
             assert_eq!(code(&output), 0, "{}", stderr(&output));
-            assert_eq!(envelope(&output)["ids"], json!([COLLIDING]));
+            assert_eq!(envelope(&output)["counts"], counts(1, 0, 0));
 
             return Ok(Computed {
                 write_set: WriteSet {

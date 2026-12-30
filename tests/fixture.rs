@@ -85,13 +85,10 @@ impl Declared {
         assert_eq!(declared.code, 0, "declaring {FIXTURE}: {}", declared.stderr);
 
         let reply = declared.json();
-        let ids = reply["ids"]
-            .as_array()
-            .unwrap_or_else(|| panic!("a declaration reply carries the ids it wrote: {reply}"));
         assert_eq!(
-            ids.len(),
-            entities.len(),
-            "one written id per declared entity: {reply}"
+            reply["counts"]["created"],
+            json!(entities.len()),
+            "one created entity per declared one: {reply}"
         );
 
         Self { scratch, entities }

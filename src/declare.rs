@@ -29,8 +29,8 @@ pub type Entities = BTreeMap<Id, Value>;
 /// snapshot.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Batch {
-    /// The top-level input order, repeats included, with generated ids in place.
-    pub ids: Vec<Id>,
+    /// The ids generated for top-level objects that carried none, in input order.
+    pub generated: Vec<Id>,
     /// Every declaration the request contains, in preorder, one entry per
     /// occurrence.
     pub declarations: Vec<Decl>,
@@ -51,6 +51,8 @@ pub enum Status {
 }
 
 impl Status {
+    const ALL: [Status; 3] = [Status::Created, Status::Updated, Status::Unchanged];
+
     fn as_str(self) -> &'static str {
         match self {
             Status::Created => "created",
@@ -67,17 +69,16 @@ pub struct Change {
     pub id: Id,
     /// What happened to it.
     pub status: Status,
-    /// The entity as it stood before the whole batch: `Some(Value::Null)` for a
-    /// created entity, and `None` where the response omits `previous` (an
-    /// unchanged entity).
+    /// The entity as it stood before the whole batch, when the batch updated it.
     pub previous: Option<Value>,
 }
 
-/// The declaration response of the brief's contract, in both of its forms.
+/// The declaration response of the brief's contract, in both of its forms
+/// (DEC-047).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Response {
-    /// The top-level input order, repeats included.
-    pub ids: Vec<Id>,
+    /// The ids generated for top-level objects that carried none, in input order.
+    pub generated: Vec<Id>,
     /// Each declared entity once, in first-encounter order.
     pub changes: Vec<Change>,
     /// Unresolved references, unique and in encounter order.
@@ -85,42 +86,37 @@ pub struct Response {
 }
 
 impl Response {
-    /// The response as JSON. `compact` (the `--compact` form) omits `previous`
-    /// everywhere; status, ids and `missing` are unchanged.
+    /// The response as JSON: a count for every status, then the lists a caller acts
+    /// on. `compact` (the `--compact` form) omits `previous` and nothing else.
+    ///
+    /// `previous` can be long, and sorts last, so a reply cut short keeps `missing`.
     pub fn to_json(&self, compact: bool) -> Value {
-        Value::Object(Map::from_iter([
-            ("ids".to_owned(), id_list(&self.ids)),
-            (
-                "changes".to_owned(),
-                Value::Array(
-                    self.changes
-                        .iter()
-                        .map(|change| change.to_json(compact))
-                        .collect(),
-                ),
-            ),
+        let counts = Status::ALL.map(|status| {
+            let count = self
+                .changes
+                .iter()
+                .filter(|change| change.status == status)
+                .count();
+
+            (status.as_str().to_owned(), Value::from(count))
+        });
+        let mut receipt = Map::from_iter([
+            ("counts".to_owned(), Value::Object(Map::from_iter(counts))),
+            ("generated".to_owned(), id_list(&self.generated)),
             ("missing".to_owned(), id_list(&self.missing)),
-        ]))
-    }
-}
+        ]);
 
-impl Change {
-    fn to_json(&self, compact: bool) -> Value {
-        let mut entry = Map::new();
-        entry.insert(
-            ENTITY_ID.to_owned(),
-            Value::String(self.id.as_str().to_owned()),
-        );
-        entry.insert(
-            "status".to_owned(),
-            Value::String(self.status.as_str().to_owned()),
-        );
+        if !compact {
+            let previous = self
+                .changes
+                .iter()
+                .filter_map(|change| change.previous.clone())
+                .collect();
 
-        if !compact && let Some(previous) = &self.previous {
-            entry.insert("previous".to_owned(), previous.clone());
+            receipt.insert("previous".to_owned(), Value::Array(previous));
         }
 
-        Value::Object(entry)
+        Value::Object(receipt)
     }
 }
 
@@ -191,7 +187,7 @@ pub fn normalize(
     let mut occupied = Occupied::of(store.keys());
     occupy_explicit_ids(input, &mut occupied);
 
-    let mut ids = Vec::new();
+    let mut generated = Vec::new();
     let mut declarations = Vec::new();
     let mut encounters = Vec::new();
 
@@ -200,24 +196,23 @@ pub fn normalize(
             continue;
         }
 
-        let generated;
+        let with_id;
         let value = if has_id(root) {
             root
         } else {
             let id = occupied.generate(source);
-            generated = seeded(root, &id);
-            &generated
+            with_id = seeded(root, &id);
+            generated.push(id);
+            &with_id
         };
 
         let (_, found) = extract(value)?;
-        let id = Id::new(
-            reference_id(value)?.expect("a declaration root is an entity node or was seeded"),
-        );
-        ids.push(id.clone());
 
         if found.is_empty() {
             // Nothing was hoisted, so the root was an id-only reference.
-            encounters.push(id);
+            encounters.push(Id::new(
+                reference_id(value)?.expect("a declaration root is an entity node or was seeded"),
+            ));
         } else {
             for declaration in &found {
                 for (_, target) in scan_refs(&declaration.entity()) {
@@ -250,7 +245,7 @@ pub fn normalize(
     }
 
     Ok(Batch {
-        ids,
+        generated,
         declarations,
         missing,
     })
@@ -296,7 +291,7 @@ pub fn apply(store: &Entities, batch: Batch) -> Result<Outcome, Reject> {
         let (status, previous) = match existing {
             None => {
                 write_set.put.push(entity);
-                (Status::Created, Some(Value::Null))
+                (Status::Created, None)
             }
             Some(old) if *old == entity => (Status::Unchanged, None),
             Some(old) => {
@@ -314,7 +309,7 @@ pub fn apply(store: &Entities, batch: Batch) -> Result<Outcome, Reject> {
 
     Ok(Outcome {
         response: Response {
-            ids: batch.ids,
+            generated: batch.generated,
             changes,
             missing: batch.missing,
         },
@@ -510,7 +505,7 @@ mod tests {
     fn a_lone_object_is_one_declaration_with_a_generated_id() {
         let outcome = applied(&Entities::new(), json!({"body": "hello"}), &["gen"]);
 
-        assert_eq!(texts(&outcome.response.ids), vec!["gen"]);
+        assert_eq!(texts(&outcome.response.generated), vec!["gen"]);
         assert_eq!(change_texts(&outcome.response.changes), vec!["gen:Created"]);
         assert!(outcome.response.missing.is_empty());
         assert_eq!(
@@ -528,7 +523,7 @@ mod tests {
             &["gen"],
         );
 
-        assert_eq!(texts(&outcome.response.ids), vec!["a", "gen"]);
+        assert_eq!(texts(&outcome.response.generated), vec!["gen"]);
         assert_eq!(
             outcome.write_set.put,
             vec![
@@ -620,7 +615,7 @@ mod tests {
         );
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Created"]);
-        assert_eq!(outcome.response.changes[0].previous, Some(Value::Null));
+        assert_eq!(outcome.response.changes[0].previous, None);
         assert_eq!(outcome.write_set.put, vec![json!({"smut_id": "a"})]);
     }
 
@@ -632,7 +627,7 @@ mod tests {
             &[],
         );
 
-        assert_eq!(texts(&outcome.response.ids), vec!["a", "a"]);
+        assert!(outcome.response.generated.is_empty());
         assert!(outcome.response.changes.is_empty());
         assert_eq!(texts(&outcome.response.missing), vec!["a"]);
         assert!(outcome.write_set.is_empty());
@@ -818,14 +813,14 @@ mod tests {
     }
 
     #[test]
-    fn the_response_echoes_top_level_order_and_lists_each_entity_once() {
+    fn the_response_lists_each_declared_entity_once_and_only_generated_ids() {
         let outcome = applied(
             &Entities::new(),
             json!([{"smut_id": "a"}, {"smut_id": "b", "body": "1"}, {"smut_id": "a"}, {"body": "g"}]),
             &["gen"],
         );
 
-        assert_eq!(texts(&outcome.response.ids), vec!["a", "b", "a", "gen"]);
+        assert_eq!(texts(&outcome.response.generated), vec!["gen"]);
         assert_eq!(
             change_texts(&outcome.response.changes),
             vec!["b:Created", "gen:Created"]
@@ -833,54 +828,35 @@ mod tests {
     }
 
     #[test]
-    fn the_compact_form_omits_previous_while_status_ids_and_missing_hold() {
-        let store = snapshot(&[("a", json!({"smut_id": "a", "body": "old"}))]);
+    fn the_receipt_counts_every_status_and_holds_what_it_replaced() {
+        let store = snapshot(&[
+            ("a", json!({"smut_id": "a", "body": "old"})),
+            ("s", json!({"smut_id": "s", "body": "same"})),
+        ]);
         let outcome = applied(
             &store,
-            json!([{"smut_id": "a", "body": "new"}, {"smut_id": "n", "body": "x"}, {"smut_id": "gone"}]),
-            &[],
+            json!([
+                {"smut_id": "a", "body": "new"},
+                {"smut_id": "s", "body": "same"},
+                {"body": "x"},
+                {"smut_id": "gone"},
+            ]),
+            &["gen"],
         );
+        let mut receipt = json!({
+            "counts": {"created": 1, "unchanged": 1, "updated": 1},
+            "generated": ["gen"],
+            "missing": ["gone"],
+            "previous": [{"smut_id": "a", "body": "old"}],
+        });
 
-        let full = outcome.response.to_json(false);
-        let compact = outcome.response.to_json(true);
+        assert_eq!(outcome.response.to_json(false), receipt);
 
-        assert_eq!(full["ids"], json!(["a", "n", "gone"]));
-        assert_eq!(full["missing"], json!(["gone"]));
-        assert_eq!(
-            full["changes"][0]["previous"],
-            json!({"smut_id": "a", "body": "old"})
-        );
-        assert_eq!(full["changes"][1]["previous"], Value::Null);
-        assert_eq!(full["changes"][0]["status"], json!("updated"));
-        assert_eq!(full["changes"][1]["status"], json!("created"));
-
-        for entry in compact["changes"].as_array().expect("changes is an array") {
-            assert!(
-                entry.get("previous").is_none(),
-                "compact omits previous everywhere: {entry}"
-            );
-        }
-        assert_eq!(compact["ids"], full["ids"]);
-        assert_eq!(compact["missing"], full["missing"]);
-        assert_eq!(
-            compact["changes"][0]["smut_id"],
-            full["changes"][0]["smut_id"]
-        );
-        assert_eq!(
-            compact["changes"][0]["status"],
-            full["changes"][0]["status"]
-        );
-    }
-
-    #[test]
-    fn an_unchanged_entry_omits_previous_in_the_full_form_too() {
-        let store = snapshot(&[("a", json!({"smut_id": "a", "body": "b"}))]);
-        let outcome = applied(&store, json!({"smut_id": "a", "body": "b"}), &[]);
-
-        let full = outcome.response.to_json(false);
-
-        assert_eq!(full["changes"][0]["status"], json!("unchanged"));
-        assert!(full["changes"][0].get("previous").is_none());
+        receipt
+            .as_object_mut()
+            .expect("an object")
+            .remove("previous");
+        assert_eq!(outcome.response.to_json(true), receipt);
     }
 
     #[test]
@@ -890,7 +866,12 @@ mod tests {
 
             assert_eq!(
                 outcome.response.to_json(false),
-                json!({"ids": [], "changes": [], "missing": []}),
+                json!({
+                    "counts": {"created": 0, "unchanged": 0, "updated": 0},
+                    "generated": [],
+                    "missing": [],
+                    "previous": [],
+                }),
                 "{input}"
             );
             assert!(outcome.write_set.is_empty(), "{input}");
@@ -952,7 +933,7 @@ mod tests {
 
         let batch = normalize(&store, &json!({"body": "x"}), &mut source).expect("normalises");
 
-        assert_eq!(texts(&batch.ids), vec!["fresh"]);
+        assert_eq!(texts(&batch.generated), vec!["fresh"]);
         assert_eq!(source.draws(), 2, "the occupancy forced a second draw");
     }
 
@@ -967,7 +948,7 @@ mod tests {
         )
         .expect("normalises");
 
-        assert_eq!(texts(&batch.ids), vec!["fresh", "taken"]);
+        assert_eq!(texts(&batch.generated), vec!["fresh"]);
         assert_eq!(
             source.draws(),
             2,
@@ -986,7 +967,7 @@ mod tests {
         )
         .expect("normalises");
 
-        assert_eq!(texts(&batch.ids), vec!["same", "fresh"]);
+        assert_eq!(texts(&batch.generated), vec!["same", "fresh"]);
     }
 
     #[test]

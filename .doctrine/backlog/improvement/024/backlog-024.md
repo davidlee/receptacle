@@ -26,3 +26,13 @@ success-path stderr, so the receipt goes on stdout.
 
 A cheaper partial cure, moving `missing` ahead of `changes`, changes bytes that
 existing callers may have pinned.
+
+## Built (2026-12-30)
+
+Without a slice, on a shape that replaces the one above: DEC-047 records it. The receipt
+is the default reply rather than a flag, `previous` stays in it and is printed last, and
+`--compact` omits `previous`. `ids` and `changes` are gone from both forms, so `--compact`
+does not keep its old bytes.
+
+The guide, README and brief teach the new reply. The next release carries a breaking
+change.

@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, run, smut};
+use common::{Ran, Scratch, counts, run, smut};
 
 /// The shipped set's file, as this tree holds it: its frontmatter and its body.
 ///
@@ -685,20 +685,19 @@ fn the_seed_declares_once_and_a_second_install_updates_the_same_entity() {
 
     let first = run(&scratch, &["declare"], Some(&seed));
     assert_eq!(first.code, 0, "{}", first.stderr);
-    assert_eq!(first.json()["ids"], json!(["conventions-hygiene"]));
+    assert_eq!(first.json()["counts"], counts(1, 0, 0));
     assert_eq!(
-        first.json()["changes"][0]["smut_id"],
-        json!("conventions-hygiene"),
-        "the receipt's subject is the seed's structural identity: {}",
+        first.json()["generated"],
+        json!([]),
+        "the seed brings its own identity: {}",
         first.stdout
     );
-    assert_eq!(first.json()["changes"][0]["status"], json!("created"));
 
     let second = run(&scratch, &["declare"], Some(&seed));
     assert_eq!(second.code, 0, "{}", second.stderr);
     assert_eq!(
-        second.json()["changes"][0]["status"],
-        json!("unchanged"),
+        second.json()["counts"],
+        counts(0, 1, 0),
         "re-installing the same seed changes nothing and adds nothing: {}",
         second.stdout
     );
@@ -736,7 +735,7 @@ fn a_second_install_reports_the_body_it_replaced() {
         ],
     );
     assert_eq!(amended.code, 0, "{}", amended.stderr);
-    assert_eq!(amended.json()["changes"][0]["status"], json!("updated"));
+    assert_eq!(amended.json()["counts"], counts(0, 0, 1));
 
     // The pipe runs again: every seeded field is replaced — `body` included —
     // and the user's own field survives (0.1's patch semantics, §9.3).
@@ -744,22 +743,22 @@ fn a_second_install_reports_the_body_it_replaced() {
     assert_eq!(reinstalled.code, 0, "{}", reinstalled.stderr);
 
     let reply = reinstalled.json();
-    let change = &reply["changes"][0];
-    assert_eq!(change["status"], json!("updated"));
+    let previous = &reply["previous"][0];
+    assert_eq!(reply["counts"], counts(0, 0, 1));
     assert_eq!(
-        change["previous"]["smut_id"],
+        previous["smut_id"],
         json!("conventions-hygiene"),
         "`previous` is the entity as it stood before the batch, identity included: {}",
         reinstalled.stdout
     );
     assert_eq!(
-        change["previous"]["body"],
+        previous["body"],
         json!("Our house rule: one label per relation."),
         "the reply carries the body it replaced, so the overwrite is reported: {}",
         reinstalled.stdout
     );
     assert_eq!(
-        change["previous"]["owner"],
+        previous["owner"],
         json!("ops"),
         "previous is the whole entity as it stood before the batch"
     );
@@ -800,12 +799,11 @@ fn compact_omits_the_previous_body_the_re_install_replaced() {
     assert_eq!(reinstalled.code, 0, "{}", reinstalled.stderr);
 
     let reply = reinstalled.json();
-    let change = &reply["changes"][0];
 
-    assert_eq!(change["status"], json!("updated"));
+    assert_eq!(reply["counts"], counts(0, 0, 1));
     assert!(
-        change.get("previous").is_none(),
-        "--compact omits `previous` everywhere, so the replaced body is not reported: {}",
+        reply.get("previous").is_none(),
+        "--compact omits `previous`, so the replaced body is not reported: {}",
         reinstalled.stdout
     );
     assert!(

@@ -106,15 +106,19 @@ References
   placeholder.
 
 Batch responses
-  declare answers {\"ids\": [...], \"changes\": [...], \"missing\": [...]}.
-  \"ids\" is the top-level input order, repeats included. \"changes\" holds one entry
-  per declared entity in first-encounter order, keyed by its \"smut_id\", with
-  status created, updated or unchanged; an updated entry carries the entity's
-  full \"previous\" value, a created entry carries null, and an unchanged entry
-  omits it.
-  --compact omits \"previous\" everywhere and changes nothing else.
+  declare answers {\"counts\": {...}, \"generated\": [...], \"missing\": [...],
+  \"previous\": [...]}.
+  \"counts\" says how many entities were created, unchanged and updated, each
+  declared entity counted once. \"generated\" lists the ids smut made up for
+  objects that carried none, in input order; the ids you supplied are not
+  repeated.
   \"missing\" lists the references still unresolved after the batch; that is a
-  report, not a failure, and the batch succeeded.
+  report, not a failure, and the batch succeeded. Read it: it is the only sign of
+  a mistyped reference.
+  \"previous\" holds each updated entity in full, as it stood before the batch.
+  The store keeps no history, so this is the only copy of what was replaced.
+  --compact omits \"previous\" and changes nothing else. Use it instead of
+  cutting or discarding the reply.
 
 The short form: smut q and smut r
   One rule carries the whole short form: a bare word is a thing, field=value is

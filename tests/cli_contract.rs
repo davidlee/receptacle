@@ -17,7 +17,7 @@ use smut::learn::{
 };
 
 mod common;
-use common::{Ran, Scratch, run, smut};
+use common::{Ran, Scratch, counts, run, smut};
 
 fn store_of_three(scratch: &Scratch) {
     let declared = smut(
@@ -59,12 +59,11 @@ fn declare_writes_its_envelope_to_stdout_and_exits_zero() {
     assert!(ran.stderr.is_empty(), "{}", ran.stderr);
 
     let envelope = ran.json();
-    assert_eq!(envelope["ids"], json!(["smut"]));
-    assert_eq!(envelope["changes"][0]["smut_id"], json!("smut"));
-    assert_eq!(envelope["changes"][0]["status"], json!("created"));
-    assert_eq!(envelope["changes"][0]["previous"], Value::Null);
-    assert_eq!(envelope["missing"], json!([]));
-    assert_eq!(envelope["changes"].as_array().expect("an array").len(), 2);
+    assert_eq!(
+        envelope,
+        json!({"counts": counts(2, 0, 0), "generated": [], "missing": [], "previous": []}),
+        "a nested declaration is counted, and an id the caller supplied is not echoed"
+    );
 
     // The envelope is one compact line ending in exactly one newline, which the
     // shell writes verbatim.
@@ -127,12 +126,12 @@ fn declare_reads_its_declaration_from_a_pipe_on_stdin_and_exits_zero() {
     );
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert_eq!(ran.json()["ids"], json!(["piped"]));
+    assert_eq!(ran.json()["counts"], counts(1, 0, 0));
     // An operand present means stdin is never read, and `-` asks for it
     // explicitly even where a terminal is attached.
     let explicit = run(&scratch, &["declare", "-"], Some(r#"{"smut_id":"dashed"}"#));
     assert_eq!(explicit.code, 0, "{}", explicit.stderr);
-    assert_eq!(explicit.json()["ids"], json!(["dashed"]));
+    assert_eq!(explicit.json()["missing"], json!(["dashed"]));
 }
 
 #[test]
@@ -143,7 +142,7 @@ fn a_declaration_with_nothing_to_write_succeeds_without_creating_a_store() {
         let ran = smut(&scratch, &arguments);
 
         assert_eq!(ran.code, 0, "{arguments:?}: {}", ran.stderr);
-        assert_eq!(ran.json()["changes"], json!([]), "{arguments:?}");
+        assert_eq!(ran.json()["counts"], counts(0, 0, 0), "{arguments:?}");
         assert!(
             !scratch.has_store(),
             "{arguments:?} had no write set, so no store is created"
@@ -160,7 +159,7 @@ fn an_id_only_reference_on_an_absent_store_is_missing_and_creates_nothing() {
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(
         ran.json(),
-        json!({"changes": [], "ids": ["ghost"], "missing": ["ghost"]})
+        json!({"counts": counts(0, 0, 0), "generated": [], "missing": ["ghost"], "previous": []})
     );
     assert!(
         !scratch.has_store(),
@@ -299,7 +298,33 @@ fn mermaid_is_refused_with_exit_two_naming_the_release_that_plans_it() {
 }
 
 #[test]
-fn compact_omits_previous_everywhere_and_changes_nothing_else() {
+fn a_reply_cut_short_loses_previous_before_missing() {
+    // IMP-024: callers cut the reply with `head -c`, so what they must not lose is
+    // printed before the part that can be long.
+    let scratch = Scratch::new();
+    let declared = smut(&scratch, &["declare", r#"{"smut_id":"a","title":"first"}"#]);
+    assert_eq!(declared.code, 0, "{}", declared.stderr);
+
+    let ran = smut(
+        &scratch,
+        &[
+            "declare",
+            r#"{"smut_id":"a","title":"second","about":{"smut_id":"typo"}}"#,
+        ],
+    );
+
+    assert_eq!(
+        ran.stdout,
+        concat!(
+            r#"{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"#,
+            r#""missing":["typo"],"previous":[{"smut_id":"a","title":"first"}]}"#,
+            "\n"
+        )
+    );
+}
+
+#[test]
+fn compact_omits_previous_and_changes_nothing_else() {
     let scratch = Scratch::new();
 
     let created = smut(&scratch, &["declare", r#"{"smut_id":"a","body":"first"}"#]);
@@ -307,19 +332,18 @@ fn compact_omits_previous_everywhere_and_changes_nothing_else() {
 
     let full = smut(&scratch, &["declare", r#"{"smut_id":"a","body":"second"}"#]);
     let full = full.json();
-    assert_eq!(full["changes"][0]["status"], json!("updated"));
-    assert_eq!(full["changes"][0]["previous"]["body"], json!("first"));
+    assert_eq!(full["counts"], counts(0, 0, 1));
+    assert_eq!(full["previous"][0]["body"], json!("first"));
 
     let compact = smut(
         &scratch,
         &["declare", r#"{"smut_id":"a","body":"third"}"#, "--compact"],
     );
     let compact = compact.json();
-    assert_eq!(compact["ids"], json!(["a"]));
-    assert_eq!(compact["changes"][0]["status"], json!("updated"));
-    assert_eq!(compact["changes"][0]["smut_id"], json!("a"));
-    assert_eq!(compact["missing"], json!([]));
-    assert!(compact["changes"][0].get("previous").is_none(), "{compact}");
+    assert_eq!(
+        compact,
+        json!({"counts": counts(0, 0, 1), "generated": [], "missing": []})
+    );
 }
 
 #[test]
@@ -1106,7 +1130,9 @@ fn a_root_ordinary_id_becomes_data_under_a_generated_identity() {
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     let envelope = declared.json();
-    let ids = envelope["ids"].as_array().expect("ids is an array");
+    let ids = envelope["generated"]
+        .as_array()
+        .expect("generated is an array");
     assert_eq!(ids.len(), 1, "one declaration root: {envelope}");
     let generated = ids[0].as_str().expect("identity is an opaque string");
     assert_ne!(
@@ -1144,15 +1170,14 @@ fn ordinary_id_values_at_depth_round_trip_as_data() {
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     let envelope = declared.json();
-    assert_eq!(envelope["ids"], json!(["deep"]), "{envelope}");
     assert_eq!(
         envelope["missing"],
         json!([]),
         "no ordinary `id` value was read as identity: {envelope}"
     );
     assert_eq!(
-        envelope["changes"].as_array().expect("an array").len(),
-        1,
+        envelope["counts"],
+        counts(1, 0, 0),
         "the nested `id` values hoisted nothing: {envelope}"
     );
 
@@ -1194,7 +1219,7 @@ fn an_object_mixing_id_and_smut_id_hoists_identity_and_keeps_id_as_data() {
 
     assert_eq!(declared.code, 0, "{}", declared.stderr);
     let envelope = declared.json();
-    assert_eq!(envelope["ids"], json!(["parent"]), "{envelope}");
+    assert_eq!(envelope["counts"], counts(2, 0, 0), "{envelope}");
     assert_eq!(envelope["missing"], json!([]), "{envelope}");
 
     let parent = smut(&scratch, &["get", "parent"]);
@@ -1377,10 +1402,9 @@ fn a_where_on_the_old_spelling_is_an_empty_result_not_a_refusal() {
 }
 
 #[test]
-fn a_change_receipt_names_its_subject_smut_id_with_a_full_previous_entity() {
-    // §2: only the subject field changes in the envelope. `previous` stays the
-    // whole pre-batch entity under the new key, `--compact` still omits it, and
-    // the container names are untouched.
+fn a_receipt_carries_the_full_previous_entity_under_smut_id() {
+    // `previous` holds the whole pre-batch entity, so its `smut_id` says which
+    // entity was updated, and an ordinary `id` in it is data. `--compact` omits it.
     let scratch = Scratch::new();
 
     let created = smut(
@@ -1389,25 +1413,17 @@ fn a_change_receipt_names_its_subject_smut_id_with_a_full_previous_entity() {
     );
     assert_eq!(created.code, 0, "{}", created.stderr);
     let envelope = created.json();
-    let change = &envelope["changes"][0];
-    assert_eq!(change["smut_id"], json!("r"), "{envelope}");
-    assert_eq!(change["status"], json!("created"), "{envelope}");
-    assert_eq!(change["previous"], Value::Null, "{envelope}");
-    assert!(
-        change.get("id").is_none(),
-        "the subject field is `smut_id`, not `id`: {change}"
-    );
-    assert_eq!(envelope["ids"], json!(["r"]), "{envelope}");
+    assert_eq!(envelope["counts"], counts(1, 0, 0), "{envelope}");
+    assert_eq!(envelope["previous"], json!([]), "{envelope}");
     assert_eq!(envelope["missing"], json!([]), "{envelope}");
 
     let updated = smut(&scratch, &["declare", r#"{"smut_id":"r","title":"two"}"#]);
     assert_eq!(updated.code, 0, "{}", updated.stderr);
     let envelope = updated.json();
-    let change = &envelope["changes"][0];
-    assert_eq!(change["status"], json!("updated"), "{envelope}");
+    assert_eq!(envelope["counts"], counts(0, 0, 1), "{envelope}");
     assert_eq!(
-        change["previous"],
-        json!({"smut_id": "r", "title": "one", "id": "data"}),
+        envelope["previous"],
+        json!([{"smut_id": "r", "title": "one", "id": "data"}]),
         "`previous` is the whole pre-batch entity under `smut_id`: {envelope}"
     );
 
@@ -1417,10 +1433,10 @@ fn a_change_receipt_names_its_subject_smut_id_with_a_full_previous_entity() {
     );
     assert_eq!(compact.code, 0, "{}", compact.stderr);
     let envelope = compact.json();
-    assert_eq!(envelope["ids"], json!(["r"]), "{envelope}");
+    assert_eq!(envelope["counts"], counts(0, 0, 1), "{envelope}");
     assert_eq!(envelope["missing"], json!([]), "{envelope}");
     assert!(
-        envelope["changes"][0].get("previous").is_none(),
+        envelope.get("previous").is_none(),
         "`--compact` omits `previous`: {envelope}"
     );
 
@@ -1452,7 +1468,7 @@ fn drop_applies_to_an_ordinary_id_field() {
 
     let dropped = smut(&scratch, &["declare", r#"{"smut_id":"x","id":"DROP"}"#]);
     assert_eq!(dropped.code, 0, "{}", dropped.stderr);
-    assert_eq!(dropped.json()["changes"][0]["status"], json!("updated"));
+    assert_eq!(dropped.json()["counts"], counts(0, 0, 1));
 
     let after = smut(&scratch, &["get", "x"]);
     assert_eq!(after.code, 0, "{}", after.stderr);

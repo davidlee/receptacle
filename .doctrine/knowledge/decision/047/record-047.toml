@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 47
+slug = "declare-answers-with-a-receipt-counts-generated-missing-and-previous-last"
+title = "declare answers with a receipt: counts, generated, missing, and previous last"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context      = "declare printed ids, one change entry per entity and, inside each, the previous value. In the usage sample 82 of 141 declare commands cut, reshaped or discarded that reply, which loses missing, the only sign of a mistyped reference (IMP-024; RFC-001 usage sample)."
+choice       = "declare answers {counts, generated, missing, previous}. counts gives created, unchanged and updated, zeros included. generated lists only the ids smut made up. previous holds each updated entity in full and is printed last. --compact omits previous and changes nothing else. ids and changes are removed from both forms."
+alternatives = ["A --receipt flag beside the old default", "A receipt by default, with --full for the old reply", "previous as a second line or second JSON object", "Move missing ahead of changes in the old reply"]
+rationale    = "Callers who do not know a flag exists get the default, so the default has to be the safe reply. The store keeps no history, so previous stays in it. Printed last, it is what a cut reply loses first. One JSON value on one line keeps the reply parseable."
+consequences = ["A breaking change to the reply, for --compact callers too", "Per-entity created or unchanged status is no longer reported", "A batch that generates many ids still prints generated before missing", "Replacing an installed conventions set stays visible through previous (DEC-017, DEC-028)"]
+decided_by   = "David"
+decided_on   = "2026-12-30"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "IMP-024"

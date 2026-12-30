@@ -49,7 +49,7 @@ data it prints only when asked:
 
 ```console
 $ smut declare '{"smut_id":"principles","title":"principles","body":"- one\n- two\n- three"}'
-{"changes":[{"smut_id":"principles","previous":null,"status":"created"}],"ids":["principles"],"missing":[]}
+{"counts":{"created":1,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
 $ smut render '{"from":"principles"}'
 ## principles
 
@@ -58,12 +58,16 @@ $ smut render '{"from":"principles"}'
 - three
 ```
 
+The reply is a receipt. `missing` names any reference that points at nothing, which
+is how a mistyped id shows up, and `previous` holds what the declaration replaced,
+which smut keeps nowhere else. `--compact` leaves `previous` out.
+
 `declare` patches. It changes the fields it names and leaves the rest alone, so
 an entity can grow one field at a time:
 
 ```console
 $ smut declare '{"smut_id":"principles","score":5.6}'
-{"changes":[{"smut_id":"principles","previous":{"smut_id":"principles","body":"- one\n- two\n- three","title":"principles"},"status":"updated"}],"ids":["principles"],"missing":[]}
+{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"smut_id":"principles","body":"- one\n- two\n- three","title":"principles"}]}
 $ smut render '{"from":"principles"}' --show-fields
 ## principles
 
@@ -87,7 +91,7 @@ $ smut declare '
   {"smut_id":"task-2","status":"DONE","title":"Write the README"}
   ]}
 '
-{"changes":[{"smut_id":"today","previous":null,"status":"created"},{"smut_id":"task-1","previous":null,"status":"created"},{"smut_id":"task-2","previous":null,"status":"created"}],"ids":["today"],"missing":[]}
+{"counts":{"created":3,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
 $ smut render '{"from":"today","follow":["tasks"]}' --show-fields
 ## completed today
 
@@ -137,7 +141,7 @@ step reports that reference as dangling rather than recreating it.
 
 ```console
 $ smut declare '[{"smut_id":"smut","title":"Smut","body":"Persist conversational structure.","questions":[{"smut_id":"q-query","type":"question","status":"open","title":"Query design","body":"Keep selection small."}]}]'
-{"changes":[{"smut_id":"smut","previous":null,"status":"created"},{"smut_id":"q-query","previous":null,"status":"created"}],"ids":["smut"],"missing":[]}
+{"counts":{"created":2,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
 $ smut get smut q-query
 {"dangling":[],"missing":[],"objects":[{"smut_id":"smut","body":"Persist conversational structure.","questions":[{"smut_id":"q-query"}],"title":"Smut"},{"smut_id":"q-query","body":"Keep selection small.","status":"open","title":"Query design","type":"question"}],"truncated":false,"truncation_reasons":[]}
 $ smut query '{"from":"smut","follow":["questions"],"select":["title","body"]}'
@@ -151,13 +155,13 @@ Persist conversational structure.
 
 Keep selection small.
 $ smut declare '{"smut_id":"q-query","status":"resolved","body":"Use bounded traversal and simple predicates."}'
-{"changes":[{"smut_id":"q-query","previous":{"smut_id":"q-query","body":"Keep selection small.","status":"open","title":"Query design","type":"question"},"status":"updated"}],"ids":["q-query"],"missing":[]}
+{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"smut_id":"q-query","body":"Keep selection small.","status":"open","title":"Query design","type":"question"}]}
 $ smut query '{"where":{"type":"question","status":"resolved"}}'
 {"dangling":[],"missing":[],"objects":[{"smut_id":"q-query","body":"Use bounded traversal and simple predicates.","status":"resolved","title":"Query design","type":"question"}],"truncated":false,"truncation_reasons":[]}
 $ smut render '{"from":"smut","follow":["questions"]}' --format mermaid
 smut: --format mermaid is not supported in this release; planned for 1.0
 $ smut declare '{"smut_id":"q-query","status":"DROP"}'
-{"changes":[{"smut_id":"q-query","previous":{"smut_id":"q-query","body":"Use bounded traversal and simple predicates.","status":"resolved","title":"Query design","type":"question"},"status":"updated"}],"ids":["q-query"],"missing":[]}
+{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[],"previous":[{"smut_id":"q-query","body":"Use bounded traversal and simple predicates.","status":"resolved","title":"Query design","type":"question"}]}
 $ smut delete q-query
 {"deleted":["q-query"],"missing":[]}
 $ smut query '{"from":"smut","follow":["questions"]}'
@@ -184,11 +188,11 @@ something to find:
 
 ```console
 $ smut declare -c '[{"smut_id":"smut","title":"Smut","body":"Persist conversational structure.","questions":[{"smut_id":"q-query"}]}]'
-{"changes":[{"smut_id":"smut","status":"created"}],"ids":["smut"],"missing":["q-query"]}
+{"counts":{"created":1,"unchanged":0,"updated":0},"generated":[],"missing":["q-query"]}
 $ smut declare -c '[{"smut_id":"q-query","type":"question","status":"open","title":"Query design","body":"Keep selection small."},{"smut_id":"q-limit","type":"question","status":"closed","title":"Does the limit stop the walk?","body":"Discovery is bounded separately."},{"smut_id":"d-escape","type":"decision","title":"JSON stays the complete surface","body":"Grouping and structural operands stay in query."}]'
-{"changes":[{"smut_id":"q-query","status":"created"},{"smut_id":"q-limit","status":"created"},{"smut_id":"d-escape","status":"created"}],"ids":["q-query","q-limit","d-escape"],"missing":[]}
+{"counts":{"created":3,"unchanged":0,"updated":0},"generated":[],"missing":[]}
 $ smut declare -c '[{"smut_id":"q-query","part-of":[{"smut_id":"smut"}]},{"smut_id":"q-limit","part-of":[{"smut_id":"smut"}]}]'
-{"changes":[{"smut_id":"q-query","status":"updated"},{"smut_id":"q-limit","status":"updated"}],"ids":["q-query","q-limit"],"missing":[]}
+{"counts":{"created":0,"unchanged":0,"updated":2},"generated":[],"missing":[]}
 ```
 
 The envelope is the one `smut query` returns — `missing`, `dangling`, `truncated`,
@@ -406,7 +410,7 @@ expanded:
 
 ```console
 $ smut declare '[{"smut_id":"hub","title":"Hub","children":[{"smut_id":"leaf","title":"Leaf #2"},{"smut_id":"stem","title":"Stem","up":{"smut_id":"hub"}}]}]'
-{"changes":[{"smut_id":"hub","previous":null,"status":"created"},{"smut_id":"leaf","previous":null,"status":"created"},{"smut_id":"stem","previous":null,"status":"created"}],"ids":["hub"],"missing":[]}
+{"counts":{"created":3,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
 $ smut query '{"where":{"title":{"$in":["Hub","Stem"]}},"edges":true,"select":["title"]}'
 {"dangling":[],"missing":[],"objects":[{"smut_id":"hub","title":"Hub"},{"smut_id":"stem","title":"Stem"}],"traversal":{"depths":{"hub":0,"stem":0},"edges":[{"field":"children","source":"hub","target":"stem"},{"field":"up","source":"stem","target":"hub"}],"frontier":[]},"truncated":false,"truncation_reasons":[]}
 $ smut query '{"edges":true,"select":["smut_id","title"]}'

@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, keys, smut};
+use common::{Scratch, counts, keys, smut};
 
 /// The three-entity store every pin below reads: a plain entity, one with a
 /// reference to it, and a body-only one.
@@ -72,18 +72,11 @@ fn declare_pins_its_full_and_compact_envelopes() {
     assert_eq!(
         created.json(),
         json!({
-            "changes": [{"smut_id": "smut", "previous": null, "status": "created"}],
-            "ids": ["smut"],
+            "counts": counts(1, 0, 0),
+            "generated": [],
             "missing": [],
+            "previous": [],
         })
-    );
-    assert_eq!(
-        keys(&created.json()),
-        BTreeSet::from(["changes", "ids", "missing"])
-    );
-    assert_eq!(
-        keys(&created.json()["changes"][0]),
-        BTreeSet::from(["smut_id", "previous", "status"])
     );
 
     let amended = smut(
@@ -98,15 +91,11 @@ fn declare_pins_its_full_and_compact_envelopes() {
     assert_eq!(
         amended.json(),
         json!({
-            "changes": [{"smut_id": "smut", "status": "updated"}],
-            "ids": ["smut"],
+            "counts": counts(0, 0, 1),
+            "generated": [],
             "missing": [],
-        })
-    );
-    assert_eq!(
-        keys(&amended.json()["changes"][0]),
-        BTreeSet::from(["smut_id", "status"]),
-        "--compact omits `previous` everywhere"
+        }),
+        "--compact omits `previous` and nothing else"
     );
 }
 
@@ -311,7 +300,7 @@ fn the_briefs_end_to_end_example_runs_every_step_0_2_can() {
         ],
     );
     declared.assert_one_json_line("the brief's nested declaration");
-    assert_eq!(declared.json()["ids"], json!(["smut"]));
+    assert_eq!(declared.json()["counts"], counts(2, 0, 0));
     assert_eq!(declared.json()["missing"], json!([]));
 
     // The nested declaration became an entity of its own and an id-only

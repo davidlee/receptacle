@@ -15,8 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use std::collections::BTreeSet;
 
-use serde_json::Value;
-use serde_json::json;
+use serde_json::{Value, json};
 use smut::declare::Entities;
 use smut::entity::{Form, serialise};
 use smut::id::Id;
@@ -250,4 +249,9 @@ pub fn index_bytes(objects: &[(&str, &str)]) -> Vec<u8> {
     }
 
     index.to_bytes().into_bytes()
+}
+
+/// `declare`'s `counts` member, which always carries every status.
+pub fn counts(created: usize, unchanged: usize, updated: usize) -> Value {
+    json!({"created": created, "unchanged": unchanged, "updated": updated})
 }

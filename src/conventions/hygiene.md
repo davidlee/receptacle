@@ -38,7 +38,7 @@ Seeding a set
   keeping it outside the seeded fields, or expect the next install to replace it.
   The replacement is reported rather than warned about: the reply to that
   `declare` carries the entity as it stood before the batch, `body` included,
-  under `previous`, and `--compact` drops that field.
+  in `previous`, and `--compact` drops that list.
 
 The recipe for filtering what a walk reached lives in `smut learn`, together with
 the completeness guard for carrying ids from one call to the next. This set states

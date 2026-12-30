@@ -13,7 +13,7 @@
 //! translation that loses a field, a generated id or a removal, not to re-test the
 //! declaration algebra.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 
 use serde_json::{Value, json};
@@ -24,7 +24,7 @@ use smut::id::Id;
 use smut::store::Snapshot;
 
 mod common;
-use common::Scratch;
+use common::{Scratch, counts};
 
 impl Scratch {
     /// The store as a *later* process would find it: read and validated from
@@ -63,19 +63,6 @@ fn run_json(scratch: &Scratch, arguments: &[&str]) -> Value {
         .unwrap_or_else(|error| panic!("{arguments:?} writes one JSON value ({error}): {stdout:?}"))
 }
 
-fn statuses(response: &Value) -> Vec<&str> {
-    response["changes"]
-        .as_array()
-        .expect("changes is an array")
-        .iter()
-        .map(|change| change["status"].as_str().expect("a status"))
-        .collect()
-}
-
-fn ids_of(entities: &Entities) -> BTreeSet<&str> {
-    entities.keys().map(Id::as_str).collect()
-}
-
 // ── VT-1: the round-trip seam ────────────────────────────────────────────────
 
 #[test]
@@ -93,16 +80,21 @@ fn roundtrip_reload_keeps_a_generated_id_and_every_declared_field() {
         ],
     );
 
-    assert_eq!(response["ids"][0], json!("alpha"));
-    let generated = response["ids"][1]
+    let generated = response["generated"][0]
         .as_str()
         .expect("the id-less entity was given an id")
         .to_owned();
     assert_ne!(generated, "alpha");
-    assert_eq!(statuses(&response), ["created", "created"]);
-    for change in response["changes"].as_array().expect("an array") {
-        assert_eq!(change["previous"], Value::Null, "{change}");
-    }
+    assert_eq!(
+        response,
+        json!({
+            "counts": counts(2, 0, 0),
+            "generated": [generated],
+            "missing": [],
+            "previous": [],
+        }),
+        "only the id smut made up is reported back"
+    );
 
     let snapshot = scratch.reload();
     let entities = snapshot.entities();
@@ -117,17 +109,6 @@ fn roundtrip_reload_keeps_a_generated_id_and_every_declared_field() {
         Some(&json!({"smut_id":generated,"title":"Generated","kind":"note"})),
         "the generated id is stored under itself, with the field set it was declared with"
     );
-
-    // The response described exactly the entities the store holds. The response's
-    // own order is declaration order and the store's is ID order (a `BTreeMap`,
-    // never `readdir`), so the two agree as sets rather than element by element.
-    let reported: BTreeSet<&str> = response["ids"]
-        .as_array()
-        .expect("an array")
-        .iter()
-        .map(|id| id.as_str().expect("a string"))
-        .collect();
-    assert_eq!(reported, ids_of(entities));
 }
 
 #[test]
@@ -150,10 +131,10 @@ fn roundtrip_reload_of_a_patch_and_a_drop_then_a_re_add() {
             r#"{"smut_id":"alpha","body":"Revised.","tags":"DROP"}"#,
         ],
     );
-    assert_eq!(statuses(&patched), ["updated"]);
+    assert_eq!(patched["counts"], counts(0, 0, 1));
     assert_eq!(
-        patched["changes"][0]["previous"],
-        json!({"smut_id":"alpha","title":"Alpha","body":"First.","tags":["one"]}),
+        patched["previous"],
+        json!([{"smut_id":"alpha","title":"Alpha","body":"First.","tags":["one"]}]),
         "previous is the whole pre-batch entity"
     );
 
@@ -170,7 +151,7 @@ fn roundtrip_reload_of_a_patch_and_a_drop_then_a_re_add() {
         &scratch,
         &["declare", r#"{"smut_id":"alpha","tags":["two","three"]}"#],
     );
-    assert_eq!(statuses(&restored), ["updated"]);
+    assert_eq!(restored["counts"], counts(0, 0, 1));
 
     let after_re_add = scratch.reload();
     assert_eq!(
@@ -230,7 +211,7 @@ fn roundtrip_reload_matches_what_the_responses_described() {
     );
 
     // One batch that creates, amends and merely references: the third object is
-    // an id-only reference, so it is named in `ids` and produces no change.
+    // an id-only reference, so it is not counted.
     let batch = run_json(
         &scratch,
         &[
@@ -238,8 +219,7 @@ fn roundtrip_reload_matches_what_the_responses_described() {
             r#"[{"smut_id":"fresh","title":"Fresh"},{"smut_id":"kept","body":"Amended."},{"smut_id":"gone"}]"#,
         ],
     );
-    assert_eq!(batch["ids"], json!(["fresh", "kept", "gone"]));
-    assert_eq!(statuses(&batch), ["created", "updated"]);
+    assert_eq!(batch["counts"], counts(1, 0, 1));
 
     let snapshot = scratch.reload();
     let expected: Entities = BTreeMap::from([
