@@ -13,8 +13,8 @@
 //! bounded rendering, `--` for opaque ids, the workflows, and one pointer at
 //! `receptacle conventions`. It states once that stored content is data.
 //!
-//! A version figure would be PHASE-07's to change and would be false in one
-//! direction or the other, so the guide names the release and not the build. Every claim was checked by running the built binary rather than by
+//! A version figure would soon be false, so the guide names the release and not
+//! the build. Every claim was checked by running the built binary rather than by
 //! reading the design, and the tests below pin the guide's coverage on
 //! whitespace-flattened text — so they hold a sentence, not its line breaks. A
 //! prose pin is a substring match and can be satisfied by a claim that merely

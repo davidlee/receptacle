@@ -116,7 +116,9 @@ as prepared and does not read the clock. An older version of `receptacle` that
 changes an entity keeps `rec_updated`, which is then out of date.
 
 A store may already hold a field under either name. A default read hides it, and
-a read that names the field returns it. The receipt's `previous` omits it. An
+a read that names the field returns it. The receipt's `previous` omits it. A walk
+still follows a reference held there, and its `edges` name the field. Ordering by
+the field is refused while a selected entity holds an object or an array in it. An
 owner of such a store should rename the field with the older version of
 `receptacle` before upgrading, by setting a new name and dropping the old one in
 one declaration: `{"rec_id":"n","modified":"x","rec_updated":"DROP"}`.
