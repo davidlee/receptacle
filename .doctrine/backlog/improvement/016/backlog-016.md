@@ -48,3 +48,19 @@ purpose — the DSL's spellings are its own vocabulary and the JSON names are th
 target, so collapsing them into `Operator::parse` would put a user-facing spelling table
 inside the predicate layer. That makes a sixth operator a three-site change now, not two,
 and the `//!` header says so.
+
+## Built (2026-12-30)
+
+As proposed, without a slice; David agreed the shape and the waiver. `Operator` is private
+to `src/predicate.rs`, and `parse_predicate` and `parse_condition` both read
+`Operator::parse`. The comment on `OPERATORS` in `src/dsl.rs` now says why that table is
+separate. A sixth operator is a two-site change: `Operator`, and the short form's table
+if the short form spells it.
+
+- **No refusal sentence changed** and no test was edited.
+- **No new test.** Both levels read one list, so a name missing from it also fails the tests
+  that use that operator inside a field. Checked by deleting each of the five names from
+  `parse` in a scratch copy: every deletion failed existing tests. A test over the five
+  names would be a second list.
+- **The addition half** is the compiler's: a variant without an arm in `parse_condition`
+  does not compile, and one that `parse` never returns fails clippy as dead code.

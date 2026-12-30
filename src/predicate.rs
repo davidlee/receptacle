@@ -51,6 +51,30 @@ pub enum Condition {
     Contains(Value),
 }
 
+/// The operators a field condition may use, before their operands are read.
+enum Operator {
+    Eq,
+    Ne,
+    In,
+    Exists,
+    Contains,
+}
+
+impl Operator {
+    /// The one list of operator names: what it does not name, the language does
+    /// not define, at either level of a predicate.
+    fn parse(name: &str) -> Option<Self> {
+        match name {
+            "$eq" => Some(Self::Eq),
+            "$ne" => Some(Self::Ne),
+            "$in" => Some(Self::In),
+            "$exists" => Some(Self::Exists),
+            "$contains" => Some(Self::Contains),
+            _ => None,
+        }
+    }
+}
+
 /// Parses the predicate given as the specification key `key` (§6.2), which is
 /// named when its value is not a predicate object at all.
 ///
@@ -85,20 +109,13 @@ fn parse_predicate(members: &Map<String, Value>) -> Result<Predicate, Reject> {
             "$or" => clauses.push(Predicate::Or(parse_all("$or", value)?)),
             "$not" => clauses.push(parse_not(value)?),
             operator if operator.starts_with('$') => {
-                // `parse_condition` defines exactly these five operators. One of
-                // them here names a defined operator in the wrong position, which
-                // is a different defect from a name the language does not define.
-                // The other arm and `parse_condition` share this list: a sixth
-                // operator must be added to both together.
-                return Err(match operator {
-                    "$eq" | "$ne" | "$in" | "$exists" | "$contains" => {
-                        Reject::MisplacedPredicateOperator {
-                            operator: operator.to_owned(),
-                        }
-                    }
-                    _ => Reject::UnknownPredicateOperator {
+                // A defined operator in the wrong position is a different defect
+                // from a name the language does not define.
+                return Err(match Operator::parse(operator) {
+                    Some(_) => Reject::MisplacedPredicateOperator {
                         operator: operator.to_owned(),
                     },
+                    None => unknown(operator),
                 });
             }
             field => clauses.push(parse_field(field, value)?),
@@ -185,26 +202,27 @@ fn parse_field(field: &str, value: &Value) -> Result<Predicate, Reject> {
 /// Parses one operator inside a field condition. The three clauses are
 /// predicate-level keys, so inside a condition object they are unknown
 /// operators.
-///
-/// The five operator names accepted here are the same five `parse_predicate`
-/// refuses as *misplaced* when they appear at the predicate level; a sixth
-/// operator has to be added to both arms together.
-fn parse_condition(operator: &str, operand: &Value) -> Result<Condition, Reject> {
+fn parse_condition(name: &str, operand: &Value) -> Result<Condition, Reject> {
+    let operator = Operator::parse(name).ok_or_else(|| unknown(name))?;
+
     match operator {
-        "$eq" => Ok(Condition::Eq(operand.clone())),
-        "$ne" => Ok(Condition::Ne(operand.clone())),
-        "$in" => operand
+        Operator::Eq => Ok(Condition::Eq(operand.clone())),
+        Operator::Ne => Ok(Condition::Ne(operand.clone())),
+        Operator::In => operand
             .as_array()
             .map(|values| Condition::In(values.clone()))
-            .ok_or_else(|| invalid_predicate("$in", "an array of values")),
-        "$exists" => operand
+            .ok_or_else(|| invalid_predicate(name, "an array of values")),
+        Operator::Exists => operand
             .as_bool()
             .map(Condition::Exists)
-            .ok_or_else(|| invalid_predicate("$exists", "a boolean")),
-        "$contains" => Ok(Condition::Contains(operand.clone())),
-        other => Err(Reject::UnknownPredicateOperator {
-            operator: other.to_owned(),
-        }),
+            .ok_or_else(|| invalid_predicate(name, "a boolean")),
+        Operator::Contains => Ok(Condition::Contains(operand.clone())),
+    }
+}
+
+fn unknown(operator: &str) -> Reject {
+    Reject::UnknownPredicateOperator {
+        operator: operator.to_owned(),
     }
 }
 

@@ -251,10 +251,10 @@ fn value(raw: &str) -> Value {
 
 /// The operator spellings, longest first so `!=` is matched before `=`.
 ///
-/// The JSON names here are the third site that spells the five predicate
-/// operators; the other two are in `predicate`'s condition parser and its
-/// misplaced-operator check (IMP-016). A sixth operator joins all three, and this
-/// table is the one place it joins in this module.
+/// `predicate`'s `Operator` lists the JSON names the language defines. This table is
+/// separate on purpose: its spellings are the short form's own vocabulary, and the
+/// JSON names are what it emits (IMP-016). A sixth operator joins `Operator` first,
+/// and this table only if the short form spells it.
 const OPERATORS: [(&str, &str); 3] = [("!=", "$ne"), ("=", "$eq"), ("~", "$contains")];
 
 /// The two operators the flags supply, because their own spellings are
