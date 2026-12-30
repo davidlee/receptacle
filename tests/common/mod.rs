@@ -21,6 +21,7 @@ use receptacle::id::Id;
 use receptacle::spec;
 use receptacle::store::index::Index;
 use receptacle::store::{INDEX_BASENAME, LOCK_BASENAME, Store};
+use receptacle::timestamp::parse_cutoff;
 use serde_json::{Value, json};
 
 /// A scratch working directory holding at most one store, removed when dropped.
@@ -313,6 +314,21 @@ pub fn hand_built(entities: Value) -> Scratch {
     write(INDEX_BASENAME, &index_bytes(&objects));
 
     scratch
+}
+
+/// Removes the time `name` from `entity`, for a time a test cannot know because
+/// a subprocess read the real clock. Panics unless it is there and has the
+/// recorded shape, which is that of a full cutoff.
+pub fn take_time(entity: &mut Value, name: &str) -> String {
+    let taken = entity
+        .as_object_mut()
+        .and_then(|fields| fields.remove(name));
+    let Some(Value::String(time)) = taken else {
+        panic!("{name} holds a time: {taken:?} beside {entity}");
+    };
+    assert_eq!(parse_cutoff(&time).as_ref(), Some(&time), "{name}");
+
+    time
 }
 
 /// One field of one stored entity, read back through the binary.

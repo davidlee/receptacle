@@ -17,6 +17,7 @@ use std::process::{Child, Output, Stdio};
 use serde_json::{Value, json};
 
 use receptacle::declare::{Entities, WriteSet};
+use receptacle::entity::RESERVED_TIMES;
 use receptacle::error::Error;
 use receptacle::id::{Id, IdSource, Occupied};
 use receptacle::store::journal::{COMMIT_STATE, MANIFEST_FORMAT_VERSION};
@@ -26,7 +27,7 @@ use receptacle::store::{
 };
 
 mod common;
-use common::{Scratch, counts, entity, entity_bytes, index_bytes, listing};
+use common::{Scratch, counts, entity, entity_bytes, index_bytes, listing, take_time};
 
 /// How many times the first-declaration race is run. Each attempt is a fresh
 /// store and asserts the whole invariant set; an attempt that fails fails the
@@ -104,6 +105,19 @@ fn named(entries: &[String], name: &str) -> Vec<String> {
         .filter(|entry| *entry == name)
         .cloned()
         .collect()
+}
+
+/// Every stored entity, the one a subprocess created as `id` less the times it
+/// recorded, both of which it must hold.
+fn written_by_subprocess(scratch: &Scratch, id: &str) -> Entities {
+    let mut entities = scratch.load().entities().clone();
+    let entity = entities.get_mut(id).expect("the subprocess's entity");
+
+    for name in RESERVED_TIMES {
+        take_time(entity, name);
+    }
+
+    entities
 }
 
 // ── VT-2 · scenario 1: two simultaneous first declarations ───────────────────
@@ -310,8 +324,8 @@ fn termination_before_the_first_lock_acquisition_leaves_nothing_half_written() {
         stderr(&survivor)
     );
     assert_eq!(
-        scratch.load().entities(),
-        &Entities::from([(
+        written_by_subprocess(&scratch, "survivor"),
+        Entities::from([(
             Id::new("survivor"),
             json!({"rec_id":"survivor","body":"survives"})
         )])
@@ -559,8 +573,8 @@ fn stale_empty_snapshot_precheck() {
 
     let snapshot = scratch.load();
     assert_eq!(
-        snapshot.entities(),
-        &Entities::from([
+        written_by_subprocess(&scratch, COLLIDING),
+        Entities::from([
             (
                 Id::new(COLLIDING),
                 json!({ "rec_id": COLLIDING, "body": "the child's" })

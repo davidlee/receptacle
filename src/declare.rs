@@ -2,8 +2,8 @@
 //!
 //! One module, because normalisation, the conflict fold and patch application are
 //! one semantic unit (§2). Everything here is a function over an in-memory
-//! snapshot: no path, no clock, no entropy, and the only error it can raise is
-//! [`Reject`], which is user error and always exit 2 (DEC-001).
+//! snapshot: no path, no clock (the command's time is handed in), no entropy, and
+//! the only error it can raise is [`Reject`], which is user error and always exit 2 (DEC-001).
 //!
 //! Equality is `serde_json::Value`'s structural equality with no coercion, and
 //! object key order is irrelevant because the maps are `BTreeMap`-backed: `1` and
@@ -15,10 +15,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value};
 
 use crate::entity::{
-    Decl, ENTITY_ID, Op, extract, is_reserved_time, reference_id, refuse_reserved_time, scan_refs,
+    CREATED_TIME, Decl, ENTITY_ID, Op, UPDATED_TIME, extract, is_reserved_time, reference_id,
+    refuse_reserved_time, scan_refs,
 };
 use crate::error::Reject;
 use crate::id::{Id, IdSource, Occupied};
+use crate::timestamp::CommandTime;
 
 /// The validated snapshot the core works over: every entity, keyed by public id.
 ///
@@ -269,7 +271,11 @@ pub fn normalize(
 /// and produces no `previous` values to report (DEC-002). `previous` is read from
 /// the pre-batch snapshot: the entity without its reserved root names for an
 /// update, `null` for a creation, absent for an unchanged entity.
-pub fn apply(store: &Entities, batch: Batch) -> Result<Outcome, Reject> {
+///
+/// `at` is stamped only once that comparison is done: a creation gets both times,
+/// a change a new update time, and an unchanged entity is not written
+/// (DEC-057).
+pub fn apply(store: &Entities, batch: Batch, at: &CommandTime) -> Result<Outcome, Reject> {
     let folded = fold(batch.declarations)?;
     let mut changes = Vec::new();
     let mut write_set = WriteSet::default();
@@ -297,18 +303,19 @@ pub fn apply(store: &Entities, batch: Batch) -> Result<Outcome, Reject> {
             }
         }
 
-        let entity = Value::Object(fields);
         let (status, previous) = match existing {
             None => {
-                write_set.put.push(entity);
+                fields.insert(CREATED_TIME.to_owned(), Value::from(at.as_str()));
                 (Status::Created, None)
             }
-            Some(old) if *old == entity => (Status::Unchanged, None),
-            Some(old) => {
-                write_set.put.push(entity);
-                (Status::Updated, Some(without_reserved_times(old)))
-            }
+            Some(old) if old.as_object() == Some(&fields) => (Status::Unchanged, None),
+            Some(old) => (Status::Updated, Some(without_reserved_times(old))),
         };
+
+        if status != Status::Unchanged {
+            fields.insert(UPDATED_TIME.to_owned(), Value::from(at.as_str()));
+            write_set.put.push(Value::Object(fields));
+        }
 
         changes.push(Change {
             id: declaration.id,
@@ -481,6 +488,14 @@ fn id_list(ids: &[Id]) -> Value {
     )
 }
 
+/// The command time `seconds` after 2026-12-29T00:00:00Z.
+#[cfg(test)]
+fn time(seconds: u64) -> CommandTime {
+    let instant = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_798_502_400 + seconds);
+
+    CommandTime::try_from(instant).expect("a four-digit year")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -495,6 +510,10 @@ mod tests {
             .map(|(id, entity)| (Id::new(*id), entity.clone()))
             .collect()
     }
+
+    /// The instant every batch here applies at unless the test names another.
+    const NOW: &str = "2026-12-29T00:00:00Z";
+    const LATER: &str = "2026-12-29T00:00:01Z";
 
     fn texts(ids: &[Id]) -> Vec<String> {
         ids.iter().map(Id::to_string).collect()
@@ -516,13 +535,13 @@ mod tests {
     fn applied(store: &Entities, input: Value, script: &[&str]) -> Outcome {
         let batch = normalised(store, input, script);
 
-        apply(store, batch).expect("the batch applies")
+        apply(store, batch, &time(0)).expect("the batch applies")
     }
 
     fn rejected_by_apply(store: &Entities, input: Value, script: &[&str]) -> Reject {
         let batch = normalised(store, input, script);
 
-        apply(store, batch).expect_err("the batch is refused")
+        apply(store, batch, &time(0)).expect_err("the batch is refused")
     }
 
     #[test]
@@ -534,7 +553,7 @@ mod tests {
         assert!(outcome.response.missing.is_empty());
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"rec_id": "gen", "body": "hello"})]
+            vec![json!({"rec_id": "gen", "body": "hello", "rec_created": NOW, "rec_updated": NOW})]
         );
         assert!(outcome.write_set.remove.is_empty());
     }
@@ -551,8 +570,8 @@ mod tests {
         assert_eq!(
             outcome.write_set.put,
             vec![
-                json!({"rec_id": "a", "body": "1"}),
-                json!({"rec_id": "gen", "body": "2"}),
+                json!({"rec_id": "a", "body": "1", "rec_created": NOW, "rec_updated": NOW}),
+                json!({"rec_id": "gen", "body": "2", "rec_created": NOW, "rec_updated": NOW}),
             ]
         );
     }
@@ -573,7 +592,9 @@ mod tests {
         );
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"rec_id": "a", "body": "new", "title": "keep", "meta": {"x": 1}})]
+            vec![
+                json!({"rec_id": "a", "body": "new", "title": "keep", "meta": {"x": 1}, "rec_updated": NOW})
+            ]
         );
     }
 
@@ -592,7 +613,7 @@ mod tests {
 
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"rec_id": "a", "tags": ["c"], "meta": {"y": 9}})]
+            vec![json!({"rec_id": "a", "tags": ["c"], "meta": {"y": 9}, "rec_updated": NOW})]
         );
     }
 
@@ -605,7 +626,7 @@ mod tests {
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Updated"]);
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"rec_id": "a", "body": "b"})]
+            vec![json!({"rec_id": "a", "body": "b", "rec_updated": NOW})]
         );
     }
 
@@ -640,7 +661,10 @@ mod tests {
 
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Created"]);
         assert_eq!(outcome.response.changes[0].previous, None);
-        assert_eq!(outcome.write_set.put, vec![json!({"rec_id": "a"})]);
+        assert_eq!(
+            outcome.write_set.put,
+            vec![json!({"rec_id": "a", "rec_created": NOW, "rec_updated": NOW})]
+        );
     }
 
     #[test]
@@ -692,9 +716,9 @@ mod tests {
         assert_eq!(
             outcome.write_set.put,
             vec![
-                json!({"rec_id": "a", "refs": [{"rec_id": "b"}]}),
-                json!({"rec_id": "b", "note": {"rec_id": "c"}}),
-                json!({"rec_id": "c", "body": "x"}),
+                json!({"rec_id": "a", "refs": [{"rec_id": "b"}], "rec_created": NOW, "rec_updated": NOW}),
+                json!({"rec_id": "b", "note": {"rec_id": "c"}, "rec_created": NOW, "rec_updated": NOW}),
+                json!({"rec_id": "c", "body": "x", "rec_created": NOW, "rec_updated": NOW}),
             ]
         );
     }
@@ -758,7 +782,7 @@ mod tests {
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Created"]);
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"rec_id": "a", "body": "x"})]
+            vec![json!({"rec_id": "a", "body": "x", "rec_created": NOW, "rec_updated": NOW})]
         );
     }
 
@@ -773,7 +797,9 @@ mod tests {
         assert_eq!(change_texts(&outcome.response.changes), vec!["a:Created"]);
         assert_eq!(
             outcome.write_set.put,
-            vec![json!({"rec_id": "a", "body": "x", "title": "t"})]
+            vec![
+                json!({"rec_id": "a", "body": "x", "title": "t", "rec_created": NOW, "rec_updated": NOW})
+            ]
         );
     }
 
@@ -812,8 +838,8 @@ mod tests {
         assert_eq!(
             outcome.write_set.put,
             vec![
-                json!({"rec_id": "q", "refs": [{"rec_id": "t"}]}),
-                json!({"rec_id": "t", "label": "x"})
+                json!({"rec_id": "q", "refs": [{"rec_id": "t"}], "rec_created": NOW, "rec_updated": NOW}),
+                json!({"rec_id": "t", "label": "x", "rec_created": NOW, "rec_updated": NOW})
             ]
         );
     }
@@ -830,8 +856,8 @@ mod tests {
         assert_eq!(
             outcome.write_set.put,
             vec![
-                json!({"rec_id": "a", "tags": [{"rec_id": "b"}]}),
-                json!({"rec_id": "b", "label": "x"})
+                json!({"rec_id": "a", "tags": [{"rec_id": "b"}], "rec_created": NOW, "rec_updated": NOW}),
+                json!({"rec_id": "b", "label": "x", "rec_created": NOW, "rec_updated": NOW})
             ]
         );
     }
@@ -1033,6 +1059,87 @@ mod tests {
         assert_eq!(response.to_json(), json!({"deleted": [], "missing": []}));
         assert!(write_set.is_empty());
     }
+
+    /// A stored entity `a` with a body and both times.
+    fn timed(body: &str, created: &str, updated: &str) -> Value {
+        json!({"rec_id": "a", "body": body, "rec_created": created, "rec_updated": updated})
+    }
+
+    /// Declares `input` against `store`, one second after [`NOW`].
+    fn applied_later(store: &Entities, input: Value) -> Outcome {
+        let batch = normalised(store, input, &[]);
+
+        apply(store, batch, &time(1)).expect("the batch applies")
+    }
+
+    #[test]
+    fn a_change_sets_only_the_update_time() {
+        let store = snapshot(&[("a", timed("old", NOW, NOW))]);
+
+        let outcome = applied_later(&store, json!({"rec_id": "a", "body": "new"}));
+
+        assert_eq!(outcome.write_set.put, vec![timed("new", NOW, LATER)]);
+        assert_eq!(
+            outcome.response.changes[0].previous,
+            Some(json!({"rec_id": "a", "body": "old"}))
+        );
+    }
+
+    #[test]
+    fn a_change_overwrites_whatever_the_update_time_held() {
+        let store = snapshot(&[(
+            "a",
+            json!({"rec_id": "a", "body": "old", "rec_created": [1], "rec_updated": {"x": 1}}),
+        )]);
+
+        let outcome = applied_later(&store, json!({"rec_id": "a", "body": "new"}));
+
+        assert_eq!(
+            outcome.write_set.put,
+            vec![json!({"rec_id": "a", "body": "new", "rec_created": [1], "rec_updated": LATER})]
+        );
+    }
+
+    #[test]
+    fn a_repeat_at_a_later_instant_writes_nothing() {
+        for stored in [timed("b", NOW, NOW), json!({"rec_id": "a", "body": "b"})] {
+            let store = snapshot(&[("a", stored.clone())]);
+
+            let outcome = applied_later(&store, json!({"rec_id": "a", "body": "b"}));
+
+            assert_eq!(change_texts(&outcome.response.changes), vec!["a:Unchanged"]);
+            assert!(outcome.write_set.is_empty(), "{stored}");
+        }
+    }
+
+    #[test]
+    fn an_entity_without_times_gains_only_an_update_time() {
+        let store = snapshot(&[("a", json!({"rec_id": "a", "body": "old"}))]);
+
+        let outcome = applied_later(&store, json!({"rec_id": "a", "body": "new"}));
+
+        assert_eq!(
+            outcome.write_set.put,
+            vec![json!({"rec_id": "a", "body": "new", "rec_updated": LATER})]
+        );
+    }
+
+    #[test]
+    fn a_changed_child_does_not_stamp_the_parent_that_refers_to_it() {
+        let parent = json!({"rec_id": "p", "child": {"rec_id": "a"}, "rec_updated": NOW});
+        let store = snapshot(&[("p", parent), ("a", timed("old", NOW, NOW))]);
+
+        let outcome = applied_later(
+            &store,
+            json!({"rec_id": "p", "child": {"rec_id": "a", "body": "new"}}),
+        );
+
+        assert_eq!(
+            change_texts(&outcome.response.changes),
+            vec!["p:Unchanged", "a:Updated"]
+        );
+        assert_eq!(outcome.write_set.put, vec![timed("new", NOW, LATER)]);
+    }
 }
 
 #[cfg(test)]
@@ -1042,6 +1149,21 @@ mod properties {
     use crate::id::scripted::ScriptedSource;
     use proptest::prelude::*;
     use serde_json::{Value, json};
+
+    /// The entities a write set stores, keyed as a snapshot holds them.
+    fn written(write_set: &WriteSet) -> Entities {
+        write_set
+            .put
+            .iter()
+            .map(|entity| {
+                let id = entity[ENTITY_ID]
+                    .as_str()
+                    .expect("a written entity carries its public id");
+
+                (Id::new(id), entity.clone())
+            })
+            .collect()
+    }
 
     /// A field value from the shapes the algebra treats differently: `null`, an
     /// integer, a float that equals it numerically, strings, the drop sentinel, a
@@ -1110,7 +1232,12 @@ mod properties {
             let mut repeated = batch.clone();
             repeated.declarations.extend(batch.declarations.iter().cloned());
 
-            match (apply(&Entities::new(), batch), apply(&Entities::new(), repeated)) {
+            let at = time(0);
+
+            match (
+                apply(&Entities::new(), batch, &at),
+                apply(&Entities::new(), repeated, &at),
+            ) {
                 (Ok(once), Ok(twice)) => prop_assert_eq!(once, twice),
                 (Err(once), Err(twice)) => prop_assert_eq!(once, twice),
                 (once, twice) => prop_assert!(
@@ -1150,26 +1277,32 @@ mod properties {
         }
 
         #[test]
-        fn reapplying_a_batch_leaves_every_entity_unchanged(input in request()) {
+        fn permuted_declarations_store_the_same_entities(input in request()) {
             let batch = normalised(&input);
-            let Ok(outcome) = apply(&Entities::new(), batch.clone()) else {
+            let mut permuted = batch.clone();
+            permuted.declarations.reverse();
+            let at = time(0);
+            let once = apply(&Entities::new(), batch, &at);
+            let reversed = apply(&Entities::new(), permuted.clone(), &at);
+            prop_assert_eq!(once.is_ok(), reversed.is_ok());
+            let (Ok(once), Ok(reversed)) = (once, reversed) else {
                 return Ok(());
             };
-            let stored: Entities = outcome
-                .write_set
-                .put
-                .iter()
-                .map(|entity| {
-                    let id = Id::new(
-                        entity[ENTITY_ID]
-                            .as_str()
-                            .expect("a written entity carries its public id"),
-                    );
+            let stored = written(&once.write_set);
+            prop_assert_eq!(&stored, &written(&reversed.write_set));
 
-                    (id, entity.clone())
-                })
-                .collect();
-            let again = apply(&stored, batch).expect("a batch that applied applies again");
+            let again = apply(&stored, permuted, &time(1)).expect("an applied batch applies again");
+            prop_assert!(again.write_set.is_empty(), "re-applying wrote {:?}", again.write_set);
+        }
+
+        #[test]
+        fn reapplying_a_batch_leaves_every_entity_unchanged(input in request()) {
+            let batch = normalised(&input);
+            let Ok(outcome) = apply(&Entities::new(), batch.clone(), &time(0)) else {
+                return Ok(());
+            };
+            let stored = written(&outcome.write_set);
+            let again = apply(&stored, batch, &time(1)).expect("a batch that applied applies again");
 
             for change in &again.response.changes {
                 prop_assert_eq!(change.status, Status::Unchanged, "{} stayed changed", change.id);

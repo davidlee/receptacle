@@ -8,9 +8,11 @@
 //! knows: whether it may create a store, how to compute against a snapshot, and
 //! what bytes to write.
 
+use std::cell::OnceCell;
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{CommandFactory, Parser, Subcommand};
@@ -18,7 +20,7 @@ use serde_json::Value;
 
 use crate::append::{self, Addition};
 use crate::conventions;
-use crate::declare::{self, Batch};
+use crate::declare::{self, Batch, Entities};
 use crate::dsl::{self, Flags, Line};
 use crate::entity::Form;
 use crate::error::{Error, Reject};
@@ -32,6 +34,7 @@ use crate::replace;
 use crate::select;
 use crate::spec::{self, Spec};
 use crate::store::{Command, Computed, Snapshot, Store};
+use crate::timestamp::{CommandTime, OutOfRange};
 
 /// A parsed command line: where it runs, and what it asks for.
 pub struct CommandLine {
@@ -85,21 +88,78 @@ pub enum Request {
 }
 
 impl Request {
-    /// DEC-004's steps 2–11: everything after the request was validated.
+    /// DEC-004's steps 2–11: everything after the request was validated. `now`
+    /// is the clock, which only a writer reads.
     ///
     /// A read, an append, a replace or a delete against an absent store is store-not-found, exit 1,
     /// and creates nothing; only [`Declare`] answers `creates_store`.
-    pub fn run(self, store: &Store) -> Result<String, Error> {
+    pub fn run(self, store: &Store, now: &dyn Fn() -> SystemTime) -> Result<String, Error> {
         match self {
-            Request::Declare(mut command) => store.run(&mut command),
-            Request::Append(mut command) => store.run(&mut command),
-            Request::Replace(mut command) => store.run(&mut command),
+            Request::Declare(command) => store.run(&mut Stamped::new(command, now)),
+            Request::Append(command) => store.run(&mut Stamped::new(command, now)),
+            Request::Replace(command) => store.run(&mut Stamped::new(command, now)),
             Request::Query(mut command) => store.run(&mut command),
             Request::Render(mut command) => store.run(&mut command),
             Request::Get(mut command) => store.run(&mut command),
             Request::GetField(mut command) => store.run(&mut command),
             Request::Delete(mut command) => store.run(&mut command),
         }
+    }
+}
+
+/// What one writer adds to [`Stamped`]: the batch it amounts to against a
+/// snapshot, and how to report it.
+trait Writer {
+    /// Whether the command may create a store.
+    const CREATES_STORE: bool = false;
+
+    /// The batch to apply to `entities`.
+    fn batch(&mut self, entities: &Entities) -> Result<Batch, Reject>;
+
+    /// Whether `previous` is omitted from the receipt.
+    fn compact(&self) -> bool;
+}
+
+/// A writer run at one reading of the clock, taken on first evaluation and
+/// reused by any later one (DEC-053, DEC-056).
+struct Stamped<'a, W> {
+    writer: W,
+    now: &'a dyn Fn() -> SystemTime,
+    reading: OnceCell<SystemTime>,
+}
+
+impl<'a, W> Stamped<'a, W> {
+    fn new(writer: W, now: &'a dyn Fn() -> SystemTime) -> Self {
+        Self {
+            writer,
+            now,
+            reading: OnceCell::new(),
+        }
+    }
+}
+
+impl<W: Writer> Command for Stamped<'_, W> {
+    type Value = Value;
+
+    fn creates_store(&self) -> bool {
+        W::CREATES_STORE
+    }
+
+    /// Applies the writer's batch and answers with its receipt (DEC-047).
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
+        let reading = *self.reading.get_or_init(self.now);
+        let at = CommandTime::try_from(reading).map_err(|OutOfRange| Error::Clock)?;
+        let batch = self.writer.batch(snapshot.entities())?;
+        let outcome = declare::apply(snapshot.entities(), batch, &at)?;
+
+        Ok(Computed {
+            write_set: outcome.write_set,
+            value: outcome.response.to_json(self.writer.compact()),
+        })
+    }
+
+    fn prepare_output(&self, value: Self::Value) -> String {
+        serialise(&value)
     }
 }
 
@@ -113,21 +173,15 @@ pub struct Declare {
     ids: Generated,
 }
 
-impl Command for Declare {
-    type Value = Value;
+impl Writer for Declare {
+    const CREATES_STORE: bool = true;
 
-    fn creates_store(&self) -> bool {
-        true
+    fn batch(&mut self, entities: &Entities) -> Result<Batch, Reject> {
+        declare::normalize(entities, &self.input, &mut self.ids)
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
-        let batch = declare::normalize(snapshot.entities(), &self.input, &mut self.ids)?;
-
-        Ok(receipt(snapshot, batch, self.compact)?)
-    }
-
-    fn prepare_output(&self, value: Self::Value) -> String {
-        serialise(&value)
+    fn compact(&self) -> bool {
+        self.compact
     }
 }
 
@@ -140,21 +194,13 @@ pub struct Append {
     pub compact: bool,
 }
 
-impl Command for Append {
-    type Value = Value;
-
-    fn creates_store(&self) -> bool {
-        false
+impl Writer for Append {
+    fn batch(&mut self, entities: &Entities) -> Result<Batch, Reject> {
+        self.append.declaration(entities)
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
-        let batch = self.append.declaration(snapshot.entities())?;
-
-        Ok(receipt(snapshot, batch, self.compact)?)
-    }
-
-    fn prepare_output(&self, value: Self::Value) -> String {
-        serialise(&value)
+    fn compact(&self) -> bool {
+        self.compact
     }
 }
 
@@ -167,32 +213,14 @@ pub struct Replace {
     pub compact: bool,
 }
 
-impl Command for Replace {
-    type Value = Value;
-
-    fn creates_store(&self) -> bool {
-        false
+impl Writer for Replace {
+    fn batch(&mut self, entities: &Entities) -> Result<Batch, Reject> {
+        self.replace.declaration(entities)
     }
 
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
-        let batch = self.replace.declaration(snapshot.entities())?;
-
-        Ok(receipt(snapshot, batch, self.compact)?)
+    fn compact(&self) -> bool {
+        self.compact
     }
-
-    fn prepare_output(&self, value: Self::Value) -> String {
-        serialise(&value)
-    }
-}
-
-/// Applies `batch` and answers with its receipt (DEC-047).
-fn receipt(snapshot: &Snapshot, batch: Batch, compact: bool) -> Result<Computed<Value>, Reject> {
-    let outcome = declare::apply(snapshot.entities(), batch)?;
-
-    Ok(Computed {
-        write_set: outcome.write_set,
-        value: outcome.response.to_json(compact),
-    })
 }
 
 /// `query`: the selection pipeline, then the envelope.

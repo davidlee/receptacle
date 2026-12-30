@@ -1,4 +1,5 @@
-//! The two failure classes, and the one mapping from them to exit codes.
+//! The failures a command can report, and the one mapping from them to the two
+//! failing exit classes.
 
 use std::fmt;
 use std::io;
@@ -372,13 +373,16 @@ pub enum StoreError {
     ArtefactNotLoaded { origin: Origin, cause: Cause },
 }
 
-/// Everything a command can fail with: exactly these two classes, and no third.
+/// Everything a command can fail with: three variants in two exit classes. A
+/// clock that cannot be recorded is operational, like a storage failure.
 #[derive(Debug)]
 pub enum Error {
     /// Invalid input or usage.
     Reject(Reject),
     /// A storage or runtime failure.
     Store(StoreError),
+    /// The system clock is outside the years a recorded time can hold.
+    Clock,
 }
 
 impl Error {
@@ -386,7 +390,7 @@ impl Error {
     pub fn exit_code(&self) -> u8 {
         match self {
             Error::Reject(_) => INVALID_INPUT,
-            Error::Store(_) => STORE_FAILURE,
+            Error::Store(_) | Error::Clock => STORE_FAILURE,
         }
     }
 }
@@ -668,6 +672,10 @@ impl fmt::Display for Error {
         match self {
             Error::Reject(reject) => reject.fmt(formatter),
             Error::Store(error) => error.fmt(formatter),
+            Error::Clock => formatter.write_str(
+                "the system clock is outside the years 0000 to 9999 that can be recorded, \
+                 and nothing was written",
+            ),
         }
     }
 }
@@ -684,6 +692,16 @@ mod tests {
             path: PathBuf::from(".receptacle/journal.prepare/Ab3.json"),
             source: io::Error::other("no space left on device"),
         }
+    }
+
+    #[test]
+    fn a_clock_failure_is_operational() {
+        assert_eq!(Error::Clock.exit_code(), STORE_FAILURE);
+        assert_eq!(
+            Error::Clock.to_string(),
+            "the system clock is outside the years 0000 to 9999 that can be recorded, \
+             and nothing was written"
+        );
     }
 
     /// The path the conventions fixtures are read at.

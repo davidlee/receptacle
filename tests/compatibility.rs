@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, counts, hand_built, keys, receptacle};
+use common::{Scratch, counts, hand_built, keys, receptacle, take_time};
 
 /// The three-entity store every pin below reads: a plain entity, one with a
 /// reference to it, and a body-only one.
@@ -626,7 +626,7 @@ fn previous_omits_the_times_and_can_be_declared_again() {
         &["replace", "a", "body", r#"{"old":"b","new":"edited"}"#],
     ];
     let times = r#"{"from":["a"],"select":["rec_created","rec_updated"]}"#;
-    let stored_times = json!([{"rec_id": "a", "rec_created": CREATED, "rec_updated": UPDATED}]);
+    let creation = json!([{"rec_id": "a", "rec_created": CREATED}]);
 
     for edit in edits {
         let scratch = timed_store();
@@ -643,10 +643,8 @@ fn previous_omits_the_times_and_can_be_declared_again() {
             assert_eq!(again.json()["counts"], expected, "{edit:?}");
         }
 
-        assert_eq!(
-            objects(&scratch, &["query", times]),
-            stored_times,
-            "{edit:?}"
-        );
+        let mut found = objects(&scratch, &["query", times]);
+        assert_ne!(take_time(&mut found[0], "rec_updated"), UPDATED, "{edit:?}");
+        assert_eq!(found, creation, "{edit:?}");
     }
 }

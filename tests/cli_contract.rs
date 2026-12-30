@@ -17,7 +17,7 @@ use receptacle::learn::{
 use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, counts, hand_built, receptacle, run};
+use common::{Ran, Scratch, counts, hand_built, receptacle, run, take_time};
 
 fn store_of_three(scratch: &Scratch) {
     let declared = receptacle(
@@ -2884,7 +2884,7 @@ fn an_embedded_object_keeps_the_reserved_names() {
 }
 
 #[test]
-fn an_edit_beside_stored_times_keeps_them() {
+fn an_edit_beside_stored_times_keeps_the_creation_time() {
     let scratch = timed_store();
 
     let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","body":"new"}"#]);
@@ -2898,12 +2898,11 @@ fn an_edit_beside_stored_times_keeps_them() {
             r#"{"select":["rec_created","rec_updated","body"]}"#,
         ],
     );
+    let mut objects = ran.json()["objects"].clone();
+    assert_ne!(take_time(&mut objects[0], "rec_updated"), STORED_TIME);
     assert_eq!(
-        ran.json()["objects"],
-        json!([{
-            "rec_id": "a", "body": "new",
-            "rec_created": STORED_TIME, "rec_updated": STORED_TIME,
-        }])
+        objects,
+        json!([{"rec_id": "a", "body": "new", "rec_created": STORED_TIME}])
     );
 }
 

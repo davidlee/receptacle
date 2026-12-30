@@ -94,8 +94,26 @@ never reads it as identity.
 ### Reserved names at the entity root
 
 `rec_created` and `rec_updated`, spelled exactly so, are reserved at an entity's
-root. No command sets, drops, appends to or replaces them there. An embedded
-ordinary object keeps the names as its own data.
+root. No caller sets, drops, appends to or replaces them there; only
+`receptacle` writes them. An embedded ordinary object keeps the names as its own
+data.
+
+`rec_created` holds when an entity was created, and `rec_updated` when its
+contents last changed. Each is a string in UTC, to the second, exactly
+`YYYY-MM-DDTHH:MM:SSZ`. A command reads the clock once, so the entities it
+creates or changes share one value.
+
+Both are optional. An entity written before `receptacle` recorded times has
+neither, and `format_version` stays 3.
+
+- Creating an entity sets both.
+- Changing an entity sets `rec_updated` alone. `rec_created` stays as it was,
+  present or absent. Whatever `rec_updated` already held is overwritten.
+- A declaration that changes nothing writes nothing.
+
+The times are part of the entity bytes in the write set. Recovery publishes them
+as prepared and does not read the clock. An older version of `receptacle` that
+changes an entity keeps `rec_updated`, which is then out of date.
 
 A store may already hold a field under either name. A default read hides it, and
 a read that names the field returns it. The receipt's `previous` omits it. An
