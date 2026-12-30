@@ -132,7 +132,7 @@ $ receptacle q --refers questions=q-query --select title
 ```
 
 **What it cannot say, and the JSON that can.** `$or`, `$and` and `$not` have no short
-form at all:
+form at all, and of the range operators it has only `--since`:
 
 ```console
 $ receptacle query '{"where":{"$or":[{"type":"question","status":"open"},{"type":"decision"}]},"select":["rec_id","type"]}'
@@ -158,9 +158,56 @@ Worth knowing, once each:
 - **A field name no entity carries answers empty at exit 0**, in both verbs. The
   typo is silent; a filter that matches nothing is a legal way to probe a store.
 - The rest of the short surface — `--select`, `--order`, `--limit`, `--has`,
-  `--missing`, `--refers`, `--edges`, `--from=ID` — and every refusal it can raise are in
-  `receptacle learn`, which prints every flag and the five token shapes in one
-  place.
+  `--missing`, `--refers`, `--since`, `--edges`, `--from=ID` — and every refusal it
+  can raise are in `receptacle learn`, which prints every flag and the five token
+  shapes in one place.
+
+## Finding what changed
+
+`receptacle` records two times on an entity: `rec_created`, when it was created,
+and `rec_updated`, when a write last changed its contents. Each is a string in
+UTC, to the second. A default reply leaves both out, and so does a receipt's
+`previous`; name one in `select`, or in `get --field`, to see it. Only
+`receptacle` writes them: a `declare`, `append` or `replace` that names either at
+an entity's root is refused with exit 2. An embedded object may use the names for
+its own data.
+
+What changed since a date, newest first, as words or as JSON:
+
+```sh
+receptacle q --since 2026-12-29 --order rec_updated:desc --select title,rec_updated
+receptacle query '{"where":{"rec_updated":{"$gte":"2026-12-29T00:00:00Z"}},"order":[{"field":"rec_updated","direction":"desc"}],"select":["title","rec_updated"]}'
+```
+
+`--since` takes a date, meaning midnight UTC, or a full UTC time. Convert a local
+time to UTC first. JSON has no `--since`: it compares `rec_updated` with a full
+time. Beside a direction, `--since` filters what the walk reached, like any
+condition.
+
+```sh
+receptacle q --since 2026-12-29T09:30:00Z --ids
+```
+
+The newest entities, whether or not they changed lately:
+
+```sh
+receptacle q --order rec_updated:desc --select title,rec_updated
+receptacle query '{"order":[{"field":"rec_updated","direction":"desc"}],"select":["title","rec_updated"]}'
+```
+
+Before relying on either answer:
+
+- It stops at 100 entities unless `limit` says otherwise. Read `truncated`, and
+  raise the limit if it is true.
+- Entities with the same time are in ascending `rec_id` order.
+- An entity from before `receptacle` recorded times has no `rec_updated` until a
+  write changes it. `--since` leaves it out, and `order` puts it last in either
+  direction.
+- `--since` is inclusive, so passing the last time you saw returns that second's
+  entities again.
+- The times come from the system clock. If the clock is set back, a later change
+  can carry an earlier time and fall before your cutoff.
+- A deleted entity leaves nothing to find.
 
 ## Commands
 
@@ -199,15 +246,18 @@ The specification keys are `from`, `where`, `select`, `order`, `limit`,
 a line of words to this same specification, so both verbs obey one pipeline, one
 envelope and one set of exit codes. Absent `from` means every
 entity in
-`rec_id` order; absent `select` means every field, and `rec_id` is always
-returned whatever `select` names; `order` is
+`rec_id` order; absent `select` means every field but `rec_created` and
+`rec_updated`, and `rec_id` is always returned whatever `select` names; `order` is
 `[{"field": NAME, "direction": "asc" | "desc"}]`, sorting missing values last
 and breaking ties by `rec_id`; and no `limit` still caps a result at 100 with
 `"truncated": true` and a reason. `where` is a predicate over
-one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists`, `$contains` and
-`$refers` (the field refers to an id, or to any of an array of ids),
+one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists`, `$contains`,
+`$refers` (the field refers to an id, or to any of an array of ids), `$gt`,
+`$gte`, `$lt` and `$lte`,
 ANDed by default, with `$and`, `$or` and `$not` to compose — and it filters the
-named roots only, before any traversal. `keep` takes the same predicate and
+named roots only, before any traversal. The last four take a number or a string
+and match only a field of the same type: numbers by value, strings by their UTF-8
+bytes. `keep` takes the same predicate and
 filters what the walk reached, roots included, before `order` and `limit`; the
 walk still passes through an entity it drops, and without a walk it selects what
 `where` does. `follow` and `backlinks` take `"*"` on
@@ -227,9 +277,9 @@ selection with the ids you name, no limit and no truncation.
 `-i|--show-ids`. The last four shape Markdown and are refused beside `-f tsv`.
 
 Exit codes: `0` success, including reported missing ids and a truncated result;
-`1` no store, or a store that could not be read or written; `2` invalid input or
-usage. Output goes to stdout, diagnostics go to stderr, and a failure never prints
-a success envelope.
+`1` no store, a store that could not be read or written, or a system clock that
+cannot be recorded; `2` invalid input or usage. Output goes to stdout, diagnostics
+go to stderr, and a failure never prints a success envelope.
 
 ## Compact reads
 
@@ -258,7 +308,8 @@ It refuses an entity that is not stored and a field the entity lacks, because ba
 text has nowhere to report either.
 
 Both print a reference as its id, a list of references as ids joined by commas,
-and any other value that is not text as JSON. `--show-fields` does the same.
+and any other value that is not text as JSON. `--show-fields` does the same, and
+shows `rec_created` or `rec_updated` only when `--select` names it.
 
 ## Changing part of a text
 
@@ -407,6 +458,14 @@ and a drawing has no room for either — which is the reason the renderer inside
   `{"rec_id":"x","status":"DROP"}` removes `status`; inside an embedded value
   or an array, the string `"DROP"` is ordinary data. `null` is an ordinary stored
   value everywhere.
+- **A store may already hold a field named `rec_created` or `rec_updated`**, from
+  before the names were reserved. A default read hides it, a read that names it
+  returns it, and a receipt's `previous` omits it. Rename it before upgrading, as
+  [the store format document](https://github.com/davidlee/receptacle/blob/main/docs/store-format.md)
+  describes.
+- **Two conditions can match nothing without being an error**: bounds that cross
+  with no `$eq` or `$in`, as `{"n":{"$gt":8,"$lt":2}}`, and an `$in` whose members
+  each satisfy a different condition, as `{"n":{"$in":[1,9],"$gt":2,"$lt":8}}`.
 - **Appending text twice adds it twice.** `declare` can be repeated safely and
   `append` with text cannot, so read the field before repeating an interrupted
   call. `--refs` skips a reference the field already lists.

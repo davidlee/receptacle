@@ -40,6 +40,7 @@ Machine commands emit JSON on stdout; render emits text; learn emits embedded in
 - Within declarations, recursively identify objects containing =rec_id=. A =rec_id=-only object is a reference. An object with =rec_id= plus other fields is an entity declaration; extract it and replace its appearance with a =rec_id=-only reference.
 - Nested objects without =rec_id= remain embedded values, but traversal/normalization recurses through them to find references/declarations.
 - Consequently ordinary =id= is ordinary inline metadata at any depth, while a payload field named =rec_id= is interpreted structurally and so cannot be stored verbatim. Document this convention.
+- =rec_created= and =rec_updated= are reserved at an entity's root. Only =receptacle= writes them: when an entity was created, and when a write last changed its contents, each in UTC to the second.
 - An explicit =rec_id= of null, a number or an empty string is invalid; it does not request generation.
 - A top-level =rec_id=-only object references an entity but does not create a placeholder. Missing targets are permitted and reported.
 - =body= has no validation special case; a string body receives special human rendering. Non-string bodies are displayed as ordinary JSON attributes when fields are requested.
@@ -66,7 +67,7 @@ Previous values are captured once per affected entity from the state before the 
 }
 #+end_src
 
-=counts= gives the number of entities per status, zeros included, counting each declared entity once (nested declarations too). =generated= lists generated IDs in top-level input order; supplied IDs are not echoed. =missing= lists unresolved =rec_id=-only references after the proposed batch, uniquely in encounter order. This does not reject the batch. =previous= holds the full pre-batch value of each updated entity, in deterministic first-encounter order, and is printed last so a reply cut short loses it before =missing=. =--compact= omits =previous= and nothing else (DEC-047).
+=counts= gives the number of entities per status, zeros included, counting each declared entity once (nested declarations too). =generated= lists generated IDs in top-level input order; supplied IDs are not echoed. =missing= lists unresolved =rec_id=-only references after the proposed batch, uniquely in encounter order. This does not reject the batch. =previous= holds the full pre-batch value of each updated entity, without =rec_created= and =rec_updated=, in deterministic first-encounter order, and is printed last so a reply cut short loses it before =missing=. =--compact= omits =previous= and nothing else (DEC-047).
 
 * Append
 Append extends one top-level field of one stored entity in one locked write and answers with declare's receipt (DEC-048). Text joins existing text with exactly one blank line, line breaks at the join trimmed. =--refs= adds =rec_id=-only references, skipping any the field already lists; a single stored reference becomes an array when another joins it. An absent field is created. An unknown entity, =rec_id= itself, empty text, a field of any other shape, and a result of exactly "DROP" are refused with exit 2. It never creates a store or an entity.
@@ -120,7 +121,7 @@ Get performs ordered retrieval, no traversal or default query limit. Deduplicate
 | backlinks  | array of field names or "*"   | Incoming traversal; absent means none    |
 | depth      | nonnegative integer           | Hop bound; default 1; zero is roots only |
 | keep       | predicate object              | Filters what the walk reached, roots included; absent means true |
-| select     | array of field names          | Returned/displayed fields; default all  |
+| select     | array of field names          | Returned/displayed fields; default all but =rec_created=, =rec_updated= |
 | order      | array of field/direction pairs| Default discovery order                  |
 | limit      | positive integer              | Result cap; default 100                  |
 | budget     | positive integer              | Traversal entity-expansion cap; 10000    |
@@ -146,6 +147,10 @@ Plain values imply structural equality. An object containing operator keys is an
 - $exists: Boolean operand; present null counts as present.
 - $contains: substring for string/string, structural member equality for arrays; other field types do not match.
 - $refers: an ID or array of IDs; the field holds a reference to any of them, directly, in an array or nested deeper, whether or not the target is stored.
+- $gt: present field is greater than a number or string operand of the same type.
+- $gte: greater than or equal, by the same rule.
+- $lt: less than, by the same rule.
+- $lte: less than or equal, by the same rule.
 - Missing fields fail every field operator except the appropriate $exists test.
 - No coercion, regex, JSONPath, nested-field syntax, executable predicates or Lua.
 

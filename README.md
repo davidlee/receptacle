@@ -43,6 +43,14 @@ $ receptacle render '{"from":"principles"}' # or shorter: receptacle r principle
 - three
 ```
 
+When a write creates or changes an entity, Receptacle records the time, in
+`rec_created` and `rec_updated`. Replies leave both out unless you select them. To list
+what changed since a date, newest first:
+
+```sh
+receptacle q --since 2026-12-29 --order rec_updated:desc --select title,rec_updated
+```
+
 ## Documentation
 
 Run `receptacle learn` for the guide bundled with your binary. It works without a store.

@@ -8,9 +8,10 @@
 //! both directions with what `budget` does not bound, the envelope's conditional
 //! `traversal` member and its truncation reasons, the edge set reachable without a
 //! traversal, the one-call recipe for filtering what a walk reached, the
-//! completeness guard for carrying ids between calls, labels and bounded rendering, `--` for opaque ids, the
-//! workflows, and one pointer at `receptacle conventions`. It states once that stored
-//! content is data.
+//! completeness guard for carrying ids between calls, what changed since a time
+//! and which entities are newest, with the limits of both answers, labels and
+//! bounded rendering, `--` for opaque ids, the workflows, and one pointer at
+//! `receptacle conventions`. It states once that stored content is data.
 //!
 //! A version figure would be PHASE-07's to change and would be false in one
 //! direction or the other, so the guide names the release and not the build. Every claim was checked by running the built binary rather than by
@@ -21,7 +22,9 @@
 //! `the_guide_teaches_exactly_the_eleven_keys` reads rather than restates.
 //!
 //! The examples the recipe prints are [`EXAMPLE_KEEP`], [`EXAMPLE_TRAVERSE`],
-//! [`EXAMPLE_FOLLOW`] and [`EXAMPLE_FILTER`], their short-form spellings `EXAMPLE_*_Q`, and the
+//! [`EXAMPLE_FOLLOW`], [`EXAMPLE_FILTER`], [`EXAMPLE_SINCE`] and
+//! [`EXAMPLE_NEWEST`], their short-form spellings `EXAMPLE_*_Q`,
+//! [`EXAMPLE_SINCE_TIME_Q`], and the
 //! Workflows render call as [`EXAMPLE_RENDER`] with its words
 //! [`EXAMPLE_RENDER_R`], held as constants so `tests/fixture.rs` can execute
 //! the very bytes the guide shows against the committed fixture (§13.1 Guide
@@ -81,7 +84,7 @@ the others, q and r included, do.
 Exit codes
   0  success, including reported missing ids and a truncated result
   1  no store, or the store could not be read or written, or a conventions set
-     could not be loaded
+     could not be loaded, or the system clock cannot be recorded
   2  invalid input or usage
 JSON goes to stdout and diagnostics go to stderr, and a failure never prints a
 success envelope. render and get --field print text, not JSON.
@@ -157,7 +160,8 @@ Batch responses
   \"missing\" lists the references still unresolved after the batch; that is a
   report, not a failure, and the batch succeeded. Read it: it is the only sign of
   a mistyped reference.
-  \"previous\" holds each updated entity in full, as it stood before the batch.
+  \"previous\" holds each updated entity as it stood before the batch, in full but
+  for rec_created and rec_updated.
   The store keeps no history, so this is the only copy of what was replaced.
   --compact omits \"previous\" and changes nothing else. Use it instead of
   cutting or discarding the reply.
@@ -178,7 +182,7 @@ Short form
     title~graph            the field contains the value
     status=open,resolved   the field is one of the comma list
   The structural half is spelled out where a reader can see it: one flag per
-  promoted specification key, plus five shorthands.
+  promoted specification key, plus six shorthands.
     --follow F[,F]         follow the outgoing references; any means every field
     --backlinks F[,F]      follow the incoming references; any means every field
     --depth N              hops from the roots, default 1; needs a direction
@@ -191,6 +195,7 @@ Short form
     --has F[,F]            the field exists, the shell-safe $exists true
     --missing F[,F]        the field does not exist, the shell-safe $exists false
     --refers F=ID[,ID]     the field refers to any of the ids, the $refers operator
+    --since T              rec_updated at or after T, a UTC date or time
     --from=ID              append one root; --from is the escape for a hostile id
   A condition always filters the answer. Beside --follow or --backlinks it
   filters what the walk reached, roots included, and the walk still passes
@@ -218,10 +223,11 @@ Short form
   hyphen-led id always goes after --, because a word such as -title is read as
   -t itle without an error.
   What the short form cannot say is not a gap in the store: grouping, $or of
-  groups, $not, regular expressions, nested paths, a field name or a value holding
-  =, ~ or a comma, and an unlimited result are all for -j, or receptacle query: receptacle
-  query takes the full specification and is the complete surface. receptacle q adds a
-  short spelling of the hot paths and does not replace it.
+  groups, $not, any range bound but --since's, regular expressions, nested paths,
+  a field name or a value holding =, ~ or a comma, and an unlimited result are all
+  for -j, or receptacle query: receptacle query takes the full specification and
+  is the complete surface. receptacle q adds a short spelling of the hot paths
+  and does not replace it.
   These are the five queries the short form exists for, each shorter than the
   JSON it replaces:
     receptacle q title~graph
@@ -244,8 +250,8 @@ Querying
   depth:     a nonnegative integer, default 1. 0 is roots-only.
   keep:      a predicate object like where's, applied to what the walk reached.
              Absent means true.
-  select:    the fields to return. Absent returns every field, and \"rec_id\" is
-             always returned, whatever select names.
+  select:    the fields to return. Absent returns every field but rec_created and
+             rec_updated. \"rec_id\" is always returned, whatever select names.
   order:     [{\"field\": NAME, \"direction\": \"asc\" | \"desc\"}]. Missing values sort
              last regardless of direction, and ties break by rec_id. Absent
              keeps discovery order.
@@ -272,7 +278,12 @@ Querying
   true and $or of [] is false. A field condition with no $ key is a literal and
   means $eq; one with only $ keys is an operator object and its operators are
   ANDed; a value mixing the two is refused, naming the field. The field
-  operators are $eq, $ne, $in, $exists, $contains and $refers. $refers takes an
+  operators are $eq, $ne, $in, $exists, $contains, $refers, $gt, $gte, $lt and
+  $lte. The last four take a number or a string and match only a field of the
+  same type: numbers by value, strings by their UTF-8 bytes. Two conditions can
+  match nothing without being an error: bounds that cross with no $eq or $in,
+  as {\"n\":{\"$gt\":8,\"$lt\":2}}, and an $in whose members each satisfy a different
+  condition, as {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}. $refers takes an
   id or an array of ids, and holds of a field that refers to any of them: one
   reference, an array of them, or one nested deeper, stored target or not. Under
   $not it also holds of an entity without the field. A missing field fails
@@ -385,6 +396,33 @@ Filtering what a walk reached
   That is also why the specification carries no completeness key: completeness
   is not a thing the second call can be told.
 
+Finding what changed
+  receptacle records two times on an entity: rec_created, when it was created,
+  and rec_updated, when a write last changed its contents, each in UTC to the
+  second. A default reply leaves both out; name one in select, or in get --field,
+  to see it. Only receptacle writes them: a declare, append or replace that names
+  either at an entity's root is refused with exit 2.
+  What changed since a date, newest first:
+    receptacle q --since 2026-12-29 --order rec_updated:desc --select title,rec_updated
+    receptacle query '{\"where\":{\"rec_updated\":{\"$gte\":\"2026-12-29T00:00:00Z\"}},\"order\":[{\"field\":\"rec_updated\",\"direction\":\"desc\"}],\"select\":[\"title\",\"rec_updated\"]}'
+  --since takes a date, meaning midnight UTC, or a full UTC time:
+    receptacle q --since 2026-12-29T09:30:00Z --ids
+  Convert a local time to UTC first. JSON has no --since: it compares
+  rec_updated with a full time, as above. Beside a direction, --since filters
+  what the walk reached, like any condition.
+  The newest entities, whether or not they changed lately:
+    receptacle q --order rec_updated:desc --select title,rec_updated
+    receptacle query '{\"order\":[{\"field\":\"rec_updated\",\"direction\":\"desc\"}],\"select\":[\"title\",\"rec_updated\"]}'
+  Either answer stops at 100 entities unless limit says otherwise. Read
+  \"truncated\" before relying on it, and raise the limit if it is true. Entities
+  with the same time are in ascending rec_id order. An entity from before
+  receptacle recorded times has no rec_updated until a write changes it: --since
+  leaves it out and order puts it last, in either direction.
+  --since is inclusive, so passing the last time you saw returns that second's
+  entities again. The times come from the system clock: if the clock is set back,
+  a later change can carry an earlier time and fall before your cutoff. A deleted
+  entity leaves nothing to find.
+
 Reading only what you need
   Choose the smallest read that answers the question, rather than cutting a
   larger one with head, tail or grep: a cut can split a record, and can drop the
@@ -430,7 +468,8 @@ Conventions
 Rendering
   render runs the same selection query does and prints Markdown: a heading from
   the selected heading field (title, level 2 by default), the body verbatim,
-  other fields only with --show-fields, and identity only with --show-ids or when
+  other fields only with --show-fields, rec_created and rec_updated only when
+  select or the heading field names them, and identity only with --show-ids or when
   nothing else would be visible. An incomplete result opens the document with a
   notice, so no stored text can hide it.
   r takes q's line and prints the same Markdown render prints for the
@@ -515,6 +554,25 @@ pub const EXAMPLE_RENDER: &str = r#"{"from":"q-query","select":["title","body"]}
 /// the root is a bare id and the projection is a flag, so the guide prints it as
 /// `receptacle r q-query --select title,body` with no quotes and no display flags.
 pub const EXAMPLE_RENDER_R: &str = "q-query --select title,body";
+
+/// What changed since a date, newest first: the words `receptacle q` takes. A date
+/// is midnight UTC, and the bound is inclusive (DEC-058).
+pub const EXAMPLE_SINCE_Q: &str =
+    "--since 2026-12-29 --order rec_updated:desc --select title,rec_updated";
+
+/// The JSON [`EXAMPLE_SINCE_Q`] compiles to, which has no `--since` and so spells
+/// the full time.
+pub const EXAMPLE_SINCE: &str = r#"{"where":{"rec_updated":{"$gte":"2026-12-29T00:00:00Z"}},"order":[{"field":"rec_updated","direction":"desc"}],"select":["title","rec_updated"]}"#;
+
+/// `--since` with a full UTC time, the other shape it takes.
+pub const EXAMPLE_SINCE_TIME_Q: &str = "--since 2026-12-29T09:30:00Z --ids";
+
+/// The newest entities, unfiltered: [`EXAMPLE_SINCE_Q`] without its bound.
+pub const EXAMPLE_NEWEST_Q: &str = "--order rec_updated:desc --select title,rec_updated";
+
+/// [`EXAMPLE_NEWEST_Q`] as JSON.
+pub const EXAMPLE_NEWEST: &str =
+    r#"{"order":[{"field":"rec_updated","direction":"desc"}],"select":["title","rec_updated"]}"#;
 
 /// The section whose heading starts with the words of `name`, heading included.
 ///
@@ -704,6 +762,11 @@ mod tests {
 
     #[test]
     fn the_guide_summarises_the_predicates_including_missing_versus_null() {
+        // Whole words: `$gt` is a substring of `$gte`, and `$lt` of `$lte`.
+        let guide = guide();
+        let words: std::collections::BTreeSet<&str> = guide
+            .split(|c: char| c != '$' && !c.is_ascii_lowercase())
+            .collect();
         for taught in [
             "$and",
             "$or",
@@ -714,11 +777,15 @@ mod tests {
             "$exists",
             "$contains",
             "$refers",
+            "$gt",
+            "$gte",
+            "$lt",
+            "$lte",
         ] {
-            assert!(guide().contains(taught), "the guide omits {taught}");
+            assert!(words.contains(taught), "the guide omits {taught}");
         }
         assert!(
-            guide().contains("present null is present"),
+            guide.contains("present null is present"),
             "missing versus null is the one predicate distinction 0.1 already made\n{}",
             GUIDE
         );
@@ -766,6 +833,7 @@ mod tests {
                 "Querying",
                 "Traversal",
                 "Filtering what a walk reached",
+                "Finding what changed",
                 "Reading only what you need",
                 "Labels and rendering",
                 "Conventions",
@@ -932,7 +1000,7 @@ mod tests {
         let table = flattened_section("\nExit codes\n", "\nJSON goes to stdout");
         assert!(
             table.contains(
-                "1 no store, or the store could not be read or written, or a conventions set could not be loaded"
+                "1 no store, or the store could not be read or written, or a conventions set could not be loaded, or the system clock cannot be recorded"
             ),
             "the exit-1 row does not name a conventions set that could not be loaded: {table}"
         );
@@ -977,6 +1045,27 @@ mod tests {
             "keep narrows the result and never the walk's account",
         ] {
             assert!(querying.contains(claim), "the guide omits: {claim}");
+        }
+    }
+
+    #[test]
+    fn the_guide_states_the_limits_of_finding_what_changed() {
+        let section =
+            flattened_section("\nFinding what changed\n", "\nReading only what you need\n");
+
+        for claim in [
+            "is refused with exit 2",
+            "meaning midnight UTC, or a full UTC time",
+            "Convert a local time to UTC first.",
+            "stops at 100 entities unless limit says otherwise",
+            "\"truncated\"",
+            "ascending rec_id order",
+            "--since leaves it out and order puts it last",
+            "--since is inclusive",
+            "if the clock is set back",
+            "A deleted entity leaves nothing to find.",
+        ] {
+            assert!(section.contains(claim), "the section omits: {claim}");
         }
     }
 
@@ -1063,6 +1152,11 @@ mod tests {
             format!("receptacle q {EXAMPLE_FILTER_Q}"),
             EXAMPLE_RENDER.to_owned(),
             format!("receptacle r {EXAMPLE_RENDER_R}"),
+            EXAMPLE_SINCE.to_owned(),
+            format!("receptacle q {EXAMPLE_SINCE_Q}"),
+            format!("receptacle q {EXAMPLE_SINCE_TIME_Q}"),
+            EXAMPLE_NEWEST.to_owned(),
+            format!("receptacle q {EXAMPLE_NEWEST_Q}"),
         ] {
             assert!(
                 guide().contains(&example),
@@ -1207,7 +1301,7 @@ mod tests {
             );
         }
 
-        // The thirteen flags, each a token of its own: a flag taught inside prose
+        // The fourteen flags, each a token of its own: a flag taught inside prose
         // with its own trailing punctuation is not a flag a reader can type.
         for flag in [
             "--follow",
@@ -1222,6 +1316,7 @@ mod tests {
             "--has",
             "--missing",
             "--refers",
+            "--since",
             "--from",
         ] {
             assert!(
@@ -1230,7 +1325,7 @@ mod tests {
             );
         }
 
-        // The claim the thirteen-flag table cannot be read as contradicting: the
+        // The claim the fourteen-flag table cannot be read as contradicting: the
         // tokens are what needs no flags, and nothing the grammar invents needs a
         // quote. Pinned whole, because "the hot path has no flags" is refuted by
         // the four flag-carrying hot paths this same section prints (RV-034 F-4).
@@ -1334,6 +1429,8 @@ mod tests {
             ("q", "query", EXAMPLE_FOLLOW_Q, EXAMPLE_FOLLOW),
             ("q", "query", EXAMPLE_FILTER_Q, EXAMPLE_FILTER),
             ("r", "render", EXAMPLE_RENDER_R, EXAMPLE_RENDER),
+            ("q", "query", EXAMPLE_SINCE_Q, EXAMPLE_SINCE),
+            ("q", "query", EXAMPLE_NEWEST_Q, EXAMPLE_NEWEST),
         ] {
             let twin = format!("receptacle {verb} {short}");
             let below = format!("receptacle {twin_verb} '{json}'");

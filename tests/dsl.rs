@@ -14,7 +14,8 @@ use receptacle::dsl::{self, Flags, Line};
 use receptacle::error::Reject;
 use receptacle::learn::{
     EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP, EXAMPLE_KEEP_Q,
-    EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
+    EXAMPLE_NEWEST, EXAMPLE_NEWEST_Q, EXAMPLE_SINCE, EXAMPLE_SINCE_Q, EXAMPLE_TRAVERSE,
+    EXAMPLE_TRAVERSE_Q,
 };
 use receptacle::spec::{self, Spec};
 use serde_json::{Value, json};
@@ -141,6 +142,16 @@ fn a_line_of_words_equals_the_specification_it_denotes() {
         spec_of(EXAMPLE_KEEP_Q),
         spec_of_json(EXAMPLE_KEEP),
         "the one-call recipe's two spellings"
+    );
+    assert_eq!(
+        spec_of(EXAMPLE_SINCE_Q),
+        spec_of_json(EXAMPLE_SINCE),
+        "the change recipe's two spellings"
+    );
+    assert_eq!(
+        spec_of(EXAMPLE_NEWEST_Q),
+        spec_of_json(EXAMPLE_NEWEST),
+        "the newest-first recipe's two spellings"
     );
 
     // The filter twin is *not* the JSON twin: roots are this surface's spelling of

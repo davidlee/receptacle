@@ -23,11 +23,12 @@ use serde_json::{Value, json};
 
 use receptacle::learn::{
     EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP,
-    EXAMPLE_KEEP_Q, EXAMPLE_RENDER, EXAMPLE_RENDER_R, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
+    EXAMPLE_KEEP_Q, EXAMPLE_NEWEST, EXAMPLE_NEWEST_Q, EXAMPLE_RENDER, EXAMPLE_RENDER_R,
+    EXAMPLE_SINCE, EXAMPLE_SINCE_Q, EXAMPLE_SINCE_TIME_Q, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
 };
 
 mod common;
-use common::{Scratch, receptacle, run};
+use common::{Scratch, hand_built, receptacle, run};
 
 /// The committed array, relative to the crate root. It is the only data source
 /// these tests read: no store internals, no second copy.
@@ -97,27 +98,13 @@ impl Declared {
     /// Runs `receptacle query` with `request` against the declared store and returns
     /// the whole envelope; a refusal is a test failure, not a branch.
     fn query(&self, request: &Value) -> Value {
-        let argument = request.to_string();
-        let ran = receptacle(&self.scratch, &["query", &argument]);
-        assert_eq!(ran.code, 0, "query {argument}: {}", ran.stderr);
-
-        ran.json()
+        parsed(&query_printed(&self.scratch, request))
     }
 
     /// Runs `receptacle q` with `line` and returns the whole envelope; a refusal is a
     /// test failure, not a branch.
-    ///
-    /// The translation is the whole of the short form's front end: the line the
-    /// guide prints splits on whitespace into the token list the verb takes, so
-    /// what this runs is what a reader types.
     fn q(&self, line: &str) -> Value {
-        let mut arguments = vec!["q"];
-        arguments.extend(line.split_whitespace());
-
-        let ran = receptacle(&self.scratch, &arguments);
-        assert_eq!(ran.code, 0, "q {line}: {}", ran.stderr);
-
-        ran.json()
+        parsed(&q_printed(&self.scratch, line))
     }
 
     /// Runs `receptacle r` with `line` and returns the Markdown it printed; a refusal
@@ -164,6 +151,36 @@ impl Declared {
 
         objects[0].clone()
     }
+}
+
+/// The bytes `receptacle query` prints for `request`; a refusal is a test failure.
+fn query_printed(scratch: &Scratch, request: &Value) -> String {
+    let argument = request.to_string();
+    let ran = receptacle(scratch, &["query", &argument]);
+    assert_eq!(ran.code, 0, "query {argument}: {}", ran.stderr);
+
+    ran.stdout
+}
+
+/// The bytes `receptacle q` prints for `line`; a refusal is a test failure.
+///
+/// The translation is the whole of the short form's front end: the line the
+/// guide prints splits on whitespace into the token list the verb takes, so what
+/// this runs is what a reader types.
+fn q_printed(scratch: &Scratch, line: &str) -> String {
+    let mut arguments = vec!["q"];
+    arguments.extend(line.split_whitespace());
+
+    let ran = receptacle(scratch, &arguments);
+    assert_eq!(ran.code, 0, "q {line}: {}", ran.stderr);
+
+    ran.stdout
+}
+
+/// A printed envelope as a value.
+fn parsed(printed: &str) -> Value {
+    serde_json::from_str(printed)
+        .unwrap_or_else(|error| panic!("stdout is one JSON value ({error}): {printed:?}"))
 }
 
 /// The ids a `select: ["rec_id"]` query returned, in result order.
@@ -1199,4 +1216,56 @@ fn the_filter_recipe_renders_the_same_set_both_ways() {
         sorted_ids(&OPEN_QUESTIONS.map(String::from)),
         "and the set is the eight open questions, so the comparison is not vacuous: {line}"
     );
+}
+
+// ── what changed since a time, and newest first ─────────────────────────────
+
+/// A store with literal update times, which no command would write.
+///
+/// The ids run `a` to `f` so that newest-first is neither id order nor its
+/// reverse. `a` is one second before the example's cutoff and `b` exactly on it,
+/// so an exclusive bound loses `b`. `c` and `d` share a second, which is also the
+/// full-time example's cutoff, so their tie breaks by id. `f` has no time, as an
+/// entity written before times were recorded.
+fn timed_store() -> Scratch {
+    let at = |id: &str, updated: &str| json!({"rec_id": id, "title": id, "rec_updated": updated});
+
+    hand_built(json!([
+        at("a", "2026-12-28T23:59:59Z"),
+        at("b", "2026-12-29T00:00:00Z"),
+        at("c", "2026-12-29T09:30:00Z"),
+        at("d", "2026-12-29T09:30:00Z"),
+        at("e", "2026-12-30T08:00:00Z"),
+        {"rec_id": "f", "title": "f"},
+    ]))
+}
+
+#[test]
+fn the_change_and_newest_recipes_agree_in_both_spellings() {
+    let scratch = timed_store();
+
+    for (line, constant, expected) in [
+        (EXAMPLE_SINCE_Q, EXAMPLE_SINCE, &["e", "c", "d", "b"][..]),
+        (
+            EXAMPLE_NEWEST_Q,
+            EXAMPLE_NEWEST,
+            &["e", "c", "d", "b", "a", "f"][..],
+        ),
+    ] {
+        let words = q_printed(&scratch, line);
+
+        assert_eq!(
+            words,
+            query_printed(&scratch, &example(constant)),
+            "`receptacle q {line}` and its JSON twin print the same bytes"
+        );
+        assert_eq!(ids_of(&parsed(&words)), expected, "q {line}");
+    }
+}
+
+#[test]
+fn since_a_full_time_includes_that_second() {
+    let words = q_printed(&timed_store(), EXAMPLE_SINCE_TIME_Q);
+
+    assert_eq!(ids_of(&parsed(&words)), ["c", "d", "e"]);
 }
