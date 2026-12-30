@@ -4,14 +4,12 @@
 //! the field's new value, so [`declare::apply`](crate::declare::apply) decides the
 //! status, the write set and the receipt, as it does for a declaration.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::declare::{Batch, Entities};
-use crate::entity::{
-    Decl, ENTITY_ID, Op, is_drop_sentinel, is_reference, reference_id, reference_to,
-};
+use crate::declare::{Batch, Entities, stored_entity};
+use crate::entity::{Decl, ENTITY_ID, is_reference, reference_id, reference_to};
 use crate::error::Reject;
 use crate::id::Id;
 
@@ -41,7 +39,7 @@ impl Append {
     /// is empty once its line breaks are trimmed.
     pub fn new(id: Id, field: String, addition: Addition) -> Result<Self, Reject> {
         if field == ENTITY_ID {
-            return Err(Reject::AppendToIdentity);
+            return Err(Reject::IdentityIsFixed);
         }
 
         let addition = match addition {
@@ -61,24 +59,12 @@ impl Append {
 
     /// The declaration this append amounts to against `store`.
     pub fn declaration(&self, store: &Entities) -> Result<Batch, Reject> {
-        let entity = store.get(&self.id).ok_or_else(|| Reject::UnknownEntity {
-            id: self.id.to_string(),
-        })?;
+        let entity = stored_entity(store, &self.id)?;
         let extended = self.extended(entity.get(&self.field))?;
-
-        // Declaring this value would remove the field, so it cannot be stored.
-        if is_drop_sentinel(&extended) {
-            return Err(Reject::ReservedText {
-                field: self.field.clone(),
-            });
-        }
 
         Ok(Batch {
             generated: Vec::new(),
-            declarations: vec![Decl {
-                id: self.id.clone(),
-                ops: BTreeMap::from([(self.field.clone(), Op::Set(extended))]),
-            }],
+            declarations: vec![Decl::set(self.id.clone(), &self.field, extended)?],
             missing: self.missing(store),
         })
     }

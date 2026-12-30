@@ -54,8 +54,9 @@ pub enum Reject {
     /// `get --field` was given several ids: its output is one bare value, with
     /// nothing to say which entity it came from (DEC-049).
     FieldOfSeveral,
-    /// `append` was pointed at `rec_id`, which is identity and not a field.
-    AppendToIdentity,
+    /// `append` or `replace` was pointed at `rec_id`, which is identity and not a
+    /// field.
+    IdentityIsFixed,
     /// `append` was given text that is empty, or line breaks alone.
     NothingToAppend,
     /// The field holds a value `append` cannot extend with what it was given.
@@ -67,7 +68,26 @@ pub enum Reject {
         /// What the field would have to hold: `text` or `references`.
         expected: &'static str,
     },
-    /// An append would leave a field holding exactly `"DROP"`, which cannot be
+    /// `replace` was given something other than old and new texts.
+    NotAReplacement,
+    /// A replacement's old text is empty, which occurs everywhere.
+    EmptyOldText,
+    /// `replace` was pointed at a field that does not hold text.
+    FieldNotText {
+        /// The entity.
+        id: String,
+        /// The field.
+        field: String,
+    },
+    /// A replacement's old text does not occur exactly once, so there is no one
+    /// place it means.
+    OldTextNotUnique {
+        /// Which replacement, counting from one.
+        position: usize,
+        /// How many times its old text occurs.
+        found: usize,
+    },
+    /// An append or a replace would leave a field holding exactly `"DROP"`, which cannot be
     /// stored as a top-level value (DEC-002).
     ReservedText {
         /// The field.
@@ -398,9 +418,9 @@ impl fmt::Display for Reject {
                 formatter,
                 "--field prints one field of one entity, so get takes one id beside it"
             ),
-            Reject::AppendToIdentity => write!(
+            Reject::IdentityIsFixed => write!(
                 formatter,
-                "rec_id is the entity's identity and cannot be appended to"
+                "rec_id is the entity's identity and cannot be changed"
             ),
             Reject::NothingToAppend => {
                 write!(formatter, "nothing to append: the text is empty")
@@ -413,6 +433,23 @@ impl fmt::Display for Reject {
                 formatter,
                 "field {field} of {id} does not hold {expected}, so {expected} cannot be \
                  appended to it"
+            ),
+            Reject::NotAReplacement => write!(
+                formatter,
+                "replace takes {{\"old\": TEXT, \"new\": TEXT}}, or a nonempty array of them"
+            ),
+            Reject::EmptyOldText => write!(
+                formatter,
+                "\"old\" is empty: give the text to replace, or use append to add text"
+            ),
+            Reject::FieldNotText { id, field } => write!(
+                formatter,
+                "field {field} of {id} does not hold text, so no text in it can be replaced"
+            ),
+            Reject::OldTextNotUnique { position, found } => write!(
+                formatter,
+                "replacement {position}: its old text occurs {found} times and must occur \
+                 exactly once, so nothing was written"
             ),
             Reject::ReservedText { field } => write!(
                 formatter,

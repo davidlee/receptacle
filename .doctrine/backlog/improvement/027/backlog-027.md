@@ -21,3 +21,11 @@ is present; others do not, and those change nothing silently when it is absent.
 - Whether it is a verb of its own or shares one with `append`.
 - Whether an empty replacement, which deletes text, is allowed.
 - Whether several replacements in one call are needed; many of the scripts made more than one.
+
+## Resolved, 2026-12-30
+
+Built as `receptacle replace` without a slice, on the shape David agreed in DEC-050, which
+answers the *Decide first* list.
+
+`src/replace.rs` turns the replacements into an ordinary declaration, as `src/append.rs`
+does; the two share `Decl::set` and `declare::stored_entity`. Tests: `tests/replace.rs`.

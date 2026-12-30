@@ -1,29 +1,15 @@
 //! IMP-025: the compact reads. `-f tsv` lists one entity per line, and
 //! `get ID --field NAME` prints one field alone (DEC-049).
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 mod common;
-use common::{Ran, Scratch, receptacle};
-
-fn stored(entities: Value) -> Scratch {
-    let scratch = Scratch::new();
-    let declared = receptacle(&scratch, &["declare", &entities.to_string()]);
-    assert_eq!(declared.code, 0, "{}", declared.stderr);
-
-    scratch
-}
+use common::{Ran, assert_refused, receptacle, stored};
 
 fn assert_prints(ran: &Ran, expected: &str) {
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(ran.stderr, "");
     assert_eq!(ran.stdout, expected);
-}
-
-fn assert_refused(ran: &Ran, sentence: &str) {
-    assert_eq!(ran.code, 2, "{}", ran.stderr);
-    assert_eq!(ran.stdout, "");
-    assert!(ran.stderr.contains(sentence), "{}", ran.stderr);
 }
 
 #[test]
@@ -128,7 +114,7 @@ fn markdown_display_flags_are_refused_beside_tsv_by_name() {
             .chain(arguments.iter().copied())
             .collect();
 
-        assert_refused(&receptacle(&scratch, &line), named);
+        assert_refused(&scratch, &line, named);
     }
 }
 
@@ -176,15 +162,18 @@ fn one_field_refuses_what_its_output_could_not_report() {
     let scratch = stored(json!([{"rec_id": "a", "title": "A"}, {"rec_id": "b", "n": 1}]));
 
     assert_refused(
-        &receptacle(&scratch, &["get", "nope", "--field", "title"]),
+        &scratch,
+        &["get", "nope", "--field", "title"],
         "no entity nope",
     );
     assert_refused(
-        &receptacle(&scratch, &["get", "b", "--field", "title"]),
+        &scratch,
+        &["get", "b", "--field", "title"],
         "b has no field title",
     );
     assert_refused(
-        &receptacle(&scratch, &["get", "a", "b", "--field", "title"]),
+        &scratch,
+        &["get", "a", "b", "--field", "title"],
         "--field prints one field of one entity",
     );
 }

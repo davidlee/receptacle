@@ -6,40 +6,7 @@ use std::process::Stdio;
 use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, counts, receptacle, run};
-
-/// A scratch store holding `entities`.
-fn stored(entities: Value) -> Scratch {
-    let scratch = Scratch::new();
-    let declared = receptacle(&scratch, &["declare", &entities.to_string()]);
-    assert_eq!(declared.code, 0, "{}", declared.stderr);
-
-    scratch
-}
-
-/// One field of one stored entity, read back through the binary.
-fn field(scratch: &Scratch, id: &str, name: &str) -> Value {
-    receptacle(scratch, &["get", id]).json()["objects"][0][name].clone()
-}
-
-/// A refusal: exit 2, nothing on stdout, and entity `a` as it was.
-fn assert_refused(scratch: &Scratch, arguments: &[&str], sentence: &str) {
-    let before = receptacle(scratch, &["get", "a"]).stdout;
-    let ran = receptacle(scratch, arguments);
-
-    assert_eq!(ran.code, 2, "{arguments:?}: {}", ran.stderr);
-    assert_eq!(ran.stdout, "", "{arguments:?}");
-    assert!(
-        ran.stderr.contains(sentence),
-        "{arguments:?}: {}",
-        ran.stderr
-    );
-    assert_eq!(
-        receptacle(scratch, &["get", "a"]).stdout,
-        before,
-        "{arguments:?}"
-    );
-}
+use common::{Ran, Scratch, assert_refused, counts, field, receptacle, run, stored};
 
 fn missing(ran: &Ran) -> Value {
     ran.json()["missing"].clone()

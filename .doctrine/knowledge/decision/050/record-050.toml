@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 50
+slug = "replace-changes-part-of-one-stored-text-field"
+title = "replace changes part of one stored text field, each old text occurring exactly once"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "Changing a sentence of a body meant reading it, editing it in another language and declaring all of it back. In local transcripts 19 of 27 body edits included a replacement and some scripts changed nothing silently when the old text was absent (IMP-027)."
+choice = "receptacle replace ID FIELD [JSON] takes one object with old and new texts, or a nonempty array of them, as an argument or on stdin. Each old text must occur exactly once; none or several is refused with the count. An empty new text deletes. Replacements apply in order, each to the previous result, and all are written or none. An unknown entity, an absent or non-text field and a result of exactly DROP are refused. The reply is the DEC-047 receipt."
+alternatives = ["Old and new as two shell arguments", "Sharing a verb with append", "Replacing every occurrence"]
+rationale = "JSON on stdin carries two texts without shell quoting and carries several replacements in one atomic write. Refusing anything but one occurrence catches a stale or ambiguous edit. As with append (DEC-048) the result becomes an ordinary declaration so declare::apply stays the only write path."
+consequences = ["Line breaks inside the texts are written as JSON escapes", "Repeating a replacement already made is refused rather than ignored unless the new text still contains the old", "Renaming a term throughout a body needs one replacement per place"]
+decided_by = "David"
+decided_on = "2026-12-30"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "IMP-027"

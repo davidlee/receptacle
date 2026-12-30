@@ -255,3 +255,36 @@ pub fn index_bytes(objects: &[(&str, &str)]) -> Vec<u8> {
 pub fn counts(created: usize, unchanged: usize, updated: usize) -> Value {
     json!({"created": created, "unchanged": unchanged, "updated": updated})
 }
+
+/// A scratch store holding `entities`.
+pub fn stored(entities: Value) -> Scratch {
+    let scratch = Scratch::new();
+    let declared = receptacle(&scratch, &["declare", &entities.to_string()]);
+    assert_eq!(declared.code, 0, "{}", declared.stderr);
+
+    scratch
+}
+
+/// One field of one stored entity, read back through the binary.
+pub fn field(scratch: &Scratch, id: &str, name: &str) -> Value {
+    receptacle(scratch, &["get", id]).json()["objects"][0][name].clone()
+}
+
+/// A refusal: exit 2, nothing on stdout, and entity `a` as it was.
+pub fn assert_refused(scratch: &Scratch, arguments: &[&str], sentence: &str) {
+    let before = receptacle(scratch, &["get", "a"]).stdout;
+    let ran = receptacle(scratch, arguments);
+
+    assert_eq!(ran.code, 2, "{arguments:?}: {}", ran.stderr);
+    assert_eq!(ran.stdout, "", "{arguments:?}");
+    assert!(
+        ran.stderr.contains(sentence),
+        "{arguments:?}: {}",
+        ran.stderr
+    );
+    assert_eq!(
+        receptacle(scratch, &["get", "a"]).stdout,
+        before,
+        "{arguments:?}"
+    );
+}

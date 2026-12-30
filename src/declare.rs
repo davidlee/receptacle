@@ -25,6 +25,13 @@ use crate::id::{Id, IdSource, Occupied};
 /// express a storage failure, so it does not re-check them.
 pub type Entities = BTreeMap<Id, Value>;
 
+/// The entity `id` names, for a command that never creates one.
+pub fn stored_entity<'a>(store: &'a Entities, id: &Id) -> Result<&'a Value, Reject> {
+    store
+        .get(id)
+        .ok_or_else(|| Reject::UnknownEntity { id: id.to_string() })
+}
+
 /// A normalised declaration request: what the request says, before it meets the
 /// snapshot.
 #[derive(Clone, Debug, PartialEq)]

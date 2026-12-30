@@ -46,6 +46,7 @@ Commands
   receptacle declare [JSON] [-c|--compact]         record or amend entities
   receptacle append <ID> <FIELD> [TEXT] [-c]       extend a text field
   receptacle append <ID> <FIELD> --refs ID[,ID]    extend a list of references
+  receptacle replace <ID> <FIELD> [JSON] [-c]      change part of a text field
   receptacle get <ID>...                           fetch entities by identity, in your order
   receptacle get <ID> --field FIELD                print one field's text alone
   receptacle delete <ID>...                        remove entities, never their references
@@ -61,7 +62,7 @@ Commands
   receptacle conventions NAME -f|--format json     print it as a declaration
   receptacle learn                                 this guide
 
-declare, query and render each take one JSON argument, or one complete JSON
+declare, replace, query and render each take one JSON argument, or one complete JSON
 value on stdin when the argument is absent or is '-'. Nothing is read from an
 interactive terminal: with no argument and a terminal attached you get usage
 instead. Trailing input after the JSON value is refused, and so is a duplicate
@@ -106,7 +107,22 @@ Appending
   An absent field is created. An entity that is not stored is refused, and so is
   a field holding anything else. Appending text twice adds it twice: when a call
   may have been interrupted, read the field before repeating it.
-  To change or remove part of a value, declare the whole new value.
+  To take a reference out of a list, declare the whole new list.
+
+Replacing
+  receptacle replace changes part of one text field of one stored entity, in one
+  locked write, and leaves the rest as it was. It takes one replacement, or an
+  array of them; pipe the JSON when a text holds an apostrophe:
+    receptacle replace q-query body '{\"old\":\"Bounded.\",\"new\":\"Bounded by depth.\"}'
+    receptacle replace handover body - <<'EOF'
+    [{\"old\":\"It's open.\",\"new\":\"It's done.\"},{\"old\":\" (draft)\",\"new\":\"\"}]
+    EOF
+  An old text must occur exactly once. None or several is refused with the count,
+  so include enough of the text around it to name one place. An empty new text
+  deletes the old. Several replacements are made in order, each on the result of
+  the one before, and if one is refused nothing is written.
+  An entity that is not stored, a field it lacks and a field that does not hold
+  text are refused.
 
 References
   Anywhere in a declaration, an object containing a \"rec_id\" is a reference to
@@ -139,7 +155,7 @@ Batch responses
   The store keeps no history, so this is the only copy of what was replaced.
   --compact omits \"previous\" and changes nothing else. Use it instead of
   cutting or discarding the reply.
-  append answers with the same receipt.
+  append and replace answer with the same receipt.
 
 The short form: receptacle q and receptacle r
   One rule carries the whole short form: a bare word is a thing, field=value is
@@ -529,6 +545,7 @@ mod tests {
             "receptacle declare",
             "receptacle append",
             "--refs",
+            "receptacle replace",
             "receptacle get",
             "--field",
             "-f tsv",

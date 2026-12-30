@@ -210,6 +210,7 @@ mod tests {
             "Usage: receptacle",
             "declare",
             "append",
+            "replace",
             "get",
             "delete",
             "query",

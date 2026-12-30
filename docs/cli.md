@@ -169,6 +169,7 @@ Worth knowing, once each:
 | `receptacle declare [JSON] [-c\|--compact]` | record or amend entities; the only command that creates a store |
 | `receptacle append <ID> <FIELD> [TEXT] [-c\|--compact]` | add text to one field of a stored entity, after a blank line |
 | `receptacle append <ID> <FIELD> --refs ID[,ID]` | add references to one field, skipping any it already lists |
+| `receptacle replace <ID> <FIELD> [JSON] [-c\|--compact]` | change part of one text field: `{"old": TEXT, "new": TEXT}`, or an array of them |
 | `receptacle get <ID>...` | fetch entities by `rec_id`, in the order given, with no limit |
 | `receptacle get <ID> --field FIELD` | print one field of one entity as text, with nothing around it |
 | `receptacle delete <ID>...` | remove entities in one batch; incoming references are left untouched |
@@ -185,7 +186,7 @@ in. A relative `<dir>` is taken from the current directory, as with `git -C`. It
 saves an agent the `cd <dir> &&` prefix, which does not survive between a
 harness's shell calls and defeats a `receptacle`-prefixed permission rule.
 
-`declare`, `query` and `render` take one JSON argument or one complete JSON value
+`declare`, `replace`, `query` and `render` take one JSON argument or one complete JSON value
 on stdin, when the argument is absent or is `-`. With no argument and a terminal
 attached you get usage instead of a silent wait. Trailing input after the JSON
 value is refused, and so is a duplicate key inside one object. `append` reads its
@@ -258,6 +259,26 @@ text has nowhere to report either.
 
 Both print a reference as its id, a list of references as ids joined by commas,
 and any other value that is not text as JSON. `--show-fields` does the same.
+
+## Changing part of a text
+
+`replace` changes part of a text field and leaves the rest as it was:
+
+```console
+$ receptacle declare -c '{"rec_id":"handover","body":"The parser is open. Tests pass (mostly)."}'
+{"counts":{"created":1,"unchanged":0,"updated":0},"generated":[],"missing":[]}
+$ receptacle replace handover body -c '[{"old":"parser is open","new":"parser is done"},{"old":" (mostly)","new":""}]'
+{"counts":{"created":0,"unchanged":0,"updated":1},"generated":[],"missing":[]}
+$ receptacle get handover --field body
+The parser is done. Tests pass.
+$ receptacle replace handover body '{"old":"parser is open","new":"parser is done"}'
+receptacle: replacement 1: its old text occurs 0 times and must occur exactly once, so nothing was written
+```
+
+Each `old` text must occur exactly once in the field; include enough of the text
+around it to name one place. An empty `new` deletes. Replacements are made in
+order, each on the result of the one before, and either all of them are written or
+none is. Pipe the JSON on stdin when a text holds an apostrophe.
 
 ## Conventions
 
@@ -389,7 +410,7 @@ and a drawing has no room for either — which is the reason the renderer inside
 - **Appending text twice adds it twice.** `declare` can be repeated safely and
   `append` with text cannot, so read the field before repeating an interrupted
   call. `--refs` skips a reference the field already lists.
-- **A missing store is exit 1, not an empty store.** `get`, `append`, `delete` and `query`
+- **A missing store is exit 1, not an empty store.** `get`, `append`, `replace`, `delete` and `query`
   never create one, and a declaration with nothing to write
   (`receptacle declare '{}'`) does not either.
 - **A store another `receptacle` wrote is refused, not migrated.** The store format is

@@ -21,6 +21,7 @@ pub mod plain;
 pub mod predicate;
 pub mod render_markdown;
 pub mod render_tsv;
+pub mod replace;
 pub mod select;
 pub mod spec;
 pub mod store;

@@ -138,6 +138,21 @@ pub struct Decl {
 }
 
 impl Decl {
+    /// The declaration that sets one field of `id` to `value`. Refuses the value
+    /// declaring which would remove the field, because it cannot be stored.
+    pub fn set(id: Id, field: &str, value: Value) -> Result<Self, Reject> {
+        if is_drop_sentinel(&value) {
+            return Err(Reject::ReservedText {
+                field: field.to_owned(),
+            });
+        }
+
+        Ok(Self {
+            id,
+            ops: BTreeMap::from([(field.to_owned(), Op::Set(value))]),
+        })
+    }
+
     /// The declared entity as a value, with `rec_id` in place and dropped fields
     /// absent, so the shared reference scan can read it.
     pub fn entity(&self) -> Value {

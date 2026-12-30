@@ -27,6 +27,7 @@ use crate::input::{self, Action};
 use crate::plain::plain;
 use crate::render_markdown::{self, Options};
 use crate::render_tsv;
+use crate::replace;
 use crate::select;
 use crate::spec::{self, Spec};
 use crate::store::{Command, Computed, Snapshot, Store};
@@ -68,6 +69,8 @@ pub enum Request {
     Declare(Declare),
     /// Extend one field of one entity.
     Append(Append),
+    /// Change part of one text field of one entity.
+    Replace(Replace),
     /// Select entities with a query specification.
     Query(Query),
     /// Render a selection as Markdown.
@@ -83,12 +86,13 @@ pub enum Request {
 impl Request {
     /// DEC-004's steps 2–11: everything after the request was validated.
     ///
-    /// A read, an append or a delete against an absent store is store-not-found, exit 1,
+    /// A read, an append, a replace or a delete against an absent store is store-not-found, exit 1,
     /// and creates nothing; only [`Declare`] answers `creates_store`.
     pub fn run(self, store: &Store) -> Result<String, Error> {
         match self {
             Request::Declare(mut command) => store.run(&mut command),
             Request::Append(mut command) => store.run(&mut command),
+            Request::Replace(mut command) => store.run(&mut command),
             Request::Query(mut command) => store.run(&mut command),
             Request::Render(mut command) => store.run(&mut command),
             Request::Get(mut command) => store.run(&mut command),
@@ -144,6 +148,33 @@ impl Command for Append {
 
     fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
         let batch = self.append.declaration(snapshot.entities())?;
+
+        receipt(snapshot, batch, self.compact)
+    }
+
+    fn prepare_output(&self, value: Self::Value) -> String {
+        serialise(&value)
+    }
+}
+
+/// `replace`: the declaration the replacements amount to, applied and reported as
+/// `declare` does (DEC-050).
+pub struct Replace {
+    /// The replace, validated before any store access.
+    pub replace: replace::Replace,
+    /// Whether `previous` is omitted from the receipt (`--compact`).
+    pub compact: bool,
+}
+
+impl Command for Replace {
+    type Value = Value;
+
+    fn creates_store(&self) -> bool {
+        false
+    }
+
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Reject> {
+        let batch = self.replace.declaration(snapshot.entities())?;
 
         receipt(snapshot, batch, self.compact)
     }
@@ -275,12 +306,7 @@ impl Command for GetField {
 
     /// Refuses an absent entity or field: bare text has nowhere to report one.
     fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Reject> {
-        let entity = snapshot
-            .entities()
-            .get(&self.id)
-            .ok_or_else(|| Reject::UnknownEntity {
-                id: self.id.to_string(),
-            })?;
+        let entity = declare::stored_entity(snapshot.entities(), &self.id)?;
         let value = entity.get(&self.field).ok_or_else(|| Reject::NoSuchField {
             id: self.id.to_string(),
             field: self.field.clone(),
@@ -446,6 +472,18 @@ enum Sub {
         #[arg(long, short = 'c')]
         compact: bool,
     },
+    /// Change part of one text field of a stored entity.
+    Replace {
+        /// The entity, which must exist; `--` ends flags, so an id may begin with `-`.
+        id: String,
+        /// The field, which must hold text.
+        field: String,
+        /// `{"old": TEXT, "new": TEXT}` or an array of them; `-` reads stdin.
+        json: Option<String>,
+        /// Omit `previous` from the reply.
+        #[arg(long, short = 'c')]
+        compact: bool,
+    },
     /// Fetch entities by id, in the order given.
     Get {
         /// The ids to fetch; `--` ends flags, so an id may begin with `-`.
@@ -567,6 +605,19 @@ fn invocation(
 
             Ok(Invocation::Request(Request::Append(Append {
                 append: append::Append::new(Id::new(id), field, addition)?,
+                compact,
+            })))
+        }
+        Sub::Replace {
+            id,
+            field,
+            json,
+            compact,
+        } => {
+            let input = operand(json.as_deref(), stdin_is_terminal, stdin)?;
+
+            Ok(Invocation::Request(Request::Replace(Replace {
+                replace: replace::Replace::new(Id::new(id), field, input)?,
                 compact,
             })))
         }
