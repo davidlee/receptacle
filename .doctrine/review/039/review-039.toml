@@ -1,0 +1,170 @@
+id    = 39
+slug  = "audit-of-sl-013-recorded-entity-times-conformance-and-reconciliation-against-the-locked-design-and"
+title = "Audit of SL-013 — recorded entity times: conformance and reconciliation against the locked design and plan"
+# no status — a review's status is DERIVED from its findings, so
+# it is never stored (the storage rule forbids derived data in authored files).
+
+[review]
+facet     = "reconciliation"     # scope|design|plan|phase-plan|implementation|code-review|reconciliation
+raiser    = "raiser"
+responder = "responder"
+rounds_base = 0
+contests_base = 0
+concluded = true
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = "Examined b41e67a..f1b6000: the full production and documentation diff and the PHASE-06 crash-suite rewrite, against the locked design, plan criteria, ADR-001, DEC-001, DEC-047, DEC-052 to DEC-058 and STD-001 to STD-003. Ran slice conformance, verify-vt, doctrine check gate, seven mutation probes in a copy, and the built binary beside the published 0.5.0 on a store holding a colliding name. Test diffs outside the crash suite were sampled, not read in full. macOS was not run."
+
+[target]                   # the outbound `reviews` edge: RV-NNN ──reviews──▶ <ref>
+ref   = "SL-013"
+
+[[finding]]
+id = "F-1"
+status = "verified"
+severity = "minor"
+title = "Expected: the design says what a traversal shows of a reference stored under a reserved name. Observed: `edges` prints the name and the design is silent"
+detail = """A store written by 0.5.0 held `rec_updated: {"rec_id":"tgt"}` on `old`. `query '{"from":["old"],"follow":"*","edges":true}'` hides the field in `objects` but answers `edges: [{"field":"rec_updated","source":"old","target":"tgt"}]`. DEC-055 and design sec-3 rule on entity projections only. `docs/store-format.md` said a default read hides the field, without this exception. Deferred by PHASE-01."""
+disposition = "design-wrong"
+response = "The behaviour is right and the design should state it. `edges` reports how the walk connected two entities; hiding the field would leave an edge no field explains, and the walk itself must follow the reference because the caller stored it. No recorded time can be a reference, so only a store that already used the name is affected. `docs/store-format.md` now says it (this audit). Design sec-3 needs the same sentence: Reconciliation Brief, per-slice item 1."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "design-wrong"
+response = "The behaviour is right and the design should state it. `edges` reports how the walk connected two entities; hiding the field would leave an edge no field explains, and the walk itself must follow the reference because the caller stored it. No recorded time can be a reference, so only a store that already used the name is affected. `docs/store-format.md` now says it (this audit). Design sec-3 needs the same sentence: Reconciliation Brief, per-slice item 1."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Brief per-slice item 1 exists; the store format document carries the sentence."
+
+[[finding]]
+id = "F-2"
+status = "verified"
+severity = "minor"
+title = "Expected: invalid input exits 2. Observed: with an unrepresentable clock, a batch that is also invalid at evaluation exits 1"
+detail = "`Stamped::recompute` (src/cli.rs) converts the clock reading before it calls `writer.batch` and `declare::apply`. A reserved name or a conflicting declaration, which `fold` refuses, is therefore masked by `Error::Clock` when the clock is outside years 0000 to 9999. Input refused at parse time, such as a bad cutoff or a reserved append target, still exits 2. Question: does this breach DEC-001?"
+disposition = "aligned"
+response = "Design sec-2 fixes this order: the first `recompute` reads the clock, converts it to `CommandTime`, then passes it to the snapshot calculation. DEC-001 states its invariant over the class of failure: `Reject` is always exit 2 and an operational failure is exit 1. Both hold. When both faults are present either is a true report, nothing is written, and the input fault is reported once the clock is fixed."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "aligned"
+response = "Design sec-2 fixes this order: the first `recompute` reads the clock, converts it to `CommandTime`, then passes it to the snapshot calculation. DEC-001 states its invariant over the class of failure: `Reject` is always exit 2 and an operational failure is exit 1. Both hold. When both faults are present either is a true report, nothing is written, and the input fault is reported once the clock is fixed."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked against design sec-2 and DEC-001's class invariant."
+
+[[finding]]
+id = "F-3"
+status = "verified"
+severity = "nit"
+title = "Expected: design sec-3 describes the code. Observed: two statements were wrong before the slice began"
+detail = """
+1. Sec-3 says TSV "keeps its existing id default". `src/render_tsv.rs` prints id and `title` without a field list, as `learn` says; the slice did not change that.
+2. Sec-3 says to reuse the filter's repeat diagnostic for a repeated flag. A repeated `--since` is refused by the argument parser: "the argument '--since &lt;SINCE&gt;' cannot be used multiple times", exit 2. plan.md recorded both readings; the design still has the old text."""
+disposition = "design-wrong"
+response = "The code is right in both cases and the exit code is the one the design wants. The design prose needs correcting: Reconciliation Brief, per-slice items 2 and 3."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "design-wrong"
+response = "The code is right in both cases and the exit code is the one the design wants. The design prose needs correcting: Reconciliation Brief, per-slice items 2 and 3."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Brief per-slice items 2 and 3 exist."
+
+[[finding]]
+id = "F-4"
+status = "verified"
+severity = "minor"
+title = "Expected: the suite passes on macOS CI (STD-003). Observed: nothing in this slice has run there"
+detail = "CI runs on a push to `main`, and none of the slice is pushed. By reading, the new tests meet both STD-003 rules: every new filename is UTF-8, and no assertion compares a temporary path (`Workdir` in src/main.rs passes its path to `-C` only). The remaining unknown is `SystemTime` range on macOS: the timestamp tests build instants about 1e12 seconds either side of the epoch with checked arithmetic, and panic in the fixture if the platform cannot represent them."
+disposition = "tolerated"
+response = "STD-003 is verified only by CI, and CI needs a push, which is the user's act and outside this audit. The tests meet both of its written rules by reading. The remaining risk is confined to test fixtures: a failure would be a red macOS job naming the instant, not wrong stored data. Owed: read the macOS job on the first push of these commits. The synthesis carries this as a standing risk."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "tolerated"
+response = "STD-003 is verified only by CI, and CI needs a push, which is the user's act and outside this audit. The tests meet both of its written rules by reading. The remaining risk is confined to test fixtures: a failure would be a red macOS job naming the instant, not wrong stored data. Owed: read the macOS job on the first push of these commits. The synthesis carries this as a standing risk."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "The observation stands: macOS is unproven. Accepted because only a push can settle it; carried as a standing risk and in the harvest's Open leg."
+
+[[finding]]
+id = "F-5"
+status = "verified"
+severity = "nit"
+title = """Expected: src/learn.rs's header stands on its own. Observed: it names a "PHASE-07" of an earlier slice"""
+detail = """"A version figure would be PHASE-07's to change" was in the file at the slice base (`b41e67a`). SL-013 also has a PHASE-07 that edits this file, so the reference now misleads."""
+disposition = "fix-now"
+response = 'Fixed in this audit: the header now says "A version figure would soon be false, so the guide names the release and not the build." Comment only.'
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = 'Fixed in this audit: the header now says "A version figure would soon be false, so the guide names the release and not the build." Comment only.'
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Header read after the edit; gate exits 0 with it."
+
+[[finding]]
+id = "F-6"
+status = "verified"
+severity = "minor"
+title = "Expected: the store format document gives the effects of a colliding name. Observed: it omits that newest-first ordering is refused"
+detail = "Design sec-4 says a pre-existing object or array under a reserved name can make ordering fail with the ordinary unsortable-value refusal. Confirmed: on a store with one such entity, `query` ordered by `rec_updated` exits 2 for the whole selection. `docs/store-format.md` listed hiding, omission from `previous` and overwriting, but not this, so an owner who did not rename the field would find the documented newest-first recipe refused."
+disposition = "fix-now"
+response = "Fixed in this audit: `docs/store-format.md`, Reserved names at the entity root, now says that ordering by the field is refused while a selected entity holds an object or an array in it. The design already states the behaviour, so it needs no change."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Fixed in this audit: `docs/store-format.md`, Reserved names at the entity root, now says that ordering by the field is refused while a selected entity holds an object or an array in it. The design already states the behaviour, so it needs no change."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Both halves run on the binary: ordering a selection that includes the colliding entity exits 2; a selection without it orders and exits 0."
+
+# Findings are append-only `[[finding]]` tables, added by `review raise`.
+# Empty here at creation — a fresh review is Active, awaiting the raiser.

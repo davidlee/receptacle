@@ -6,15 +6,18 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: 2026-12-30 · ready, no phase started · ffd926e plus REV-004
+fresh-as-of: 2026-12-30 · audit · f1b6000 plus the audit commit
 
 ### Produced
 
-- SL-013 — design.md and its code-impact selectors
-- RV-038 — adversarial review and writer integration evidence requirement
-- plan.toml, plan.md — seven phases; RV-038 F-2 is transcribed as PHASE-05/EX-5
+- SL-013 — seven phases implemented (commits 96fb939..ca08a8b)
+- RV-039 — conformance audit, with the reconciliation brief
+- RV-038 — design review; its F-2 is demonstrated in `src/main.rs`
 - REV-004 — ADR-001 amended to reserve the two names
+- DEC-047 — amended for the receipt's `previous`
 - ISS-008 — flake fileset omits docs/ (outside this slice)
+- ISS-009 — test harness can panic writing stdin
+- ISS-010 — conventions tests depend on the temp directory's ancestors
 
 ### Learned
 
@@ -23,9 +26,7 @@ fresh-as-of: 2026-12-30 · ready, no phase started · ffd926e plus REV-004
 
 ### Open
 
-- DEC-052 through DEC-058 — design commitments for planning
-- DEC-047 — amendment for the receipt projection, in PHASE-01
-- RV-038 F-2 — demonstrate the injected clock across both command evaluations
+- RV-039 F-4 — the macOS job is unread until these commits are pushed
 
 ## Design triage
 
