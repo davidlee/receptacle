@@ -6,7 +6,7 @@ slug = "identity-is-smut-id-not-id-a-reserved-key-in-a-permissive-store"
 title = "Identity is rec_id, not id: a reserved key in a permissive store"
 status = "accepted"
 created = "2026-11-01"
-updated = "2026-11-01"
+updated = "2026-12-30"
 tags = ["data-model", "format-break", "identity"]
 
 [relationships]
