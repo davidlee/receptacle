@@ -1,0 +1,98 @@
+id = 13
+slug = "entity-times"
+title = "Entities record when they were created and last updated"
+status = "proposed"
+created = "2026-12-30"
+updated = "2026-12-30"
+tags = []
+
+[relationships]
+needs = []                      # slice→work hard prerequisite
+after = []                      # slice→work soft sequence: { to, rank }
+
+[[selector]]
+selector = "src/store/**"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/declare.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/entity.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/select.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/spec.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/dsl.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/predicate.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/render_*.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/cli.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/learn.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "tests/**"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "docs/**"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "receptacle-implementation-brief.org"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/order.rs"
+intent = "scope-relevant"
+
+[[relation]]
+label = "governed_by"
+target = "STD-001"
+
+[[relation]]
+label = "governed_by"
+target = "STD-002"
+
+[[relation]]
+label = "governed_by"
+target = "ADR-001"
+
+[[relation]]
+label = "references"
+role = "originates_from"
+target = "IMP-026"
+
+[[relation]]
+label = "references"
+role = "concerns"
+target = "IMP-003"
+
+# STRUCTURAL relations are uniform `[[relation]]` rows, never a typed
+# `[relationships]` axis. Slices carry no typed STRUCTURAL
+# relation axes — the `[relationships]` table above holds only the dep/seq payload
+# (`needs`/`after`). Author a structural edge with the `doctrine link` verb
+# — it validates the (source, label) pair and resolves the target:
+#   doctrine link SL-NNN specs SPEC-NNN
+#   doctrine link SL-NNN governed_by ADR-NNN
+# `doctrine inspect SL-NNN` renders the inbound + outbound edges.
