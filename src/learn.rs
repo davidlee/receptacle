@@ -130,7 +130,7 @@ The short form: smut q and smut r
     title~graph            the field contains the value
     status=open,resolved   the field is one of the comma list
   The structural half is spelled out where a reader can see it: one flag per
-  promoted specification key, plus four shorthands.
+  promoted specification key, plus five shorthands.
     --follow F[,F]         follow the outgoing references; any means every field
     --backlinks F[,F]      follow the incoming references; any means every field
     --depth N              hops from the roots, default 1; needs a direction
@@ -142,6 +142,7 @@ The short form: smut q and smut r
     --edges                carry the induced edge set without walking anything
     --has F[,F]            the field exists, the shell-safe $exists true
     --missing F[,F]        the field does not exist, the shell-safe $exists false
+    --refers F=ID[,ID]     the field refers to any of the ids, the $refers operator
     --from=ID              append one root; --from is the escape for a hostile id
   A condition always filters the answer. Beside --follow or --backlinks it
   filters what the walk reached, roots included, and the walk still passes
@@ -159,7 +160,10 @@ The short form: smut q and smut r
   number, and a numeric-looking smut_id compared with = compares a number; --ids,
   --from=ID and -j are the escapes. On a string ~ is a substring test, on
   an array it is exact member equality, and the answer does not say which ran.
-  There is one silence: a field name no entity carries answers empty at exit 0
+  A reference is an object, not text, so concerns=ide-040 never matches a field
+  that refers to ide-040: it answers empty at exit 0. Ask --refers
+  concerns=ide-040 instead.
+  There is one more silence: a field name no entity carries answers empty at exit 0
   rather than an error, so a typo reads as an answer.
   Two more bite on r. On r, --ids and --select choose what is selected;
   --show-ids and --show-fields (-i, -s) choose what is displayed. On r, a
@@ -220,7 +224,10 @@ Querying
   true and $or of [] is false. A field condition with no $ key is a literal and
   means $eq; one with only $ keys is an operator object and its operators are
   ANDed; a value mixing the two is refused, naming the field. The field
-  operators are $eq, $ne, $in, $exists and $contains. A missing field fails
+  operators are $eq, $ne, $in, $exists, $contains and $refers. $refers takes an
+  id or an array of ids, and holds of a field that refers to any of them: one
+  reference, an array of them, or one nested deeper, stored target or not. Under
+  $not it also holds of an entity without the field. A missing field fails
   every operator except $exists, whose boolean decides — present null is
   present, and null is an ordinary stored value rather than an absence. A field
   no entity carries is not an error: it fails every operator exactly as a
@@ -569,6 +576,7 @@ mod tests {
             "$in",
             "$exists",
             "$contains",
+            "$refers",
         ] {
             assert!(guide().contains(taught), "the guide omits {taught}");
         }
@@ -958,7 +966,7 @@ mod tests {
             );
         }
 
-        // The twelve flags, each a token of its own: a flag taught inside prose
+        // The thirteen flags, each a token of its own: a flag taught inside prose
         // with its own trailing punctuation is not a flag a reader can type.
         for flag in [
             "--follow",
@@ -972,6 +980,7 @@ mod tests {
             "--edges",
             "--has",
             "--missing",
+            "--refers",
             "--from",
         ] {
             assert!(
@@ -980,7 +989,7 @@ mod tests {
             );
         }
 
-        // The claim the twelve-flag table cannot be read as contradicting: the
+        // The claim the thirteen-flag table cannot be read as contradicting: the
         // tokens are what needs no flags, and nothing the grammar invents needs a
         // quote. Pinned whole, because "the hot path has no flags" is refuted by
         // the four flag-carrying hot paths this same section prints (RV-034 F-4).

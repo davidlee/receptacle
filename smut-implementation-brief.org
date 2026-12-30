@@ -137,6 +137,7 @@ Plain values imply structural equality. An object containing operator keys is an
 - $in: present field equals one of an operand array's values.
 - $exists: Boolean operand; present null counts as present.
 - $contains: substring for string/string, structural member equality for arrays; other field types do not match.
+- $refers: an ID or array of IDs; the field holds a reference to any of them, directly, in an array or nested deeper, whether or not the target is stored.
 - Missing fields fail every field operator except the appropriate $exists test.
 - No coercion, regex, JSONPath, nested-field syntax, executable predicates or Lua.
 

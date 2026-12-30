@@ -1,4 +1,4 @@
-//! The `where` predicate from outside the crate: the five operators, the three
+//! The `where` predicate from outside the crate: the operators, the three
 //! clauses, the disambiguation rule and its refusal, missing-versus-present-null,
 //! and the two placement rules that make it a `roots-only` filter (§6.2, §6.3,
 //! §7.1).
@@ -524,7 +524,7 @@ fn a_malformed_predicate_rejects_the_whole_request_before_any_store_is_opened() 
 
 #[test]
 fn a_misplaced_operator_is_refused_naming_its_position_and_never_a_field() {
-    // DEC-030 / design §4: a `$` key that names one of the five operators is not
+    // DEC-030 / design §4: a `$` key that names a defined operator is not
     // unknown — it is in the wrong place, and the refusal says where it belongs
     // without inventing a field the caller may not have.
     //

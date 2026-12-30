@@ -5,7 +5,7 @@
 //! (DEC-046). Which is [`crate::select`]'s business: the whole surface here is one
 //! JSON [`Value`] in and a `bool` out. There is no coercion, regex,
 //! JSONPath, nested-field syntax or executable predicate: a field name addresses
-//! a top-level member of the object, and the five operators plus the three
+//! a top-level member of the object, and the six operators plus the three
 //! clauses are the whole language.
 //!
 //! This module and everything it reaches touch neither the store, nor the clock,
@@ -20,6 +20,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::entity::references;
 use crate::error::Reject;
 
 /// A predicate over one entity's top-level fields (§6.1).
@@ -49,6 +50,9 @@ pub enum Condition {
     /// A string field containing the operand substring, or an array field
     /// holding a structurally equal member.
     Contains(Value),
+    /// Holding a reference to one of these ids, at any depth of the field: the
+    /// rule a walk follows, so a filter and a traversal agree on what refers.
+    Refers(Vec<String>),
 }
 
 /// The operators a field condition may use, before their operands are read.
@@ -58,6 +62,7 @@ enum Operator {
     In,
     Exists,
     Contains,
+    Refers,
 }
 
 impl Operator {
@@ -70,6 +75,7 @@ impl Operator {
             "$in" => Some(Self::In),
             "$exists" => Some(Self::Exists),
             "$contains" => Some(Self::Contains),
+            "$refers" => Some(Self::Refers),
             _ => None,
         }
     }
@@ -217,6 +223,25 @@ fn parse_condition(name: &str, operand: &Value) -> Result<Condition, Reject> {
             .map(Condition::Exists)
             .ok_or_else(|| invalid_predicate(name, "a boolean")),
         Operator::Contains => Ok(Condition::Contains(operand.clone())),
+        Operator::Refers => ids(operand)
+            .map(Condition::Refers)
+            .ok_or_else(|| invalid_predicate(name, "an id or an array of ids")),
+    }
+}
+
+/// The ids an operand names, one or an array of them; `None` when any is not a
+/// nonempty string.
+fn ids(operand: &Value) -> Option<Vec<String>> {
+    let id = |value: &Value| {
+        value
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+    };
+
+    match operand {
+        Value::Array(items) => items.iter().map(id).collect(),
+        one => id(one).map(|id| vec![id]),
     }
 }
 
@@ -257,6 +282,13 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
         return Some("$in is given an empty list".to_owned());
     }
 
+    if conditions
+        .iter()
+        .any(|condition| matches!(condition, Condition::Refers(ids) if ids.is_empty()))
+    {
+        return Some("$refers is given an empty list".to_owned());
+    }
+
     // 2. Absence beside anything else cannot hold: `$exists:false` requires the
     //    field absent, and every other condition requires it present.
     if conditions.len() > 1
@@ -268,8 +300,8 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
     }
 
     // 3. `$eq` pins the field to one value, so the rest is decided by evaluating
-    //    it, in the fixed `$ne`, `$in`, `$contains` order. `$exists:true` cannot
-    //    fail on a present value, so it needs no sentence.
+    //    it, in the fixed `$ne`, `$in`, `$contains`, `$refers` order.
+    //    `$exists:true` cannot fail on a present value, so it needs no sentence.
     if let Some(pinned) = conditions.iter().find_map(|condition| match condition {
         Condition::Eq(value) => Some(value),
         _ => None,
@@ -292,12 +324,17 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
             return Some("$contains is not satisfied by the $eq value".to_owned());
         }
 
+        if failed(|condition| matches!(condition, Condition::Refers(_))) {
+            return Some("$refers is not satisfied by the $eq value".to_owned());
+        }
+
         return None;
     }
 
     // 4. `$in` bounds the field to a finite set, so some member of it must
     //    survive the remaining conditions. With neither `$eq` nor `$in` the
-    //    field is unbounded and nothing is provable — `$contains` included.
+    //    field is unbounded and nothing is provable — `$contains` and `$refers`
+    //    included.
     let members = conditions.iter().find_map(|condition| match condition {
         Condition::In(values) => Some(values),
         _ => None,
@@ -315,13 +352,20 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
     }
 
     for condition in conditions {
-        if matches!(condition, Condition::Contains(_))
-            && !members
-                .iter()
-                .filter(|member| survives(member))
-                .any(|member| condition.holds(Some(member)))
+        let operator = match condition {
+            Condition::Contains(_) => "$contains",
+            Condition::Refers(_) => "$refers",
+            _ => continue,
+        };
+
+        if !members
+            .iter()
+            .filter(|member| survives(member))
+            .any(|member| condition.holds(Some(member)))
         {
-            return Some("$contains is not satisfied by any value $in lists".to_owned());
+            return Some(format!(
+                "{operator} is not satisfied by any value $in lists"
+            ));
         }
     }
 
@@ -399,6 +443,18 @@ impl Condition {
                 (Some(Value::Array(items)), operand) => items.iter().any(|item| item == operand),
                 _ => false,
             },
+            // A malformed reference can only be a caller's `$eq` or `$in` operand,
+            // judged by `contradiction`. No stored field equals it, so it refers to
+            // nothing.
+            Condition::Refers(ids) => {
+                field
+                    .and_then(|value| references(value).ok())
+                    .is_some_and(|targets| {
+                        targets
+                            .iter()
+                            .any(|target| ids.iter().any(|id| id == target))
+                    })
+            }
         }
     }
 }

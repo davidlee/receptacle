@@ -75,7 +75,11 @@ pub fn scan_refs(entity: &Value) -> impl Iterator<Item = (&str, &str)> {
     if let Some(fields) = entity.as_object() {
         for (label, child) in fields {
             if label != ENTITY_ID {
-                collect_refs(label, child, &mut found);
+                let targets = references(child).expect(
+                    "scan_refs requires a validated entity: a `smut_id` that is not a nonempty string is corruption",
+                );
+
+                found.extend(targets.into_iter().map(|target| (label.as_str(), target)));
             }
         }
     }
@@ -83,30 +87,34 @@ pub fn scan_refs(entity: &Value) -> impl Iterator<Item = (&str, &str)> {
     found.into_iter()
 }
 
-fn collect_refs<'a>(label: &'a str, value: &'a Value, found: &mut Vec<(&'a str, &'a str)>) {
-    match value {
-        Value::Object(fields) => {
-            match fields.get(ENTITY_ID) {
-                Some(Value::String(target)) if !target.is_empty() => {
-                    found.push((label, target));
-                    return;
-                }
-                Some(_) => panic!(
-                    "scan_refs requires a validated entity: a `smut_id` that is not a nonempty string is corruption"
-                ),
-                None => {}
-            }
+/// The target of every reference occurrence in one field's value, in encounter
+/// order: the value itself, or anything embedded in it at any depth.
+///
+/// An occurrence is not descended into, because the entity it names is scanned in
+/// its own right (DEC-005). A malformed `smut_id` is an error, which only a value
+/// that did not come from the store can hold.
+pub fn references(value: &Value) -> Result<Vec<&str>, Reject> {
+    let mut found = Vec::new();
+    collect_targets(value, &mut found)?;
 
-            for (_, child) in fields {
-                collect_refs(label, child, found);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                collect_refs(label, item, found);
-            }
-        }
-        _ => {}
+    Ok(found)
+}
+
+fn collect_targets<'a>(value: &'a Value, found: &mut Vec<&'a str>) -> Result<(), Reject> {
+    if let Some(target) = reference_id(value)? {
+        found.push(target);
+
+        return Ok(());
+    }
+
+    match value {
+        Value::Object(fields) => fields
+            .values()
+            .try_for_each(|child| collect_targets(child, found)),
+        Value::Array(items) => items
+            .iter()
+            .try_for_each(|item| collect_targets(item, found)),
+        _ => Ok(()),
     }
 }
 

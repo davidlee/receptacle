@@ -245,25 +245,29 @@ $ smut q smut --backlinks part-of status=open --ids
 `smut` has no `status`, so it drops out. `frontier` still describes the walk, and
 names the closed question the condition dropped.
 
-**Two things it cannot say, and the JSON that can.** A section that showed only
-wins would read as a salesman. The short form cannot carry a structural operand or
-a cross-field group; both are `smut query`'s, and the first fails *silently*, so
-the wall is worth showing:
+**A reference is an object, not text.** Comparing a field that refers to `q-query`
+with the text `q-query` matches nothing, and says so only by answering empty.
+`--refers` asks the question that was meant, whether the field stores one reference,
+an array of them, or one nested deeper:
 
 ```console
-$ smut q 'questions~{"smut_id":"q-query"}' --ids
+$ smut q questions=q-query --ids
 {"dangling":[],"missing":[],"objects":[],"truncated":false,"truncation_reasons":[]}
-$ smut query '{"where":{"questions":{"$contains":{"smut_id":"q-query"}}},"select":["smut_id","title"]}'
+$ smut q --refers questions=q-query --select title
 {"dangling":[],"missing":[],"objects":[{"smut_id":"smut","title":"Smut"}],"truncated":false,"truncation_reasons":[]}
+```
+
+**What it cannot say, and the JSON that can.** `$or`, `$and` and `$not` have no short
+form at all:
+
+```console
 $ smut query '{"where":{"$or":[{"type":"question","status":"open"},{"type":"decision"}]},"select":["smut_id","type"]}'
 {"dangling":[],"missing":[],"objects":[{"smut_id":"d-escape","type":"decision"},{"smut_id":"q-query","type":"question"}],"truncated":false,"truncation_reasons":[]}
 ```
 
-The first line exits 0 and returns nothing: an object inside an array is not a JSON
-scalar, so the value rule keeps it as text and it matches no array member. The
-spelling that works is one line down. `$or`, `$and` and `$not` have no short form
-at all — a comma list covers "one of a list on one field", which is the common
-case, and everything else stays JSON.
+A comma list covers "one of a list on one field", which is the common case. An object
+or array to compare with has no short form either: the value rule keeps
+`tags~{"k":1}` as text, so it matches no array member. Both are `smut query`'s.
 
 Worth knowing, once each:
 
@@ -280,7 +284,7 @@ Worth knowing, once each:
 - **A field name no entity carries answers empty at exit 0**, in both verbs. The
   typo is silent; a filter that matches nothing is a legal way to probe a store.
 - The rest of the short surface — `--select`, `--order`, `--limit`, `--has`,
-  `--missing`, `--edges`, `--from=ID` — and every refusal it can raise are in
+  `--missing`, `--refers`, `--edges`, `--from=ID` — and every refusal it can raise are in
   `smut learn`, which prints every flag and the five token shapes in one
   place.
 
@@ -321,7 +325,8 @@ returned whatever `select` names; `order` is
 `[{"field": NAME, "direction": "asc" | "desc"}]`, sorting missing values last
 and breaking ties by `smut_id`; and no `limit` still caps a result at 100 with
 `"truncated": true` and a reason. `where` is a predicate over
-one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists` and `$contains`,
+one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists`, `$contains` and
+`$refers` (the field refers to an id, or to any of an array of ids),
 ANDed by default, with `$and`, `$or` and `$not` to compose — and it filters the
 named roots only, before any traversal. `keep` takes the same predicate and
 filters what the walk reached, roots included, before `order` and `limit`; the

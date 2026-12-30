@@ -30,7 +30,7 @@ pub struct Line<'a> {
     pub flags: Flags,
 }
 
-/// The flags `smut q` accepts: one per promoted specification key, plus four
+/// The flags `smut q` accepts: one per promoted specification key, plus five
 /// shorthands.
 ///
 /// The numeric and enumeration flags arrive as text, so that no numeric refusal is
@@ -60,6 +60,8 @@ pub struct Flags {
     pub has: Option<String>,
     /// `--missing`: the fields that must be absent, which is `$exists: false`.
     pub missing: Option<String>,
+    /// `--refers`: one field and the ids it may refer to, which is `$refers`.
+    pub refers: Option<String>,
     /// `--from`: the root escape for an id the grammar cannot carry bare.
     pub from: Option<String>,
 }
@@ -68,8 +70,8 @@ pub struct Flags {
 ///
 /// Tokens are read first, in source order, and then the flags in the fixed order
 /// `follow`, `backlinks`, `depth`, `budget`, `select`, `ids`, `order`, `limit`,
-/// `edges`, `has`, `missing`, `from` — the design's table order, not the order
-/// they were written. So a line with two defects always reports the same one,
+/// `edges`, `has`, `missing`, `refers`, `from` — the design's table order, not the
+/// order they were written. So a line with two defects always reports the same one,
 /// however it was spelled on the command line — the discipline
 /// [`crate::spec::parse`] already keeps.
 pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
@@ -111,9 +113,9 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     }
 
     // The flags are read in the order below and no other — follow, backlinks, depth,
-    // budget, select, ids, order, limit, edges, has, missing, from. A line with two
-    // flag defects reports the one earliest in that table, so the order the caller
-    // typed them in never decides what they are told.
+    // budget, select, ids, order, limit, edges, has, missing, refers, from. A line with
+    // two flag defects reports the one earliest in that table, so the order the
+    // caller typed them in never decides what they are told.
     if let Some(raw) = &flags.follow {
         spec.insert("follow".to_owned(), traversal("--follow", raw)?);
     }
@@ -201,6 +203,10 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         }
     }
 
+    if let Some(raw) = &flags.refers {
+        filter.add_refers(raw)?;
+    }
+
     // The escape is one id and not a list — a comma may be part of the id it carries —
     // and it appends to the roots in write order, after the bare ones.
     if let Some(raw) = &flags.from {
@@ -257,9 +263,13 @@ fn value(raw: &str) -> Value {
 /// and this table only if the short form spells it.
 const OPERATORS: [(&str, &str); 3] = [("!=", "$ne"), ("=", "$eq"), ("~", "$contains")];
 
-/// The two operators the flags supply, because their own spellings are
+/// The operator `--has` and `--missing` supply, because its own spelling is
 /// shell-hostile.
 const EXISTS: &str = "$exists";
+/// The operator `--refers` supplies. It is a flag because `=` compares values
+/// whatever the field stores, and a punctuation of its own would change how existing
+/// tokens read (ISS-007).
+const REFERS: &str = "$refers";
 /// What a comma list on `=` denotes.
 const IN: &str = "$in";
 /// The operator that carries a comma list, spelled as the caller types it.
@@ -349,6 +359,8 @@ enum ListKind {
     Values,
     /// A flag's list of field names: `--select title,body`.
     Names,
+    /// `--refers`' list of targets: `concerns=a,b`.
+    Ids,
 }
 
 impl ListKind {
@@ -357,6 +369,7 @@ impl ListKind {
         match self {
             ListKind::Values => "values",
             ListKind::Names => "names",
+            ListKind::Ids => "ids",
         }
     }
 }
@@ -374,8 +387,8 @@ fn empty_member(spelled: &str, kind: ListKind) -> Reject {
 
 /// The members of a comma list, in the order written — this module's only splitter.
 ///
-/// A comma means a list only where the surface says so: on `=` it is `$in`, and on a
-/// flag list it is one name per field. An empty member is refused rather than padded or
+/// A comma means a list only where the surface says so: on `=` it is `$in`, on
+/// `--refers` it is any of the ids, and on a flag list it is one name per field. An empty member is refused rather than padded or
 /// dropped, because the list the caller wrote is not the list they meant, and `spelled`
 /// is how that refusal quotes them.
 fn members<'a>(raw: &'a str, spelled: &str, kind: ListKind) -> Result<Vec<&'a str>, Reject> {
@@ -533,6 +546,37 @@ impl Filter {
                 spelled: spelled.to_owned(),
                 key: EXISTS,
                 operand: Value::Bool(present),
+            },
+        )
+    }
+
+    /// Adds the `$refers` condition `--refers field=id[,id]` carries.
+    ///
+    /// Ids are text and never read as JSON scalars, because a `smut_id` is always a
+    /// string.
+    fn add_refers(&mut self, spelled: &str) -> Result<(), Reject> {
+        let (field, raw) = spelled
+            .split_once('=')
+            .filter(|(field, _)| !field.is_empty())
+            .ok_or_else(|| {
+                unreadable(
+                    spelled,
+                    "--refers takes a field, = and the ids it may refer to",
+                )
+            })?;
+
+        let operand = match members(raw, spelled, ListKind::Ids)?.as_slice() {
+            [id] => Value::from(*id),
+            ids => Value::from(ids.to_vec()),
+        };
+
+        self.insert(
+            field,
+            REFERS,
+            Condition {
+                spelled: spelled.to_owned(),
+                key: REFERS,
+                operand,
             },
         )
     }

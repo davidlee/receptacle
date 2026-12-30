@@ -59,6 +59,7 @@ fn argv(printed: &str) -> (Vec<String>, Flags) {
             "limit" => flags.limit = take(),
             "has" => flags.has = take(),
             "missing" => flags.missing = take(),
+            "refers" => flags.refers = take(),
             "from" => flags.from = take(),
             "ids" => flags.ids = true,
             "edges" => flags.edges = true,
@@ -472,7 +473,7 @@ fn a_condition_needs_a_field_but_a_value_may_be_empty() {
 // ---------------------------------------------------------------------------
 // PHASE-04: the flag surface and the refusal catalogue.
 //
-// The compiler's core is proved above; these are the twelve flags, the one
+// The compiler's core is proved above; these are the thirteen flags, the one
 // comma-list rule over the seven consumers that take a list, the two strictness
 // rules, the two shorthand conflicts, and every sentence §3 fixes — carried as a
 // table so a sentence cannot drift one row at a time.
@@ -534,6 +535,21 @@ fn a_flag_sets_the_key_it_names() {
         "--missing body",
         json!({"where": {"body": {"$exists": false}}}),
     );
+
+    // One id is itself and a list is any of them. An id is text, so a number-shaped
+    // one is not read as a number.
+    equals(
+        "--refers concerns=ide-040",
+        json!({"where": {"concerns": {"$refers": "ide-040"}}}),
+    );
+    equals(
+        "--refers concerns=a,7 --backlinks part-of type=note",
+        json!({
+            "backlinks": ["part-of"],
+            "keep": {"concerns": {"$refers": ["a", "7"]}, "type": {"$eq": "note"}},
+        }),
+    );
+    equals("--refers a=7", json!({"where": {"a": {"$refers": "7"}}}));
 
     // Roots keep their own order and the escape appends after them; an id the
     // grammar cannot carry bare needs no root at all.
@@ -656,6 +672,22 @@ fn every_refusal_names_what_was_typed_and_never_a_field_it_invented() {
         (
             "--follow=",
             r#"cannot read "--follow=": a comma list is a list of names, and one is empty"#,
+        ),
+        (
+            "--refers concerns",
+            r#"cannot read "concerns": --refers takes a field, = and the ids it may refer to"#,
+        ),
+        (
+            "--refers ==a",
+            r#"cannot read "==a": --refers takes a field, = and the ids it may refer to"#,
+        ),
+        (
+            "--refers concerns=",
+            r#"cannot read "concerns=": a comma list is a list of ids, and one is empty"#,
+        ),
+        (
+            "--refers concerns=a,,b",
+            r#"cannot read "concerns=a,,b": a comma list is a list of ids, and one is empty"#,
         ),
         (
             "--from=",

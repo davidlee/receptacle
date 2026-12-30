@@ -296,6 +296,9 @@ pub struct SelectionArgs {
     /// The fields that must be absent.
     #[arg(long)]
     missing: Option<String>,
+    /// One field and the ids it may refer to: `field=id[,id]`.
+    #[arg(long)]
+    refers: Option<String>,
     /// The root escape for an id the grammar cannot carry bare.
     #[arg(long)]
     from: Option<String>,
@@ -491,6 +494,7 @@ impl SelectionArgs {
             edges: self.edges,
             has: self.has,
             missing: self.missing,
+            refers: self.refers,
             from: self.from,
         };
 
