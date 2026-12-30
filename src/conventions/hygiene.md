@@ -40,9 +40,9 @@ Seeding a set
   `declare` carries the entity as it stood before the batch, `body` included,
   under `previous`, and `--compact` drops that field.
 
-The two-call recipe — traverse for ids, then filter those ids as roots — lives in
-`smut learn`, together with the completeness guard that goes with it. This set
-states principles and does not repeat the recipe.
+The recipe for filtering what a walk reached lives in `smut learn`, together with
+the completeness guard for carrying ids from one call to the next. This set states
+principles and does not repeat the recipe.
 
 `epistemic-records`, a domain-specific second set, is deferred rather than
 shipped: its open questions are content decisions for one narrow domain, not

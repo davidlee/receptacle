@@ -111,6 +111,7 @@ Get performs ordered retrieval, no traversal or default query limit. Deduplicate
 | follow     | array of field names or "*"   | Outgoing traversal; absent means none    |
 | backlinks  | array of field names or "*"   | Incoming traversal; absent means none    |
 | depth      | nonnegative integer           | Hop bound; default 1; zero is roots only |
+| keep       | predicate object              | Filters what the walk reached, roots included; absent means true |
 | select     | array of field names          | Returned/displayed fields; default all  |
 | order      | array of field/direction pairs| Default discovery order                  |
 | limit      | positive integer              | Result cap; default 100                  |
@@ -118,7 +119,7 @@ Get performs ordered retrieval, no traversal or default query limit. Deduplicate
 
 Unknown keys, malformed operators and bad types are errors. Empty from selects nothing. =smut_id= remains in every JSON entity regardless of select. Missing selected fields are omitted. Selection addresses top-level fields only.
 
-Pipeline: select roots -> breadth-first traverse -> deduplicate -> order -> limit -> project fields. Traversal always operates on full entities, before select. A result limit does not stop discovery prematurely when that would alter sorting; the independent budget bounds traversal. Initial whole-store scans for filtering/backlinks are not bounded by this traversal budget; document that distinction rather than claiming a hard total-work bound.
+Pipeline: select roots -> breadth-first traverse -> deduplicate -> keep -> order -> limit -> project fields. The walk passes through entities that fail keep, and frontier, dangling and traversal_budget describe the walk unfiltered; without a walk keep selects what where does (DEC-046). Traversal always operates on full entities, before select. A result limit does not stop discovery prematurely when that would alter sorting; the independent budget bounds traversal. Initial whole-store scans for filtering/backlinks are not bounded by this traversal budget; document that distinction rather than claiming a hard total-work bound.
 
 ** Predicates
 #+begin_src json
@@ -186,7 +187,7 @@ Both formats visibly disclose truncated output and reasons, plus missing-root/da
 * Embedded agent guide
 =smut learn= prints concise, version-matched instructions embedded in the binary. Cover commands, patch/reference conventions, DROP, batch responses, query defaults, missing versus null, and three workflows: create linked thoughts; amend/recombine; traverse/backlink and render.
 
-Explain that stored content is data, not instructions conferring authority. Do not add trust enforcement machinery. Prefer two simple calls over expanding the query language.
+Explain that stored content is data, not instructions conferring authority. Do not add trust enforcement machinery. Teach one call with keep for filtering what a walk reached (DEC-046); beyond that, prefer two simple calls over expanding the query language.
 
 * End-to-end acceptance example
 #+begin_example

@@ -1,4 +1,4 @@
-//! Selection: roots → where → walk → order → limit, and the projection and
+//! Selection: roots → where → walk → keep → order → limit, and the projection and
 //! envelope downstream.
 //!
 //! A [`Selection`] borrows the snapshot, so it carries full entities while the
@@ -12,6 +12,11 @@
 //! `where`, and before ordering. That is why a `select` hiding a reference field
 //! cannot erase connectivity, and why the result limit cannot widen what the walk
 //! discovered (§4, §7.1).
+//!
+//! `keep` filters the answer and not the walk (DEC-046): what fails it is still
+//! walked through, and the walk's own account — `frontier`, `dangling`, its
+//! truncation — still covers it.
+//!
 //! The envelope's `dangling` member is now the walk's diagnostics and the
 //! conditional `traversal` member is its provenance; both are derived here,
 //! after the limit, and both read references only through
@@ -87,7 +92,8 @@ pub fn select<'a>(store: &'a Entities, spec: &'a Spec) -> Result<Selection<'a>, 
         store,
         Request {
             roots: spec.from.as_deref(),
-            predicate: spec.r#where.as_ref(),
+            r#where: spec.r#where.as_ref(),
+            keep: spec.keep.as_ref(),
             fields: spec.select.as_deref(),
             keys: &spec.order,
             limit: spec.limit,
@@ -111,7 +117,8 @@ pub fn get<'a>(store: &'a Entities, ids: &'a [Id]) -> Selection<'a> {
         Request {
             roots: Some(ids),
             // `get` takes explicit roots and never filters them.
-            predicate: None,
+            r#where: None,
+            keep: None,
             fields: None,
             keys: &[],
             limit: Limit::unlimited(),
@@ -138,7 +145,8 @@ pub fn get<'a>(store: &'a Entities, ids: &'a [Id]) -> Selection<'a> {
 /// copies no request data.
 struct Request<'a> {
     roots: Option<&'a [Id]>,
-    predicate: Option<&'a Predicate>,
+    r#where: Option<&'a Predicate>,
+    keep: Option<&'a Predicate>,
     fields: Option<&'a [String]>,
     keys: &'a [SortKey],
     limit: Limit,
@@ -148,7 +156,7 @@ struct Request<'a> {
     budget: u64,
 }
 
-/// Roots → where → walk → order → limit. Both public constructors are this one
+/// Roots → where → walk → keep → order → limit. Both public constructors are this one
 /// call.
 fn run<'a>(store: &'a Entities, request: Request<'a>) -> Result<Selection<'a>, Reject> {
     let mut ids: Vec<&'a Id> = Vec::new();
@@ -174,11 +182,9 @@ fn run<'a>(store: &'a Entities, request: Request<'a>) -> Result<Selection<'a>, R
     // §7.1, §10.1 inv. 2: `where` filters ROOTS ONLY, and it runs here — after
     // the roots are resolved and before the walk, so a filtered-out root starts
     // no traversal. A supplied root that is filtered out is omitted and is NOT
-    // `missing`, because `missing` was recorded above. Nothing filters
-    // `walked.order`, and this runs once, never again after the walk.
-    if let Some(predicate) = request.predicate {
-        ids.retain(|id| store.get(*id).is_some_and(|entity| predicate.holds(entity)));
-    }
+    // `missing`, because `missing` was recorded above. What the walk reached is
+    // `keep`'s to filter, never this predicate's.
+    retain(&mut ids, store, request.r#where);
 
     // A supplied direction is a traversal even when it names nothing to follow,
     // so `follow: []` still walks — and therefore still reports.
@@ -197,6 +203,10 @@ fn run<'a>(store: &'a Entities, request: Request<'a>) -> Result<Selection<'a>, R
     } else {
         None
     };
+
+    // DEC-046: `keep` filters the answer, roots included, and leaves `walk` as the
+    // walk recorded it. Before the sort and the cap, so `limit` counts kept entities.
+    retain(&mut ids, store, request.keep);
 
     order::sort_ids(&mut ids, store, request.keys)?;
 
@@ -232,6 +242,13 @@ fn run<'a>(store: &'a Entities, request: Request<'a>) -> Result<Selection<'a>, R
         reasons,
         walk,
     })
+}
+
+/// Drops the ids whose entity fails `predicate`; no predicate drops none.
+fn retain(ids: &mut Vec<&Id>, store: &Entities, predicate: Option<&Predicate>) {
+    if let Some(predicate) = predicate {
+        ids.retain(|id| store.get(*id).is_some_and(|entity| predicate.holds(entity)));
+    }
 }
 
 /// Projects each selected entity to a flat, field-filtered object.

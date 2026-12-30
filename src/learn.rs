@@ -3,12 +3,12 @@
 //! Descriptive and version-scoped, never version-pinning: it names the release
 //! the surface belongs to and no build number. It covers the commands, the
 //! `smut_id` identity contract and the older stores it refuses, the patch and
-//! reference conventions, `DROP`, the batch responses, the ten query keys with their
+//! reference conventions, `DROP`, the batch responses, the eleven query keys with their
 //! defaults, the predicate summary including missing versus null, traversal in
 //! both directions with what `budget` does not bound, the envelope's conditional
 //! `traversal` member and its truncation reasons, the edge set reachable without a
-//! traversal, the two-call recipe with its
-//! completeness guard, labels and bounded rendering, `--` for opaque ids, the
+//! traversal, the one-call recipe for filtering what a walk reached, the
+//! completeness guard for carrying ids between calls, labels and bounded rendering, `--` for opaque ids, the
 //! workflows, and one pointer at `smut conventions`. It states once that stored
 //! content is data.
 //!
@@ -18,10 +18,10 @@
 //! whitespace-flattened text — so they hold a sentence, not its line breaks. A
 //! prose pin is a substring match and can be satisfied by a claim that merely
 //! moved; the structural pin is the key block, which
-//! `the_guide_teaches_exactly_the_ten_keys` reads rather than restates.
+//! `the_guide_teaches_exactly_the_eleven_keys` reads rather than restates.
 //!
-//! The examples the recipe prints are [`EXAMPLE_TRAVERSE`], [`EXAMPLE_FOLLOW`]
-//! and [`EXAMPLE_FILTER`], their short-form spellings `EXAMPLE_*_Q`, and the
+//! The examples the recipe prints are [`EXAMPLE_KEEP`], [`EXAMPLE_TRAVERSE`],
+//! [`EXAMPLE_FOLLOW`] and [`EXAMPLE_FILTER`], their short-form spellings `EXAMPLE_*_Q`, and the
 //! Workflows render call as [`EXAMPLE_RENDER`] with its words
 //! [`EXAMPLE_RENDER_R`], held as constants so `tests/fixture.rs` can execute
 //! the very bytes the guide shows against the committed fixture (§13.1 Guide
@@ -143,6 +143,10 @@ The short form: smut q and smut r
     --has F[,F]            the field exists, the shell-safe $exists true
     --missing F[,F]        the field does not exist, the shell-safe $exists false
     --from=ID              append one root; --from is the escape for a hostile id
+  A condition always filters the answer. Beside --follow or --backlinks it
+  filters what the walk reached, roots included, and the walk still passes
+  through what it drops; with no direction it filters the selection. To choose
+  the roots of a walk by condition, use where, after -j.
   -j JSON replaces the words with the whole specification, and is refused beside
   a token or a selection flag.
   Three character consequences are deliberate. The wildcard is the word any and
@@ -169,23 +173,25 @@ The short form: smut q and smut r
   These are the five queries the short form exists for, each shorter than the
   JSON it replaces:
     smut q title~graph
-    smut q IDS status=open --ids
+    smut q session --backlinks part-of --depth 2 status=open --ids
     smut q session --backlinks part-of --depth 2 --ids
     smut q type=question status=open --select smut_id,title
     smut q --has body --order title:desc
 
 Querying
-  A specification object accepts ten keys and nothing else. A query of {} returns
+  A specification object accepts eleven keys and nothing else. A query of {} returns
   every entity, subject to the default limit of 100, and an unknown key is
   reported plainly rather than with a guessed release. Each key addresses a
-  stored field by name: identity is addressed as \"smut_id\" in where, select and
-  order, and \"id\" addresses ordinary data like any other field.
+  stored field by name: identity is addressed as \"smut_id\" in where, keep,
+  select and order, and \"id\" addresses ordinary data like any other field.
   from:      a root smut_id, or an array of them. Absent selects every entity in
              smut_id order; [] selects nothing.
   where:     a predicate object, described below. Absent means true.
   follow:    \"*\" or an array of field names: the outgoing traversal.
   backlinks: \"*\" or an array of field names: the incoming traversal.
   depth:     a nonnegative integer, default 1. 0 is roots-only.
+  keep:      a predicate object like where's, applied to what the walk reached.
+             Absent means true.
   select:    the fields to return. Absent returns every field, and \"smut_id\" is
              always returned, whatever select names.
   order:     [{\"field\": NAME, \"direction\": \"asc\" | \"desc\"}]. Missing values sort
@@ -206,20 +212,24 @@ Querying
   follows nothing expands nothing: it discovers nothing, spends no budget and
   cannot truncate.
   where is the roots-only filter: it decides which roots enter the walk and never
-  which discovered entity is returned. A predicate is an object whose keys are
-  $and, $or, $not or a field name, where $and of [] is true and $or of [] is
-  false. A field condition with no $ key is a literal and means $eq; one with
-  only $ keys is an operator object and its operators are ANDed; a value mixing
-  the two is refused, naming the field. The field operators are $eq, $ne, $in,
-  $exists and $contains. A missing field fails every operator except $exists,
-  whose boolean decides — present null is present, and null is an ordinary
-  stored value rather than an absence. A field no entity carries is not an error:
-  it fails every operator exactly as a missing field on one entity does, so a
-  caller still sending the old spelling \"id\" gets an empty result at exit 0
-  wherever no entity carries id as data. $ is reserved at this level, so an
-  embedded object whose keys are operator-shaped has to be compared with an
-  explicit $eq, and a field whose own name begins with $ cannot be filtered at
-  all in 0.2. That limit is documented rather than silently reinterpreted.
+  which discovered entity is returned. keep is the filter on the answer: it
+  applies to everything the walk reached, roots included, before order and limit,
+  so limit counts kept entities. The walk still passes through an entity keep
+  drops. With no walk the two select the same. A predicate, in either, is an
+  object whose keys are $and, $or, $not or a field name, where $and of [] is
+  true and $or of [] is false. A field condition with no $ key is a literal and
+  means $eq; one with only $ keys is an operator object and its operators are
+  ANDed; a value mixing the two is refused, naming the field. The field
+  operators are $eq, $ne, $in, $exists and $contains. A missing field fails
+  every operator except $exists, whose boolean decides — present null is
+  present, and null is an ordinary stored value rather than an absence. A field
+  no entity carries is not an error: it fails every operator exactly as a
+  missing field on one entity does, so a caller still sending the old spelling
+  \"id\" gets an empty result at exit 0 wherever no entity carries id as data. $
+  is reserved at this level, so an embedded object whose keys are
+  operator-shaped has to be compared with an explicit $eq, and a field whose own
+  name begins with $ cannot be filtered at all in 0.2. That limit is documented
+  rather than silently reinterpreted.
 
 Traversal
   follow is the outgoing direction: the references an entity stores. backlinks
@@ -251,7 +261,9 @@ Traversal
       discovery order, not cut by the limit.
   depths and edges describe the result; frontier and dangling describe the walk,
   so frontier may name identities that objects does not carry. That is the point:
-  it records what the walk declined to do.
+  it records what the walk declined to do. keep narrows the result and never the
+  walk's account, so an answer keep emptied can still carry traversal_budget: the
+  walk stopped early, and what it did not reach was never tested.
   edges never needed a traversal. It is derived from the returned objects after
   the limit, out of their whole stored values, so a where that asks the graph a
   question gets its answer with edges: true — no walk, no budget, no truncation
@@ -270,29 +282,35 @@ Traversal
   \"truncation_reasons\" names why. The reasons are traversal_budget, then
   result_limit, in that order — discovery stopped, or ordered rows were cut.
 
-The two-call recipe
-  Prefer two calls over one rich query: traverse for ids, then filter those ids
-  as roots. The direction is what is easy to get wrong, and the relation decides
-  it, not the question. Containment points child -> container: a question names
-  the cluster it hangs off, and a cluster names the session. So \"which questions
-  hang off this session\" walks the incoming direction, at depth 2 because the
-  questions sit two hops below the session. Each call is printed in both
-  spellings, the short form first and the JSON it denotes directly below it:
+Filtering what a walk reached
+  One call asks what is open under a container: name the container, walk, and
+  keep what passes. The direction is what is easy to get wrong, and the relation
+  decides it, not the question. Containment points child -> container: a question
+  names the cluster it hangs off, and a cluster names the session. So \"which open
+  questions hang off this session\" walks the incoming direction, at depth 2
+  because the questions sit two hops below the session. Each call is printed in
+  both spellings, the short form first and the JSON it denotes directly below it:
+    smut q session --backlinks part-of --depth 2 status=open --ids
+    smut query '{\"from\":[\"session\"],\"backlinks\":[\"part-of\"],\"depth\":2,\"keep\":{\"status\":\"open\"},\"select\":[\"smut_id\"]}'
+  The session and its clusters are not open, so they drop out of the answer, and
+  the questions beyond them are still reached. With no condition the same walk
+  returns everything it reached, the session included:
     smut q session --backlinks part-of --depth 2 --ids
     smut query '{\"from\":[\"session\"],\"backlinks\":[\"part-of\"],\"depth\":2,\"select\":[\"smut_id\"]}'
-  and then filters what that reached, IDS being the smut_id array the first reply
-  returned. Roots are this surface's spelling of the $in filter on identity,
-  answered in the order written; the JSON twin filters in smut_id order, so the
-  two agree on the set they select and not on its order. Both spellings:
-    smut q IDS status=open --ids
-    smut query '{\"where\":{\"smut_id\":{\"$in\":IDS},\"status\":\"open\"},\"select\":[\"smut_id\"]}'
   Asking the same thing with follow on part-of is a different question, not a
   wrong answer: the session stores no part-of reference, so the walk goes
   nowhere, returns the session alone, and says nothing about questions:
     smut q session --follow part-of --depth 2 --ids
     smut query '{\"from\":[\"session\"],\"follow\":[\"part-of\"],\"depth\":2,\"select\":[\"smut_id\"]}'
-  The second call is the one that can lie, so the recipe carries a completeness
-  guard, and the guard is part of the recipe rather than advice beside it:
+  Two calls are for filtering ids you already hold, IDS being the smut_id array
+  an earlier reply returned. Roots are this surface's spelling of the $in filter
+  on identity, answered in the order written; the JSON twin filters in smut_id
+  order, so the two agree on the set they select and not on its order.
+    smut q IDS status=open --ids
+    smut query '{\"where\":{\"smut_id\":{\"$in\":IDS},\"status\":\"open\"},\"select\":[\"smut_id\"]}'
+  A second call over carried ids is the one that can lie, so carrying them takes
+  a completeness guard, and the guard is part of the recipe rather than advice
+  beside it:
     - Read the first response's \"truncated\" and \"truncation_reasons\" before
       extracting any id. Either reason makes the second answer a statement about
       the ids you received, not about the graph.
@@ -314,7 +332,7 @@ Labels and rendering
   Keep the label vocabulary to a handful. One type, one status and the few
   relation fields you actually ask about are enough — define each in one line,
   and normalise rather than add a synonym, because every label is a field that
-  follow, backlinks and where have to be told about by name.
+  follow, backlinks, where and keep have to be told about by name.
   Render in bounded chunks. render is a human channel, and one page of Markdown
   beats four hundred lines a tool has to scroll. The display flags are typed
   often, so each has a one-letter spelling beside its long form: -f --format,
@@ -355,12 +373,17 @@ Workflows
   Read them back as Markdown:
     smut r q-query --select title,body
     smut render '{\"from\":\"q-query\",\"select\":[\"title\",\"body\"]}'
-  Then query rather than a richer request: the two-call recipe above is the shape
-  to prefer over one query that tries to do both.
+  Then ask about a container by walking from it with a condition beside the
+  direction, as Filtering what a walk reached shows.
 ";
 
-/// The first call of the recipe, and the example the guide prints: the incoming
-/// `part-of` direction from the session, two hops, identity only.
+/// The one-call recipe the guide teaches first: what is open under the session,
+/// asked with `keep` on the walk [`EXAMPLE_TRAVERSE`] makes (DEC-046).
+pub const EXAMPLE_KEEP: &str = r#"{"from":["session"],"backlinks":["part-of"],"depth":2,"keep":{"status":"open"},"select":["smut_id"]}"#;
+
+/// The same walk with nothing filtered: the incoming `part-of` direction from the
+/// session, two hops, identity only. It is also the first of two calls when the
+/// caller carries the ids to [`EXAMPLE_FILTER`].
 ///
 /// Containment points child → container, so this is `backlinks`: the entities
 /// that name the session, then the entities that name those. `EXAMPLE_FOLLOW`
@@ -374,12 +397,16 @@ pub const EXAMPLE_TRAVERSE: &str =
 pub const EXAMPLE_FOLLOW: &str =
     r#"{"from":["session"],"follow":["part-of"],"depth":2,"select":["smut_id"]}"#;
 
-/// The second call of the recipe, printed with `IDS` where the smut_id array
+/// The call over ids the caller already holds, printed with `IDS` where the smut_id array
 /// from the first reply belongs — the substitution `tests/fixture.rs` performs.
 /// Nothing here refers to the first call: the client carries the ids, and the
 /// guard.
 pub const EXAMPLE_FILTER: &str =
     r#"{"where":{"smut_id":{"$in":IDS},"status":"open"},"select":["smut_id"]}"#;
+
+/// [`EXAMPLE_KEEP`] in the short form's spelling: a condition beside a direction is
+/// `keep`, so the line names no key (DEC-046).
+pub const EXAMPLE_KEEP_Q: &str = "session --backlinks part-of --depth 2 status=open --ids";
 
 /// [`EXAMPLE_TRAVERSE`] in the short form's spelling, which the guide prints one
 /// line above or below its JSON twin: the root and the condition are bare words,
@@ -466,15 +493,16 @@ mod tests {
         }
     }
 
-    /// The ten specification keys, in the order the guide teaches them. `Spec`
+    /// The eleven specification keys, in the order the guide teaches them. `Spec`
     /// accepts exactly these and nothing else, so a key the guide names that is
     /// not here is a claim about behaviour smut does not have (VA-1).
-    const KEYS: [&str; 10] = [
+    const KEYS: [&str; 11] = [
         "from",
         "where",
         "follow",
         "backlinks",
         "depth",
+        "keep",
         "select",
         "order",
         "limit",
@@ -673,6 +701,36 @@ mod tests {
         );
     }
 
+    /// DEC-046: the guide teaches one call first, says what a condition filters in
+    /// both spellings, and says what `keep` leaves alone.
+    #[test]
+    fn the_guide_teaches_one_call_first_and_what_keep_leaves_alone() {
+        let recipe = flattened_section(RECIPE_HEADING, "\nLabels and rendering\n");
+        let at = |line: &str| {
+            recipe
+                .find(line)
+                .unwrap_or_else(|| panic!("the recipe section prints {line}"))
+        };
+        assert!(
+            at(EXAMPLE_KEEP_Q) < at(EXAMPLE_FILTER_Q),
+            "one call is taught before two: {recipe}"
+        );
+
+        assert!(
+            short_form().contains("A condition always filters the answer."),
+            "the short form's one filter rule is stated"
+        );
+
+        let querying = flattened_section(QUERYING_HEADING, "\nLabels and rendering\n");
+        for claim in [
+            "it applies to everything the walk reached, roots included, before order and limit",
+            "The walk still passes through an entity keep drops.",
+            "keep narrows the result and never the walk's account",
+        ] {
+            assert!(querying.contains(claim), "the guide omits: {claim}");
+        }
+    }
+
     #[test]
     fn the_guide_states_the_completeness_guard_clause_by_clause() {
         for clause in [
@@ -746,9 +804,11 @@ mod tests {
         // argument a caller retypes, and the short form as the whole command
         // line, because the constant alone would also match the line's tail.
         for example in [
+            EXAMPLE_KEEP.to_owned(),
             EXAMPLE_TRAVERSE.to_owned(),
             EXAMPLE_FOLLOW.to_owned(),
             EXAMPLE_FILTER.to_owned(),
+            format!("smut q {EXAMPLE_KEEP_Q}"),
             format!("smut q {EXAMPLE_TRAVERSE_Q}"),
             format!("smut q {EXAMPLE_FOLLOW_Q}"),
             format!("smut q {EXAMPLE_FILTER_Q}"),
@@ -762,6 +822,11 @@ mod tests {
         }
 
         assert_eq!(
+            EXAMPLE_KEEP.replace(r#""keep":{"status":"open"},"#, ""),
+            EXAMPLE_TRAVERSE,
+            "the one-call recipe is the unfiltered walk with a `keep`"
+        );
+        assert_eq!(
             EXAMPLE_FOLLOW.replace("follow", "backlinks"),
             EXAMPLE_TRAVERSE,
             "the variant the guide prints beside the recipe is the same request in the other direction"
@@ -772,11 +837,11 @@ mod tests {
         );
     }
 
-    /// The keys the guide teaches are exactly the ten. The key block is the
-    /// guide's own list, so an eleventh name in it would advertise behaviour smut
+    /// The keys the guide teaches are exactly the eleven (re-cut from ten when
+    /// DEC-046 added `keep`). The key block is the guide's own list, so a twelfth name in it would advertise behaviour smut
     /// does not have (VA-1), and a missing one would hide behaviour it does.
     #[test]
-    fn the_guide_teaches_exactly_the_ten_keys() {
+    fn the_guide_teaches_exactly_the_eleven_keys() {
         // The key block is the guide's own list: from `Querying` up to the
         // section that explains traversal, every two-space-indented `name:` line
         // is one specification key.
@@ -793,7 +858,7 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(taught, KEYS, "the guide's key list is the ten keys");
+        assert_eq!(taught, KEYS, "the guide's key list is the eleven keys");
     }
 
     // ── PHASE-03 VT-2: the short form (DEC-034, DEC-040) ─────────────────────
@@ -809,6 +874,10 @@ mod tests {
     /// it: the specification chapter's.
     const SHORT_FORM_HEADING: &str = "The short form: smut q and smut r";
     const QUERYING_HEADING: &str = "\nQuerying\n";
+
+    /// The recipe section's heading. DEC-046 replaced the two-call recipe with one
+    /// call, so the section is named for the question and not for a call count.
+    const RECIPE_HEADING: &str = "\nFiltering what a walk reached\n";
 
     /// The short-form section's text, flattened: its heading up to the
     /// `Querying` heading. A missing heading is a clear failure here rather than
@@ -948,10 +1017,11 @@ mod tests {
             );
         }
 
-        // The five hot-path queries, each a whole line the reader can type.
+        // The five hot-path queries, each a whole line the reader can type. The
+        // filter over carried ids gave its place to the one-call form (DEC-046).
         for hot_path in [
             "smut q title~graph",
-            "smut q IDS status=open --ids",
+            "smut q session --backlinks part-of --depth 2 status=open --ids",
             "smut q session --backlinks part-of --depth 2 --ids",
             "smut q type=question status=open --select smut_id,title",
             "smut q --has body --order title:desc",
@@ -1004,11 +1074,12 @@ mod tests {
         // prints two of these lines as hot-path examples, and those lines have no
         // JSON twin under them.
         let recipe = GUIDE
-            .find("The two-call recipe")
-            .unwrap_or_else(|| panic!("the guide has a `The two-call recipe` section"));
+            .find(RECIPE_HEADING)
+            .unwrap_or_else(|| panic!("the guide has a `{RECIPE_HEADING}` section"));
         let lines: Vec<&str> = GUIDE[recipe..].lines().collect();
 
         for (verb, twin_verb, short, json) in [
+            ("q", "query", EXAMPLE_KEEP_Q, EXAMPLE_KEEP),
             ("q", "query", EXAMPLE_TRAVERSE_Q, EXAMPLE_TRAVERSE),
             ("q", "query", EXAMPLE_FOLLOW_Q, EXAMPLE_FOLLOW),
             ("q", "query", EXAMPLE_FILTER_Q, EXAMPLE_FILTER),
@@ -1230,7 +1301,12 @@ mod tests {
             EXAMPLE_FILTER.contains(r#""where":{"smut_id""#),
             "the recipe's where filters identity by `smut_id`: {EXAMPLE_FILTER}"
         );
-        for example in [EXAMPLE_TRAVERSE, EXAMPLE_FOLLOW, EXAMPLE_FILTER] {
+        for example in [
+            EXAMPLE_KEEP,
+            EXAMPLE_TRAVERSE,
+            EXAMPLE_FOLLOW,
+            EXAMPLE_FILTER,
+        ] {
             assert!(
                 example.contains(r#""select":["smut_id"]"#),
                 "the recipe's select projects identity by `smut_id`: {example}"
@@ -1239,7 +1315,12 @@ mod tests {
 
         // The same claim in the short form's spelling, where `--ids` is the
         // projection: one flag rather than a `select` array of one name.
-        for example in [EXAMPLE_TRAVERSE_Q, EXAMPLE_FOLLOW_Q, EXAMPLE_FILTER_Q] {
+        for example in [
+            EXAMPLE_KEEP_Q,
+            EXAMPLE_TRAVERSE_Q,
+            EXAMPLE_FOLLOW_Q,
+            EXAMPLE_FILTER_Q,
+        ] {
             assert!(
                 example.split_whitespace().any(|token| token == "--ids"),
                 "the short-form recipe projects identity with the whole token `--ids`: {example}"

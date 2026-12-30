@@ -1,9 +1,9 @@
-//! The `where` predicate: a closed interpreter over **one entity's top-level
-//! fields** (§6).
+//! The predicate `where` and `keep` share: a closed interpreter over **one
+//! entity's top-level fields** (§6).
 //!
-//! A predicate runs on roots before traversal and never sees a discovered
-//! entity unless a caller passes one back as a root, so the whole surface here
-//! is one JSON [`Value`] in and a `bool` out. There is no coercion, regex,
+//! `where` applies one to the roots of a walk and `keep` to what the walk reached
+//! (DEC-046). Which is [`crate::select`]'s business: the whole surface here is one
+//! JSON [`Value`] in and a `bool` out. There is no coercion, regex,
 //! JSONPath, nested-field syntax or executable predicate: a field name addresses
 //! a top-level member of the object, and the five operators plus the three
 //! clauses are the whole language.
@@ -18,11 +18,11 @@
 //! object: a literal object carrying operator-shaped keys is reachable only as
 //! an explicit `$eq` operand.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::error::Reject;
 
-/// A `where` predicate over one entity's top-level fields (§6.1).
+/// A predicate over one entity's top-level fields (§6.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Predicate {
     /// One top-level field, with every condition ANDed.
@@ -51,14 +51,18 @@ pub enum Condition {
     Contains(Value),
 }
 
-/// Parses a `where` value into a [`Predicate`] (§6.2).
+/// Parses the predicate given as the specification key `key` (§6.2), which is
+/// named when its value is not a predicate object at all.
 ///
 /// Keys are examined in the object's own (lexical) order, and sibling keys are
-/// ANDed, so a `where` object with more than one defect always reports the same
+/// ANDed, so a predicate object with more than one defect always reports the same
 /// one. Once the AST is built, a field whose conditions cannot all hold is
 /// refused — but only where the predicate demands that field (§2).
-pub fn parse(value: &Value) -> Result<Predicate, Reject> {
-    let predicate = parse_predicate(value)?;
+pub fn parse(key: &str, value: &Value) -> Result<Predicate, Reject> {
+    let members = value
+        .as_object()
+        .ok_or_else(|| invalid(key, "a predicate object"))?;
+    let predicate = parse_predicate(members)?;
 
     match refusal(&predicate, true) {
         Some(refusal) => Err(refusal),
@@ -72,11 +76,7 @@ pub fn parse(value: &Value) -> Result<Predicate, Reject> {
 /// itself for every clause operand, so a check at its end would run once per
 /// operand — and one of those operands is not demanded. [`parse`] is the single
 /// external ingress, and it calls [`refusal`] once over the finished AST.
-fn parse_predicate(value: &Value) -> Result<Predicate, Reject> {
-    let members = value
-        .as_object()
-        .ok_or_else(|| invalid("where", "a predicate object"))?;
-
+fn parse_predicate(members: &Map<String, Value>) -> Result<Predicate, Reject> {
     let mut clauses = Vec::new();
 
     for (key, value) in members {
@@ -124,11 +124,11 @@ fn parse_all(operator: &str, value: &Value) -> Result<Vec<Predicate>, Reject> {
     items
         .iter()
         .map(|item| {
-            if !item.is_object() {
-                return Err(invalid_predicate(operator, EXPECTED));
-            }
+            let members = item
+                .as_object()
+                .ok_or_else(|| invalid_predicate(operator, EXPECTED))?;
 
-            parse_predicate(item)
+            parse_predicate(members)
         })
         .collect()
 }
@@ -137,11 +137,11 @@ fn parse_all(operator: &str, value: &Value) -> Result<Vec<Predicate>, Reject> {
 fn parse_not(value: &Value) -> Result<Predicate, Reject> {
     const OPERATOR: &str = "$not";
 
-    if !value.is_object() {
-        return Err(invalid_predicate(OPERATOR, "a predicate object"));
-    }
+    let members = value
+        .as_object()
+        .ok_or_else(|| invalid_predicate(OPERATOR, "a predicate object"))?;
 
-    Ok(Predicate::Not(Box::new(parse_predicate(value)?)))
+    Ok(Predicate::Not(Box::new(parse_predicate(members)?)))
 }
 
 /// Parses one field's value into its conditions (§6.2's disambiguation rule).
@@ -390,6 +390,12 @@ mod tests {
     use super::*;
 
     use serde_json::json;
+
+    /// The predicate as `where` gives it; the key matters only to the refusal that
+    /// names it, which `tests/keep.rs` pins for both.
+    fn parse(value: &Value) -> Result<Predicate, Reject> {
+        super::parse("where", value)
+    }
 
     fn parsed(input: Value) -> Predicate {
         parse(&input).expect("the fixture predicate is valid")

@@ -74,9 +74,12 @@ pub struct Flags {
 /// [`crate::spec::parse`] already keeps.
 pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     let mut roots: Vec<Value> = Vec::new();
-    let mut filter = Where::default();
+    let mut filter = Filter::default();
     let mut spec = Map::new();
     let flags = &line.flags;
+    // The direction test is the flag's presence and not its value, and `--edges` is not
+    // a direction: it asks for an edge set, which is not something to walk.
+    let directed = flags.follow.is_some() || flags.backlinks.is_some();
 
     for token in line.tokens {
         // The classification order of design §1's flowchart: the JSON operand is
@@ -119,10 +122,8 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         spec.insert("backlinks".to_owned(), traversal("--backlinks", raw)?);
     }
 
-    // The direction test is the flag's presence and not its value, and `--edges` is not
-    // a direction: it asks for an edge set, which is not something to walk.
     if let Some(raw) = &flags.depth {
-        if flags.follow.is_none() && flags.backlinks.is_none() {
+        if !directed {
             return Err(Reject::MissingDirection {
                 flag: "--depth".to_owned(),
             });
@@ -134,7 +135,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     }
 
     if let Some(raw) = &flags.budget {
-        if flags.follow.is_none() && flags.backlinks.is_none() {
+        if !directed {
             return Err(Reject::MissingDirection {
                 flag: "--budget".to_owned(),
             });
@@ -155,7 +156,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
 
     if flags.ids {
         // `--select` was read first and refuses the pair, so reaching here means the
-        // projection is `--ids`'s alone: DEC-041's two-call recipe's exact shape.
+        // projection is `--ids`'s alone: DEC-041's shape, which the guide's recipes use.
         spec.insert(
             "select".to_owned(),
             Value::Array(vec![Value::String("smut_id".to_owned())]),
@@ -186,7 +187,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         spec.insert("edges".to_owned(), Value::Bool(true));
     }
 
-    // `--has` and `--missing` merge into the same `where` as the tokens, because they
+    // `--has` and `--missing` merge into the same filter as the tokens, because they
     // are conditions of the same predicate: `--has body status=open` is one filter.
     if let Some(raw) = &flags.has {
         for field in flag_names("--has", raw)? {
@@ -213,14 +214,19 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         roots.push(Value::String(raw.clone()));
     }
 
-    // `from` and `where` are written last because the tokens and the flags above are
-    // what fill them.
+    // `from` and the filter are written last because the tokens and the flags above
+    // are what fill them.
     if !roots.is_empty() {
         spec.insert("from".to_owned(), Value::Array(roots));
     }
 
     if let Some(predicate) = filter.into_value() {
-        spec.insert("where".to_owned(), predicate);
+        // A condition always filters the answer (DEC-046). Beside a direction that is
+        // `keep`; without one the two keys select the same, and `where` keeps `--edges`
+        // from reporting the rejected roots in `frontier`.
+        let key = if directed { "keep" } else { "where" };
+
+        spec.insert(key.to_owned(), predicate);
     }
 
     Ok(Value::Object(spec))
@@ -447,9 +453,10 @@ fn sort_key(entry: &str) -> Result<Value, Reject> {
     Ok(Value::Object(key))
 }
 
-/// The `where` object under construction: one condition per operator per field.
+/// The line's one predicate under construction: one condition per operator per
+/// field. [`compile`] decides which specification key carries it.
 #[derive(Default)]
-struct Where {
+struct Filter {
     /// Field, then the operator's spelling, then its condition. A `BTreeMap` so the
     /// emitted object has one key order and the same line compiles to the same
     /// bytes twice in a row.
@@ -466,7 +473,7 @@ struct Condition {
     operand: Value,
 }
 
-impl Where {
+impl Filter {
     /// Adds the condition a bare token carries.
     fn add_token(
         &mut self,
@@ -580,8 +587,8 @@ impl Where {
         }
     }
 
-    /// The `where` object, or nothing when no condition was read — `{}` is a
-    /// request with no filter, and an empty `where` is not the same thing.
+    /// The predicate object, or nothing when no condition was read — `{}` is a
+    /// request with no filter, and an empty predicate is not the same thing.
     fn into_value(self) -> Option<Value> {
         if self.fields.is_empty() {
             return None;

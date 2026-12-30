@@ -1,9 +1,9 @@
-//! The query specification: ten accepted keys, and one kind of refusal.
+//! The query specification: eleven accepted keys, and one kind of refusal.
 //!
 //! `from`, `where`, `select`, `order`, `limit`, `follow`, `backlinks`, `depth`,
-//! `budget` and `edges` are the whole surface (DEC-011, §5). `where` is the
-//! predicate object of §6, parsed here so a malformed predicate is refused before
-//! any store access. A traversal key is either the wildcard `"*"` or an array of
+//! `budget`, `edges` and `keep` are the whole surface (DEC-011, §5, DEC-046).
+//! `where` and `keep` are the predicate object of §6, parsed here so a malformed
+//! predicate is refused before any store access. A traversal key is either the wildcard `"*"` or an array of
 //! top-level field names; the wildcard has that one spelling, because a mixed
 //! array would need a precedence rule between query order and lexical order that
 //! the brief does not give. The traversal keys imply neither each other nor a
@@ -92,6 +92,9 @@ pub struct Spec {
     /// The root predicate of §6; `None` means no filtering. It filters roots
     /// only, before traversal (§7.1, §10.1 inv. 2).
     pub r#where: Option<Predicate>,
+    /// The predicate on what the walk reached, roots included; `None` means no
+    /// filtering. Without a walk it filters the selection, as `where` does (DEC-046).
+    pub keep: Option<Predicate>,
     /// The fields to project; `None` means all of them.
     pub select: Option<Vec<String>>,
     /// The sort keys in array order; empty means discovery order.
@@ -124,6 +127,7 @@ pub fn parse(input: &Value) -> Result<Spec, Reject> {
     let mut spec = Spec {
         from: None,
         r#where: None,
+        keep: None,
         select: None,
         order: Vec::new(),
         limit: Limit::DEFAULT,
@@ -137,7 +141,8 @@ pub fn parse(input: &Value) -> Result<Spec, Reject> {
     for (key, value) in fields {
         match key.as_str() {
             "from" => spec.from = Some(parse_roots(value)?),
-            "where" => spec.r#where = Some(predicate::parse(value)?),
+            "where" => spec.r#where = Some(predicate::parse("where", value)?),
+            "keep" => spec.keep = Some(predicate::parse("keep", value)?),
             "select" => spec.select = Some(parse_select(value)?),
             "order" => spec.order = parse_order(value)?,
             "limit" => spec.limit = Limit::capped(parse_limit(value)?),
@@ -351,6 +356,7 @@ mod tests {
             Spec {
                 from: None,
                 r#where: None,
+                keep: None,
                 select: None,
                 order: Vec::new(),
                 limit: Limit::DEFAULT,
@@ -550,9 +556,11 @@ mod tests {
         // Re-cut a third time in PHASE-03 (DEC-019) when `where` became real: the
         // acceptance surface is complete now, so the claim and the list grow once
         // more and this is the last key the release adds.
+        // Extended for `keep` (DEC-046), which supersedes that last clause.
         for (key, value) in [
             ("from", json!("smut")),
             ("where", json!({})),
+            ("keep", json!({})),
             ("select", json!([])),
             ("order", json!([])),
             ("limit", json!(1)),

@@ -234,6 +234,17 @@ $ smut q smut --backlinks questions --depth 1 --ids
 set among the returned objects, and `frontier` is what the depth bound left
 unexpanded — a boundary, not a truncation.
 
+A condition always filters the answer. Beside a direction it filters what the walk
+reached, the root included, so what is open under a container is one call:
+
+```console
+$ smut q smut --backlinks part-of status=open --ids
+{"dangling":[],"missing":[],"objects":[{"smut_id":"q-query"}],"traversal":{"depths":{"q-query":1},"edges":[],"frontier":["q-limit","q-query"]},"truncated":false,"truncation_reasons":[]}
+```
+
+`smut` has no `status`, so it drops out. `frontier` still describes the walk, and
+names the closed question the condition dropped.
+
 **Two things it cannot say, and the JSON that can.** A section that showed only
 wins would read as a salesman. The short form cannot carry a structural operand or
 a cross-field group; both are `smut query`'s, and the first fails *silently*, so
@@ -258,9 +269,11 @@ Worth knowing, once each:
 
 - **Same rules.** One store, one lock, one recovery, one envelope, the same exit
   codes; `q` validates before any store exists, exactly as `query` does.
-- **Same bytes** for the traversing recipes and `--ids`. For a filtering recipe the
-  two spellings agree on the selected set, and ordering is the `order` key's
-  business in both.
+- **Same bytes** for the traversing recipes and `--ids`. For a filter over ids you
+  carry from an earlier reply the two spellings agree on the selected set, and
+  ordering is the `order` key's business in both.
+- **Choosing a walk's roots by condition takes `-j`** and the `where` key: beside a
+  direction, a condition in `q` or `r` is `keep`.
 - **`--depth` needs a direction** and says so — a JSON caller may generate a depth
   it does not use, a human may not. **There is no unlimited `--limit`**: `smut get`
   is the unlimited path.
@@ -299,7 +312,7 @@ the same JSON after `-j`, `-` included, in place of their words. `q` or `r` with
 no words answers every entity, capped at 100, rather than waiting or refusing.
 
 The specification keys are `from`, `where`, `select`, `order`, `limit`,
-`follow`, `backlinks`, `depth`, `budget` and `edges`. `smut q` compiles its
+`follow`, `backlinks`, `depth`, `budget`, `edges` and `keep`. `smut q` compiles
 a line of words to this same specification, so both verbs obey one pipeline, one
 envelope and one set of exit codes. Absent `from` means every
 entity in
@@ -310,7 +323,10 @@ and breaking ties by `smut_id`; and no `limit` still caps a result at 100 with
 `"truncated": true` and a reason. `where` is a predicate over
 one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists` and `$contains`,
 ANDed by default, with `$and`, `$or` and `$not` to compose — and it filters the
-named roots only, before any traversal. `follow` and `backlinks` take `"*"` on
+named roots only, before any traversal. `keep` takes the same predicate and
+filters what the walk reached, roots included, before `order` and `limit`; the
+walk still passes through an entity it drops, and without a walk it selects what
+`where` does. `follow` and `backlinks` take `"*"` on
 its own — never as an array element — or an array of top-level field names,
 `depth` defaults to 1 (0 is roots only), `budget` defaults to 10000 entity
 expansions and is inert without a traversal key, and a supplied traversal key
@@ -364,8 +380,8 @@ beside the 0.1 envelope:
   if the field was never named as a traversal label, and even if `select` hid
   it. References to ids not in the store are not edges.
 - `frontier` is what discovery reached and did not expand, in discovery order. It
-  is walk-scoped: `limit` does not cut it, though a depth or budget boundary
-  does.
+  is walk-scoped: neither `keep` nor `limit` cuts it, though a depth or budget
+  boundary does.
 
 The envelope also says why a result is incomplete: `truncated` with
 `truncation_reasons`, which is `result_limit` when ordered rows were cut and
@@ -471,8 +487,8 @@ and a drawing has no room for either — which is the reason the renderer inside
   `smut_id`.
 - **`where` filters roots only, and `$` is reserved inside a predicate.** A
   traversal may still return an entity that fails the predicate, and a root the
-  predicate rejects is omitted rather than reported missing. A field whose name
-  begins with `$` cannot be filtered, and an object carrying `$` keys is an
+  predicate rejects is omitted rather than reported missing. `keep` is the key that
+  filters what the traversal returns. A field whose name begins with `$` cannot be filtered, and an object carrying `$` keys is an
   operator object unless you compare it whole with `$eq`. A missing field fails
   every operator except `$exists`, which counts a stored `null` as present.
 - **An unrecognised key or operator is reported as unknown**, without a promise:

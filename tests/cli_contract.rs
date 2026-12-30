@@ -1742,7 +1742,8 @@ fn a_token_after_a_value_flag_is_that_flags_value() {
     let ran = same_answer(
         &scratch,
         &["q", "--follow", "session", "status=open"],
-        r#"{"follow":["session"],"where":{"status":{"$eq":"open"}}}"#,
+        // Re-cut from `where` (DEC-046): beside a direction a condition is `keep`.
+        r#"{"follow":["session"],"keep":{"status":{"$eq":"open"}}}"#,
     );
 
     assert_eq!(

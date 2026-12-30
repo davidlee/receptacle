@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use smut::dsl::{self, Flags, Line};
 use smut::error::Reject;
 use smut::learn::{
-    EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
+    EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP, EXAMPLE_KEEP_Q,
+    EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
 };
 use smut::spec::{self, Spec};
 
@@ -132,6 +133,12 @@ fn a_line_of_words_equals_the_specification_it_denotes() {
         spec_of(EXAMPLE_FOLLOW_Q),
         spec_of_json(EXAMPLE_FOLLOW),
         "the follow recipe is the same request in the other direction"
+    );
+
+    assert_eq!(
+        spec_of(EXAMPLE_KEEP_Q),
+        spec_of_json(EXAMPLE_KEEP),
+        "the one-call recipe's two spellings"
     );
 
     // The filter twin is *not* the JSON twin: roots are this surface's spelling of
@@ -334,6 +341,38 @@ fn the_satisfiable_pair_compiles_for_the_predicate_layer() {
     assert!(
         spec::parse(&object("status=open status!=resolved")).is_ok(),
         "the specification accepts the pair; refusing it here would be a second engine"
+    );
+}
+
+// DEC-046: a condition always filters the answer, so it is `keep` beside a direction
+// and `where` otherwise. The direction is the flag's presence, as it is for `--depth`.
+#[test]
+fn a_condition_beside_a_direction_filters_what_the_walk_reached() {
+    let open = json!({"status": {"$eq": "open"}});
+
+    equals(
+        "session --backlinks part-of status=open",
+        json!({"from": ["session"], "backlinks": ["part-of"], "keep": open}),
+    );
+    equals(
+        "session status=open --follow any",
+        json!({"from": ["session"], "follow": "*", "keep": open}),
+    );
+    // No root changes nothing: the rule reads the direction and not the roots.
+    equals(
+        "--backlinks part-of --has body --missing title",
+        json!({
+            "backlinks": ["part-of"],
+            "keep": {"body": {"$exists": true}, "title": {"$exists": false}},
+        }),
+    );
+
+    // `--edges` is not a direction. `keep` would answer the same objects and leave
+    // the rejected roots in `frontier`.
+    equals("status=open --edges", json!({"edges": true, "where": open}));
+    equals(
+        "session status=open --edges --follow next",
+        json!({"from": ["session"], "edges": true, "follow": ["next"], "keep": open}),
     );
 }
 

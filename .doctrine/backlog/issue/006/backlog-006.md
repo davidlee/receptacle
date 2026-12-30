@@ -100,3 +100,19 @@ it defers "query pipelines" until "concrete use demonstrates the need" (line 225
 ## Neighbours
 
 IDE-009 (staged query) generalises this; `keep` should be its one-stage case.
+
+## Built (2026-12-30)
+
+As designed; no design point changed. `tests/keep.rs` holds the behaviour and
+`tests/dsl.rs` the short form's routing.
+
+- **Contradictions**: the refusal for a contradictory or malformed condition names the
+  field or operator, for `where` and `keep` alike, so `keep` gives the same sentence.
+  Only the "must be a predicate object" refusal names a key, and it now names the right
+  one.
+- **Re-cut tests**: the key list in `src/learn.rs` (ten to eleven), the recipe heading and
+  hot-path list there, and the one `q` line in `tests/cli_contract.rs` that put a condition
+  beside `--follow`. The acceptance table in `src/spec.rs` gained a row. JSON query tests
+  are unedited.
+- **The guide keeps the second call** for ids a caller already holds, with the
+  completeness guard. It now follows the one-call recipe.

@@ -22,8 +22,8 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use smut::learn::{
-    EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_RENDER,
-    EXAMPLE_RENDER_R, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
+    EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP,
+    EXAMPLE_KEEP_Q, EXAMPLE_RENDER, EXAMPLE_RENDER_R, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
 };
 
 mod common;
@@ -565,6 +565,7 @@ fn the_guide_prints_the_example_this_suite_executes() {
     let printed = smut(&declared.scratch, &["learn"]).stdout;
 
     for printed_example in [
+        EXAMPLE_KEEP,
         EXAMPLE_TRAVERSE,
         EXAMPLE_FOLLOW,
         EXAMPLE_FILTER,
@@ -582,7 +583,12 @@ fn the_guide_prints_the_token_lines_this_suite_executes() {
     let declared = Declared::new();
     let printed = smut(&declared.scratch, &["learn"]).stdout;
 
-    for constant in [EXAMPLE_TRAVERSE_Q, EXAMPLE_FOLLOW_Q, EXAMPLE_FILTER_Q] {
+    for constant in [
+        EXAMPLE_KEEP_Q,
+        EXAMPLE_TRAVERSE_Q,
+        EXAMPLE_FOLLOW_Q,
+        EXAMPLE_FILTER_Q,
+    ] {
         let line = format!("smut q {constant}");
         assert!(
             printed.lines().any(|twin| twin.trim() == line),
@@ -600,6 +606,29 @@ fn the_guide_prints_the_token_lines_this_suite_executes() {
     assert!(
         printed.lines().any(|twin| twin.trim() == render_line),
         "smut learn prints `{render_line}` as a line of its own, so the shipped recipe is the tested one"
+    );
+}
+
+/// DEC-046: the recipe the guide teaches first answers in one call what the two
+/// calls below answer together.
+#[test]
+fn the_one_call_recipe_names_the_eight_open_questions_in_both_spellings() {
+    let declared = Declared::new();
+
+    let words = declared.q(EXAMPLE_KEEP_Q);
+    assert_eq!(
+        words,
+        declared.query(&example(EXAMPLE_KEEP)),
+        "one request, two spellings"
+    );
+
+    let Guarded::Complete(open) = guarded(&words) else {
+        panic!("the walk is whole over the acceptance graph: {words}");
+    };
+    assert_eq!(
+        sorted_ids(&open),
+        sorted_ids(&OPEN_QUESTIONS.map(String::from)),
+        "the session and its clusters are walked through and dropped: {words}"
     );
 }
 
@@ -1079,9 +1108,11 @@ fn the_render_recipe_reads_the_same_both_ways() {
 fn the_traversal_recipes_render_the_same_both_ways() {
     let declared = Declared::new();
 
-    for (line, constant) in [
-        (EXAMPLE_TRAVERSE_Q, EXAMPLE_TRAVERSE),
-        (EXAMPLE_FOLLOW_Q, EXAMPLE_FOLLOW),
+    // Each line beside an id it must print, so no pair is equal on nothing.
+    for (line, constant, selected) in [
+        (EXAMPLE_KEEP_Q, EXAMPLE_KEEP, "q-split"),
+        (EXAMPLE_TRAVERSE_Q, EXAMPLE_TRAVERSE, "session"),
+        (EXAMPLE_FOLLOW_Q, EXAMPLE_FOLLOW, "session"),
     ] {
         let words = declared.r(line);
         let json = declared.render(&example(constant));
@@ -1092,8 +1123,8 @@ fn the_traversal_recipes_render_the_same_both_ways() {
              either spelling and read the same answer"
         );
         assert!(
-            words.contains("session"),
-            "both spellings select the session, so the pair is not equal on nothing: {words}"
+            words.contains(selected),
+            "both spellings select {selected}, so the pair is not equal on nothing: {words}"
         );
     }
 }
