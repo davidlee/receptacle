@@ -2,8 +2,7 @@
 
 Receptacle is a local graph database for agents. Save decisions, open questions
 and their connections as JSON, then query them or render them as Markdown.
-A new agent can pick up the project history with `receptacle learn` and
-access to the same files.
+Any agent with access to the store can read the project history.
 
 Each working directory has its own `.receptacle/` store. Use `receptacle -C <dir>`
 to select another directory. Commit the store to share it or add it to
