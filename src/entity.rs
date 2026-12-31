@@ -42,6 +42,28 @@ pub fn refuse_reserved_time(field: &str) -> Result<(), Reject> {
     Ok(())
 }
 
+/// The validated snapshot the core works over: every entity, keyed by public id.
+///
+/// The map is ordered, so iteration order is the id order and never `readdir`'s.
+/// Its values are entities the shell has already validated; the core cannot
+/// express a storage failure, so it does not re-check them.
+pub type Entities = BTreeMap<Id, Value>;
+
+/// The entity `id` names, for an id the caller typed: refuses one that is not stored.
+pub fn require_entity<'a>(store: &'a Entities, id: &Id) -> Result<&'a Value, Reject> {
+    store
+        .get(id)
+        .ok_or_else(|| Reject::UnknownEntity { id: id.to_string() })
+}
+
+/// The entity `id` names, for an id drawn from `store`. A miss is a bug, so it panics
+/// where skipping the id would falsify the answer.
+pub fn stored_entity<'a>(store: &'a Entities, id: &Id) -> &'a Value {
+    store
+        .get(id)
+        .unwrap_or_else(|| panic!("an id drawn from the store is stored: {id}"))
+}
+
 /// The literal string that removes a top-level entity field, and only that: below
 /// the top level it is ordinary data (DEC-002).
 const DROP: &str = "DROP";
@@ -82,6 +104,18 @@ fn names_entity_node(fields: &Map<String, Value>) -> bool {
 /// [`reference_id`], for callers that only branch on it.
 pub fn is_reference(value: &Value) -> bool {
     matches!(reference_id(value), Ok(Some(_)))
+}
+
+/// One reference, as a reply shows it. Occurrences with the same three parts are one
+/// reference.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Reference<'a> {
+    /// The entity that carries the reference.
+    pub source: &'a Id,
+    /// The top-level field that holds it, never a nested key.
+    pub field: &'a str,
+    /// The id it names.
+    pub target: &'a str,
 }
 
 /// Every reference occurrence reachable from an entity's non-`rec_id` fields, as

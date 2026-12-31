@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use receptacle::declare::Entities;
+use receptacle::entity::Entities;
 use receptacle::id::Id;
 use receptacle::store::Snapshot;
 

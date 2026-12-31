@@ -12,8 +12,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use crate::declare::Entities;
-use crate::entity::{ENTITY_ID, is_reserved_time, scan_refs};
+use crate::entity::{ENTITY_ID, Entities, is_reserved_time, scan_refs};
 
 /// The field that names an entity's type, by the convention the guide teaches.
 const TYPE: &str = "type";

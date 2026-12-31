@@ -15,9 +15,9 @@
 
 use std::cmp::Ordering;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-use crate::declare::Entities;
+use crate::entity::{Entities, stored_entity};
 use crate::error::Reject;
 use crate::id::Id;
 use crate::numeric;
@@ -69,7 +69,7 @@ pub fn sort_ids(ids: &mut [&Id], store: &Entities, keys: &[SortKey]) -> Result<(
     }
 
     for id in ids.iter() {
-        let entity = entity_of(store, id);
+        let entity = stored_entity(store, id);
 
         for key in keys {
             if let Some(value) = entity.get(key.field.as_str())
@@ -91,8 +91,8 @@ pub fn sort_ids(ids: &mut [&Id], store: &Entities, keys: &[SortKey]) -> Result<(
 
 /// The comparator: every key in array order, then the ID tiebreak.
 fn compare(store: &Entities, left: &Id, right: &Id, keys: &[SortKey]) -> Ordering {
-    let left_fields = entity_of(store, left);
-    let right_fields = entity_of(store, right);
+    let left_fields = stored_entity(store, left);
+    let right_fields = stored_entity(store, right);
 
     for key in keys {
         let left_value = left_fields.get(key.field.as_str());
@@ -156,16 +156,6 @@ fn unsortable(value: &Value) -> Option<String> {
         Value::Object(_) => Some("an object".to_owned()),
         _ => None,
     }
-}
-
-/// One candidate's fields. The ids handed to [`sort_ids`] come from the same
-/// snapshot, which the shell has already validated.
-fn entity_of<'a>(store: &'a Entities, id: &Id) -> &'a Map<String, Value> {
-    store
-        .get(id)
-        .unwrap_or_else(|| panic!("sort_ids is given ids drawn from the store: {id} is absent"))
-        .as_object()
-        .unwrap_or_else(|| panic!("the snapshot is validated: {id} is not an entity object"))
 }
 
 #[cfg(test)]

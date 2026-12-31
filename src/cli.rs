@@ -21,9 +21,9 @@ use serde_json::{Value, json};
 use crate::append::{self, Addition};
 use crate::census;
 use crate::conventions;
-use crate::declare::{self, Batch, Entities};
+use crate::declare::{self, Batch};
 use crate::dsl::{self, Flags, Line};
-use crate::entity::Form;
+use crate::entity::{Entities, Form, require_entity};
 use crate::error::{Error, Reject};
 use crate::id::{HYPHEN_FREE, Id, IdSource, Occupied};
 use crate::input::{self, Action};
@@ -103,11 +103,11 @@ impl Request {
             Request::Declare(command) => store.run(&mut Stamped::new(command, now)),
             Request::Append(command) => store.run(&mut Stamped::new(command, now)),
             Request::Replace(command) => store.run(&mut Stamped::new(command, now)),
-            Request::Query(mut command) => store.run(&mut command),
-            Request::Render(mut command) => store.run(&mut command),
-            Request::Get(mut command) => store.run(&mut command),
-            Request::GetField(mut command) => store.run(&mut command),
-            Request::Census(mut command) => store.run(&mut command),
+            Request::Query(command) => store.run(&mut ReadOnly(command)),
+            Request::Render(command) => store.run(&mut ReadOnly(command)),
+            Request::Get(command) => store.run(&mut ReadOnly(command)),
+            Request::GetField(command) => store.run(&mut ReadOnly(command)),
+            Request::Census(command) => store.run(&mut ReadOnly(command)),
             Request::Delete(mut command) => store.run(&mut command),
         }
     }
@@ -229,30 +229,46 @@ impl Writer for Replace {
     }
 }
 
+/// What one read command adds to [`ReadOnly`]: its answer. It is given the entities
+/// alone, so it has no way to write.
+trait Reader {
+    /// The bytes to print for `entities`, final newline included.
+    fn answer(&self, entities: &Entities) -> Result<String, Reject>;
+}
+
+/// A reader run against a store that must exist, writing nothing.
+struct ReadOnly<R>(R);
+
+impl<R: Reader> Command for ReadOnly<R> {
+    type Value = String;
+
+    fn creates_store(&self) -> bool {
+        false
+    }
+
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Error> {
+        Ok(Computed {
+            write_set: declare::WriteSet::default(),
+            value: self.0.answer(snapshot.entities())?,
+        })
+    }
+
+    fn prepare_output(&self, value: Self::Value) -> String {
+        value
+    }
+}
+
 /// `query`: the selection pipeline, then the envelope.
 pub struct Query {
     /// The specification, parsed before any store access.
     pub spec: Spec,
 }
 
-impl Command for Query {
-    type Value = Value;
+impl Reader for Query {
+    fn answer(&self, entities: &Entities) -> Result<String, Reject> {
+        let selection = select::select(entities, &self.spec)?;
 
-    fn creates_store(&self) -> bool {
-        false
-    }
-
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
-        let selection = select::select(snapshot.entities(), &self.spec)?;
-
-        Ok(Computed {
-            write_set: declare::WriteSet::default(),
-            value: select::envelope(&selection),
-        })
-    }
-
-    fn prepare_output(&self, value: Self::Value) -> String {
-        serialise(&value)
+        Ok(serialise(&select::envelope(&selection)))
     }
 }
 
@@ -273,27 +289,14 @@ pub struct Render {
     pub format: Format,
 }
 
-impl Command for Render {
-    type Value = String;
+impl Reader for Render {
+    fn answer(&self, entities: &Entities) -> Result<String, Reject> {
+        let selection = select::select(entities, &self.spec)?;
 
-    fn creates_store(&self) -> bool {
-        false
-    }
-
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Error> {
-        let selection = select::select(snapshot.entities(), &self.spec)?;
-
-        Ok(Computed {
-            write_set: declare::WriteSet::default(),
-            value: match &self.format {
-                Format::Markdown(options) => render_markdown::render(&selection, options),
-                Format::Tsv => render_tsv::render(&selection),
-            },
+        Ok(match &self.format {
+            Format::Markdown(options) => render_markdown::render(&selection, options),
+            Format::Tsv => render_tsv::render(&selection),
         })
-    }
-
-    fn prepare_output(&self, value: Self::Value) -> String {
-        value
     }
 }
 
@@ -303,24 +306,11 @@ pub struct Get {
     pub ids: Vec<Id>,
 }
 
-impl Command for Get {
-    type Value = Value;
+impl Reader for Get {
+    fn answer(&self, entities: &Entities) -> Result<String, Reject> {
+        let selection = select::get(entities, &self.ids);
 
-    fn creates_store(&self) -> bool {
-        false
-    }
-
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
-        let selection = select::get(snapshot.entities(), &self.ids);
-
-        Ok(Computed {
-            write_set: declare::WriteSet::default(),
-            value: select::envelope(&selection),
-        })
-    }
-
-    fn prepare_output(&self, value: Self::Value) -> String {
-        serialise(&value)
+        Ok(serialise(&select::envelope(&selection)))
     }
 }
 
@@ -332,51 +322,25 @@ pub struct GetField {
     pub field: String,
 }
 
-impl Command for GetField {
-    type Value = String;
-
-    fn creates_store(&self) -> bool {
-        false
-    }
-
+impl Reader for GetField {
     /// Refuses an absent entity or field: bare text has nowhere to report one.
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<String>, Error> {
-        let entity = declare::stored_entity(snapshot.entities(), &self.id)?;
+    fn answer(&self, entities: &Entities) -> Result<String, Reject> {
+        let entity = require_entity(entities, &self.id)?;
         let value = entity.get(&self.field).ok_or_else(|| Reject::NoSuchField {
             id: self.id.to_string(),
             field: self.field.clone(),
         })?;
 
-        Ok(Computed {
-            write_set: declare::WriteSet::default(),
-            value: plain(value) + "\n",
-        })
-    }
-
-    fn prepare_output(&self, value: Self::Value) -> String {
-        value
+        Ok(plain(value) + "\n")
     }
 }
 
 /// `census`: what the whole store uses, which nothing on the line narrows (DEC-060).
 pub struct Census;
 
-impl Command for Census {
-    type Value = Value;
-
-    fn creates_store(&self) -> bool {
-        false
-    }
-
-    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
-        Ok(Computed {
-            write_set: declare::WriteSet::default(),
-            value: census::census(snapshot.entities()),
-        })
-    }
-
-    fn prepare_output(&self, value: Self::Value) -> String {
-        serialise(&value)
+impl Reader for Census {
+    fn answer(&self, entities: &Entities) -> Result<String, Reject> {
+        Ok(serialise(&census::census(entities)))
     }
 }
 
@@ -438,48 +402,8 @@ pub struct SelectionArgs {
     // silently display flags, and only a word led by a letter the verb does not
     // own stays clap's usage error that teaches `--` (DEC-037, SL-011 C6).
     tokens: Vec<String>,
-    /// The outgoing fields to traverse.
-    #[arg(long)]
-    follow: Option<String>,
-    /// The incoming fields to traverse.
-    #[arg(long)]
-    backlinks: Option<String>,
-    /// How far the traversal goes.
-    #[arg(long)]
-    depth: Option<String>,
-    /// How many entity expansions the traversal may spend.
-    #[arg(long)]
-    budget: Option<String>,
-    /// The fields to project.
-    #[arg(long)]
-    select: Option<String>,
-    /// Project `rec_id` alone.
-    #[arg(long)]
-    ids: bool,
-    /// The sort keys, each with an optional direction.
-    #[arg(long)]
-    order: Option<String>,
-    /// The result cap.
-    #[arg(long)]
-    limit: Option<String>,
-    /// Give a traversal no followed fields, for its edges.
-    #[arg(long)]
-    edges: bool,
-    /// The fields that must be present.
-    #[arg(long)]
-    has: Option<String>,
-    /// The fields that must be absent.
-    #[arg(long)]
-    missing: Option<String>,
-    /// One field and the ids it may refer to: `field=id[,id]`.
-    #[arg(long)]
-    refers: Option<String>,
-    /// Only what was updated at or after a UTC `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SSZ`.
-    #[arg(long)]
-    since: Option<String>,
-    /// The root escape for an id the grammar cannot carry bare.
-    #[arg(long)]
-    from: Option<String>,
+    #[command(flatten)]
+    flags: Flags,
     /// One JSON specification in place of the line; `-` reads stdin.
     #[arg(long, short = 'j')]
     json: Option<String>,
@@ -759,31 +683,14 @@ impl SelectionArgs {
     /// specification, so anything beside it is refused before an operand is read
     /// (DEC-044).
     fn specification(self, stdin_is_terminal: bool, stdin: &mut dyn Read) -> Result<Spec, Error> {
-        let flags = Flags {
-            follow: self.follow,
-            backlinks: self.backlinks,
-            depth: self.depth,
-            budget: self.budget,
-            select: self.select,
-            ids: self.ids,
-            order: self.order,
-            limit: self.limit,
-            edges: self.edges,
-            has: self.has,
-            missing: self.missing,
-            refers: self.refers,
-            since: self.since,
-            from: self.from,
-        };
-
         let value = match self.json {
-            Some(_) if !self.tokens.is_empty() || flags != Flags::default() => {
+            Some(_) if !self.tokens.is_empty() || self.flags != Flags::default() => {
                 return Err(Reject::JsonBesideSelection.into());
             }
             Some(json) => operand(Some(&json), stdin_is_terminal, stdin)?,
             None => dsl::compile(&Line {
                 tokens: &self.tokens,
-                flags,
+                flags: self.flags,
             })?,
         };
 

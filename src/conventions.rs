@@ -192,13 +192,23 @@ pub enum Outcome {
 /// and what reading it produced.
 #[derive(Debug, Clone)]
 pub struct Entry {
-    /// The name the entry is listed under. A loaded entry's name is the set's
-    /// own, so the file stays the authority; `None` is a name that is not text.
+    /// The name the entry is listed under, which is its file's stem and so a loaded
+    /// set's own name; `None` is a name that is not text.
     pub name: Option<String>,
     /// Where the set was read from.
     pub origin: Origin,
     /// The set, or the cause it did not load.
     pub outcome: Outcome,
+}
+
+impl Entry {
+    fn new(origin: Origin, outcome: Outcome) -> Self {
+        Entry {
+            name: stem_of(&origin.path),
+            origin,
+            outcome,
+        }
+    }
 }
 
 /// The sets compiled into this binary, in listing order: the name a caller types
@@ -223,6 +233,9 @@ fn shipped(kind: &str) -> &'static [(&'static str, &'static str)] {
     }
 }
 
+/// Why a file whose name cannot be a set's name does not load.
+const NAME_NOT_TEXT: &str = "the filename is not UTF-8 text";
+
 /// Read one set's bytes. Pure: the origin supplies the name and its layer, and
 /// nothing is read or resolved here, so the same bytes are the same set wherever
 /// they came from.
@@ -236,10 +249,7 @@ fn shipped(kind: &str) -> &'static [(&'static str, &'static str)] {
 /// for yet.
 pub fn parse(bytes: &str, origin: Origin) -> Outcome {
     let Some(name) = origin.path.file_stem().and_then(|stem| stem.to_str()) else {
-        return Outcome::Failed(Cause {
-            line: None,
-            reason: "the filename is not UTF-8 text".to_owned(),
-        });
+        return failed(NAME_NOT_TEXT);
     };
     let name = name.to_owned();
 
@@ -273,10 +283,7 @@ pub fn parse(bytes: &str, origin: Origin) -> Outcome {
     let body = body.trim_end_matches('\n').to_owned();
 
     if body.trim().is_empty() {
-        return Outcome::Failed(Cause {
-            line: None,
-            reason: "a set that says nothing is a mistake, not advice".to_owned(),
-        });
+        return failed("a set that says nothing is a mistake, not advice");
     }
 
     let title = body
@@ -385,22 +392,13 @@ fn binary_layer(kind: &str) -> Vec<Entry> {
                 path: PathBuf::from(format!("conventions/{name}.md")),
             };
 
-            match parse(bytes, origin.clone()) {
-                Outcome::Loaded(mut set) => {
-                    set.version = Some(env!("CARGO_PKG_VERSION").to_owned());
+            let mut outcome = parse(bytes, origin.clone());
 
-                    Entry {
-                        name: Some(set.name.clone()),
-                        origin,
-                        outcome: Outcome::Loaded(set),
-                    }
-                }
-                Outcome::Failed(cause) => Entry {
-                    name: Some((*name).to_owned()),
-                    origin,
-                    outcome: Outcome::Failed(cause),
-                },
+            if let Outcome::Loaded(set) = &mut outcome {
+                set.version = Some(env!("CARGO_PKG_VERSION").to_owned());
             }
+
+            Entry::new(origin, outcome)
         })
         .collect()
 }
@@ -430,8 +428,9 @@ fn binary_layer(kind: &str) -> Vec<Entry> {
 /// carries the operating system's own reason and arrives before any listing is
 /// rendered.
 ///
-/// Nothing in it is specific to the `conventions` kind: the kind is a parameter,
-/// so the same loader reads every kind from every layer.
+/// The kind chooses the directories and the shipped sets, and nothing else:
+/// [`read_layer`] reads `.md` files and parses each as a conventions set, whatever the
+/// kind. A kind with another file format needs a reader of its own (IMP-021).
 pub fn load(roots: &Roots, kind: &str) -> Result<Vec<Entry>, Error> {
     let mut entries = read_layer(Layer::Project, kind, roots.project.join(kind))?;
     sort_layer(&mut entries);
@@ -465,6 +464,15 @@ pub fn set_in_force<'a>(entries: &'a [Entry], name: &str) -> Option<&'a Entry> {
         .find(|entry| entry.name.as_deref() == Some(name))
 }
 
+/// Whether another of `entries` is in force under `entry`'s name.
+fn is_shadowed(entries: &[Entry], entry: &Entry) -> bool {
+    entry
+        .name
+        .as_deref()
+        .and_then(|name| set_in_force(entries, name))
+        .is_some_and(|in_force| !std::ptr::eq(in_force, entry))
+}
+
 /// The name an entry is listed under: the path's stem, or `None` when the
 /// filename is not UTF-8 text.
 fn stem_of(path: &Path) -> Option<String> {
@@ -473,26 +481,42 @@ fn stem_of(path: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// A row that did not load, named by its path's own stem.
-fn failed_row(layer: Layer, path: PathBuf, line: Option<usize>, reason: String) -> Entry {
-    Entry {
-        name: stem_of(&path),
-        origin: Origin { layer, path },
-        outcome: Outcome::Failed(Cause { line, reason }),
-    }
+/// The outcome of bytes that are not a set, when no one line is at fault.
+fn failed(reason: impl Into<String>) -> Outcome {
+    Outcome::Failed(Cause {
+        line: None,
+        reason: reason.into(),
+    })
 }
 
-/// A candidate the filesystem would not hand over: §3's "cannot be opened or
-/// read" row, carrying the operating system's own words after the path the layer
-/// spells.
+/// The outcome of a candidate the filesystem would not hand over: §3's "cannot be
+/// opened or read" row, carrying the operating system's own words after the path the
+/// layer spells.
 ///
 /// Two failures below the candidate filter are this one row — the metadata a
 /// dangling symlink has none of, and the bytes a file that opens will not yield —
 /// so the sentence has one source and neither branch can drift from the other.
-fn unreadable_row(layer: Layer, path: PathBuf, source: &std::io::Error) -> Entry {
-    let reason = format!("{} could not be read: {source}", path.display());
+fn unreadable(path: &Path, source: &std::io::Error) -> Outcome {
+    failed(format!("{} could not be read: {source}", path.display()))
+}
 
-    failed_row(layer, path, None, reason)
+/// Read the candidate file at `origin`.
+fn read_set(origin: &Origin) -> Outcome {
+    let path = &origin.path;
+
+    // A filename that is not UTF-8 text has no name to list the entry under. That is
+    // decided before the read, so valid contents cannot rescue the file.
+    if stem_of(path).is_none() {
+        return failed(NAME_NOT_TEXT);
+    }
+
+    // §3 fixes the sentence for bytes that are not text, so the decoder's own message
+    // (`Utf8Error`) is deliberately discarded here.
+    match std::fs::read(path).map(String::from_utf8) {
+        Ok(Ok(text)) => parse(&text, origin.clone()),
+        Ok(Err(_)) => failed(format!("the file is not UTF-8 text: {}", path.display())),
+        Err(source) => unreadable(path, &source),
+    }
 }
 
 /// Read one layer's `<root>/<kind>` directory into entries, in no order of its
@@ -517,18 +541,8 @@ fn read_layer(layer: Layer, kind: &str, directory: PathBuf) -> Result<Vec<Entry>
         Ok(reading) => reading,
         Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(source) => {
-            // `StoreError::FileSystem.step` is a `&'static str` and the kind is a
-            // runtime parameter, so the sentence is built here rather than
-            // spelled as a literal that would be false for a second kind. The
-            // leak is bounded: one allocation per refused load, and a refusal
-            // ends the invocation, so the count is the number of failing loads
-            // this process performs. A third site needing this shape should take
-            // `Cow<'static, str>` rather than leak again.
-            let step: &'static str =
-                Box::leak(format!("reading the {kind} layer").into_boxed_str());
-
             return Err(StoreError::FileSystem {
-                step,
+                step: format!("reading the {kind} layer").into(),
                 path: directory,
                 source,
             }
@@ -563,72 +577,16 @@ fn read_layer(layer: Layer, kind: &str, directory: PathBuf) -> Result<Vec<Entry>
         // failure table has "cannot be opened or read" as a reasoned row, and a
         // dangling symlink is the only portable fixture for that byte-level
         // class (a mode-000 file cannot fail its read as root).
-        let metadata = match std::fs::metadata(&path) {
-            Ok(metadata) => metadata,
-            Err(source) => {
-                entries.push(unreadable_row(layer, path, &source));
+        let metadata = std::fs::metadata(&path);
+        let origin = Origin { layer, path };
 
-                continue;
-            }
-        };
-        if !metadata.is_file() {
-            continue;
-        }
-
-        let origin = Origin {
-            layer,
-            path: path.clone(),
+        let outcome = match metadata {
+            Ok(metadata) if !metadata.is_file() => continue,
+            Ok(_) => read_set(&origin),
+            Err(source) => unreadable(&origin.path, &source),
         };
 
-        // A filename that is not UTF-8 text has no name to list the entry under.
-        // The row is decided here, before the read, so valid contents cannot
-        // rescue it.
-        if path.file_stem().and_then(|stem| stem.to_str()).is_none() {
-            entries.push(failed_row(
-                layer,
-                path,
-                None,
-                "the filename is not UTF-8 text".to_owned(),
-            ));
-
-            continue;
-        }
-
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(source) => {
-                entries.push(unreadable_row(layer, path, &source));
-
-                continue;
-            }
-        };
-
-        // §3 fixes this sentence, so the decoder's own message (`Utf8Error`) is
-        // deliberately discarded here.
-        let text = match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(_) => {
-                let reason = format!("the file is not UTF-8 text: {}", path.display());
-                entries.push(failed_row(layer, path, None, reason));
-
-                continue;
-            }
-        };
-
-        let outcome = parse(&text, origin.clone());
-
-        // A loaded set is named by the set itself, so the file stays the
-        // authority; a failed file is still listed under its own stem.
-        let name = match &outcome {
-            Outcome::Loaded(set) => Some(set.name.clone()),
-            Outcome::Failed(_) => stem_of(&path),
-        };
-
-        entries.push(Entry {
-            name,
-            origin,
-            outcome,
-        });
+        entries.push(Entry::new(origin, outcome));
     }
 
     Ok(entries)
@@ -671,7 +629,7 @@ fn sort_layer(entries: &mut [Entry]) {
 /// 1. `did not load: <reason>` when the entry failed. It **wins over the shadow**:
 ///    a broken file behind a working one states why it is broken, because that is
 ///    what the reader can act on, and the demotion is not the whole story.
-/// 2. `shadowed` when the entry loaded but an *earlier* one carries its name.
+/// 2. `shadowed` when the entry loaded but another is [`set_in_force`] under its name.
 ///    Shadowing is positional, not a parse outcome: entries arrive nearest layer
 ///    first, so an earlier same-named entry means a nearer layer holds the name —
 ///    and the binary row is not exempt, because the rule is about position and
@@ -684,23 +642,14 @@ fn sort_layer(entries: &mut [Entry]) {
 pub fn listing(entries: &[Entry]) -> String {
     let mut listing = String::new();
 
-    for (position, entry) in entries.iter().enumerate() {
+    for entry in entries {
         let name = entry.name.as_deref().unwrap_or("<not UTF-8>");
         let layer = entry.origin.layer;
 
         let verdict = match &entry.outcome {
             Outcome::Failed(cause) => format!("did not load: {}", cause.reason),
-            Outcome::Loaded(set) => {
-                let shadowed = entries[..position]
-                    .iter()
-                    .any(|earlier| earlier.name.is_some() && earlier.name == entry.name);
-
-                if shadowed {
-                    "shadowed".to_owned()
-                } else {
-                    set.summary.clone().unwrap_or_else(|| "-".to_owned())
-                }
-            }
+            Outcome::Loaded(_) if is_shadowed(entries, entry) => "shadowed".to_owned(),
+            Outcome::Loaded(set) => set.summary.clone().unwrap_or_else(|| "-".to_owned()),
         };
 
         listing.push_str(&format!(
@@ -755,9 +704,7 @@ pub fn resolve(name: Option<&str>, format: Option<&str>) -> Result<Ask, Reject> 
             Some(found) => Ok(Ask::Seed {
                 name: found.to_owned(),
             }),
-            None => Err(Reject::InvalidUsage {
-                message: needs_a_name(),
-            }),
+            None => Err(Reject::UnnamedConvention),
         },
         Some(other) => Err(Reject::UnknownConventionFormat {
             format: other.to_owned(),
@@ -849,8 +796,8 @@ fn set_named(entries: &[Entry], found: &str) -> Result<Set, Error> {
     match &entry.outcome {
         Outcome::Loaded(set) => Ok(set.clone()),
         Outcome::Failed(cause) => Err(StoreError::ArtefactNotLoaded {
-            origin: entry.origin.clone(),
-            cause: cause.clone(),
+            path: entry.origin.path.clone(),
+            reason: cause.reason.clone(),
         }
         .into()),
     }
@@ -882,14 +829,6 @@ fn clauses(entries: &[Entry]) -> Vec<String> {
             Some(clause)
         })
         .collect()
-}
-
-/// The usage diagnostic `--format json` with no name carries.
-fn needs_a_name() -> String {
-    format!(
-        "receptacle: conventions --format {FORMAT_JSON} needs a set name, because the listing is a \
-         list and not a declaration; use `receptacle conventions <name> --format {FORMAT_JSON}`\n"
-    )
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@
 
 use std::fs;
 
-use receptacle::declare::Entities;
+use receptacle::entity::Entities;
 use receptacle::id::Id;
 use receptacle::select::{envelope, get, select};
 use receptacle::spec;

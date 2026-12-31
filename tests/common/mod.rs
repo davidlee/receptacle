@@ -17,8 +17,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::collections::{BTreeMap, BTreeSet};
 
 use receptacle::cli::{self, Invocation};
-use receptacle::declare::Entities;
-use receptacle::entity::{Form, serialise};
+use receptacle::entity::{Entities, Form, serialise};
 use receptacle::id::Id;
 use receptacle::spec;
 use receptacle::store::index::Index;

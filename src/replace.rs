@@ -6,8 +6,8 @@
 
 use serde_json::{Map, Value};
 
-use crate::declare::{Batch, Entities, stored_entity};
-use crate::entity::{Decl, ENTITY_ID, refuse_reserved_time};
+use crate::declare::Batch;
+use crate::entity::{Decl, ENTITY_ID, Entities, refuse_reserved_time, require_entity};
 use crate::error::Reject;
 use crate::id::Id;
 
@@ -58,7 +58,7 @@ impl Replace {
 
     /// The declaration this replace amounts to against `store`.
     pub fn declaration(&self, store: &Entities) -> Result<Batch, Reject> {
-        let value = stored_entity(store, &self.id)?
+        let value = require_entity(store, &self.id)?
             .get(&self.field)
             .ok_or_else(|| Reject::NoSuchField {
                 id: self.id.to_string(),

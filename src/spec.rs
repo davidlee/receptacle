@@ -32,7 +32,7 @@ use crate::error::Reject;
 use crate::fields::Fields;
 use crate::id::Id;
 use crate::order::{Direction, SortKey};
-use crate::predicate::{self, Predicate};
+use crate::predicate::{self, Predicate, invalid};
 
 /// The result cap when a specification supplies none (§6.2).
 pub const DEFAULT_LIMIT: u64 = 100;
@@ -267,13 +267,6 @@ fn parse_depth(value: &Value) -> Result<u64, Reject> {
 /// Parses `edges`: a boolean asking for the induced edge set, and nothing else.
 fn parse_edges(value: &Value) -> Result<bool, Reject> {
     value.as_bool().ok_or_else(|| invalid("edges", "a boolean"))
-}
-
-fn invalid(key: &str, expected: &str) -> Reject {
-    Reject::InvalidSpecificationValue {
-        key: key.to_owned(),
-        expected: expected.to_owned(),
-    }
 }
 
 #[cfg(test)]

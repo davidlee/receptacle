@@ -39,35 +39,51 @@ pub struct Line<'a> {
 /// The numeric and enumeration flags arrive as text, so that no numeric refusal is
 /// clap's: with a direction present, `--depth abc` and `--depth=-1` reach the same
 /// specification message, and `--limit all` reaches the front-end's own.
-#[derive(Clone, Debug, Default, PartialEq)]
+///
+/// Each field's comment is its line in `--help`.
+#[derive(Clone, Debug, Default, PartialEq, clap::Args)]
 pub struct Flags {
-    /// `--follow`: the outgoing fields to traverse.
+    /// The outgoing fields to traverse.
+    #[arg(long)]
     pub follow: Option<String>,
-    /// `--backlinks`: the incoming fields to traverse.
+    /// The incoming fields to traverse.
+    #[arg(long)]
     pub backlinks: Option<String>,
-    /// `--depth`: how far the traversal goes.
+    /// How far the traversal goes.
+    #[arg(long)]
     pub depth: Option<String>,
-    /// `--budget`: how many entity expansions the traversal may spend.
+    /// How many entity expansions the traversal may spend.
+    #[arg(long)]
     pub budget: Option<String>,
-    /// `--select`: the fields to project.
+    /// The fields to project.
+    #[arg(long)]
     pub select: Option<String>,
-    /// `--ids`: project `rec_id` alone, which is `select: ["rec_id"]`.
+    /// Project `rec_id` alone.
+    #[arg(long)]
     pub ids: bool,
-    /// `--order`: the sort keys, each with an optional direction.
+    /// The sort keys, each with an optional direction.
+    #[arg(long)]
     pub order: Option<String>,
-    /// `--limit`: the result cap.
+    /// The result cap.
+    #[arg(long)]
     pub limit: Option<String>,
-    /// `--edges`: supply a traversal with no followed fields, for its edges.
+    /// Give a traversal no followed fields, for its edges.
+    #[arg(long)]
     pub edges: bool,
-    /// `--has`: the fields that must be present, which is `$exists: true`.
+    /// The fields that must be present.
+    #[arg(long)]
     pub has: Option<String>,
-    /// `--missing`: the fields that must be absent, which is `$exists: false`.
+    /// The fields that must be absent.
+    #[arg(long)]
     pub missing: Option<String>,
-    /// `--refers`: one field and the ids it may refer to, which is `$refers`.
+    /// One field and the ids it may refer to: `field=id[,id]`.
+    #[arg(long)]
     pub refers: Option<String>,
-    /// `--since`: the earliest update time wanted, which is `$gte` on `rec_updated`.
+    /// Only what was updated at or after a UTC `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SSZ`.
+    #[arg(long)]
     pub since: Option<String>,
-    /// `--from`: the root escape for an id the grammar cannot carry bare.
+    /// The root escape for an id the grammar cannot carry bare.
+    #[arg(long)]
     pub from: Option<String>,
 }
 
@@ -283,7 +299,7 @@ fn value(raw: &str) -> Result<Value, Reject> {
 ///
 /// `predicate`'s `Operator` lists the JSON names the language defines. This table is
 /// separate on purpose: its spellings are the short form's own vocabulary, and the
-/// JSON names are what it emits (IMP-016). A sixth operator joins `Operator` first,
+/// JSON names are what it emits (IMP-016). A new operator joins `Operator` first,
 /// and this table only if the short form spells it.
 const OPERATORS: [(&str, &str); 3] = [("!=", "$ne"), ("=", "$eq"), ("~", "$contains")];
 

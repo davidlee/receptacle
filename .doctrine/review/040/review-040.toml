@@ -541,7 +541,7 @@ Differs from the proposed repair: `unsafe_basename` covers index.json, and `Mani
 
 [[finding]]
 id = "F-15"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "The snapshot type and its lookup belong with the entity; they sit in the write algebra, and the lookup has five versions"
 detail = """
@@ -557,14 +557,28 @@ detail = """
   (append.rs:43, replace.rs:34).
 - Not included: moving `Op`, `Decl` and `extract` to `declare` (see section 2).
 - Status: verified by execution (step E; the optional part by reading)"""
+disposition = "fix-now"
+response = """
+`Entities`, `require_entity` (refuses) and `stored_entity` (panics) are in src/entity.rs; the other lookups are gone, and no read module imports `declare`. `select::retain` now panics on an id missing from the store, as its neighbours do; no command can reach that. The optional parts are not done: each helper would take about as many lines as it saves.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+`Entities`, `require_entity` (refuses) and `stored_entity` (panics) are in src/entity.rs; the other lookups are gone, and no read module imports `declare`. `select::retain` now panics on an id missing from the store, as its neighbours do; no command can reach that. The optional parts are not done: each helper would take about as many lines as it saves.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
+
 [[finding]]
 id = "F-16"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "A reference triple should be a value with one JSON form; the rule for returned edges exists only as JSON"
 detail = """
@@ -581,14 +595,28 @@ detail = """
   again, which copies every returned entity a second time. Insert that array directly.
 - Leave moving the envelope to its own file until IMP-009 starts.
 - Status: verified by execution (step H); the extra copy by reading"""
+disposition = "fix-now"
+response = """
+`entity::Reference` is the one triple, for dangling references and edges; `edges` returns `Vec<Reference>`, `Id` serialises, and the small replies use `json!`. `objects` and `previous` are inserted directly, so no entity is copied twice. serde's derive feature is on; Cargo.lock is unchanged.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+`entity::Reference` is the one triple, for dangling references and edges; `edges` returns `Vec<Reference>`, `Id` serialises, and the small replies use `json!`. `objects` and `previous` are inserted directly, so no entity is copied twice. serde's derive feature is on; Cargo.lock is unchanged.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
+
 [[finding]]
 id = "F-17"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "A read command should be unable to write; five promise it by hand"
 detail = """
@@ -603,14 +631,28 @@ detail = """
   is useful); moving `compact` into `Stamped` (the value would have to travel in `Request` instead); a
   separate `command.rs` (optional, and no planned change needs it).
 - Status: verified by execution (step D). The saving is half DUP's estimate."""
+disposition = "fix-now"
+response = """
+The five read commands implement `Reader`, which is given the entities alone and returns text, behind one `ReadOnly` adapter. It returns `Result<String, Reject>` and not `Error`, because a read raises nothing else.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+The five read commands implement `Reader`, which is given the entities alone and returns text, behind one `ReadOnly` adapter. It returns `Result<String, Reject>` and not `Error`, because a read raises nothing else.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
+
 [[finding]]
 id = "F-18"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "The short form's 14 flags should be declared once"
 detail = """
@@ -624,10 +666,22 @@ detail = """
 - Repair: derive `clap::Args` on `Flags`, flatten it, and move the help sentences with it. `q --help` and
   `r --help` are then byte-identical to v0.6.4.
 - Status: verified by execution (step G), including the suites DUP had not run"""
+disposition = "fix-now"
+response = """
+`dsl::Flags` derives `clap::Args` and is flattened into `SelectionArgs`, so a flag is declared once. `q --help` and `r --help` are byte-identical.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+`dsl::Flags` derives `clap::Args` and is flattened into `SelectionArgs`, so a flag is declared once. `q --help` and `r --help` are byte-identical.
+"""
 
 [[finding]]
 id = "F-19"
@@ -819,7 +873,7 @@ docs/store-format.md, Portability, says that `lock` is the one entry opened thro
 
 [[finding]]
 id = "F-26"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "The walk keeps state twice"
 detail = """
@@ -827,14 +881,28 @@ detail = """
 - Repair: `Walker` holds a `Walk`; drop `seen`, because `depths` has the same keys; drop `asked`, because
   `Fields::parse` already removes duplicates.
 - Status: verified by execution (step I)"""
+disposition = "fix-now"
+response = """
+`Walker` holds a `Walk`; `seen` is gone, because `depths` has the same keys. `asked` went in step 2.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+`Walker` holds a `Walk`; `seen` is gone, because `depths` has the same keys. `asked` went in step 2.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
+
 [[finding]]
 id = "F-27"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "`StoreError` carries more than it uses, and a leak works around its `step` type"
 detail = """
@@ -846,14 +914,28 @@ detail = """
 - Repair: `ArtefactNotLoaded { path, reason }`, and `Cow<'static, str>` for `step`. SL-008's design named the
   `Origin`/`Cause` fields; that slice is finished and no decision record requires them.
 - Status: verified by execution (step F)"""
+disposition = "fix-now"
+response = """
+`ArtefactNotLoaded { path, reason }`; `step` is `Cow<'static, str>`, so the leak is gone.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+`ArtefactNotLoaded { path, reason }`; `step` is `Cow<'static, str>`, so the leak is gone.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
+
 [[finding]]
 id = "F-28"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "Three statements in the conventions loader are not true of the code"
 detail = """
@@ -866,14 +948,28 @@ detail = """
 - Repair: correct the first comment. Compute `shadowed` by asking `set_in_force`. Simplify `Entry` building
   (step J). Give the missing-name refusal its own `Reject` variant. Extract the generic loader with IMP-021.
 - Status: verified by execution (step J); the refusal variant by reading"""
+disposition = "fix-now"
+response = """
+The comment on `load` says what is specific to conventions; shadowing asks `set_in_force`; entries are built in one place; the missing-name refusal is `Reject::UnnamedConvention`, with the same text. The generic loader is left to IMP-021.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+The comment on `load` says what is specific to conventions; shadowing asks `set_in_force`; entries are built in one place; the missing-name refusal is `Reject::UnnamedConvention`, with the same text. The generic loader is left to IMP-021.
+No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
+"""
+
 [[finding]]
 id = "F-29"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "Out-of-date text and small leftovers"
 detail = """
@@ -884,10 +980,22 @@ detail = """
 - `completeness_notice` lives in the Markdown renderer and TSV imports it. Move it when IMP-002 adds a third
   format, not before.
 - Status: verified by reading; the `learn` line by execution"""
+disposition = "fix-now"
+response = """
+Corrected: `rec_id` for `id` in journal.rs, select.rs and predicate.rs, "a new operator" in dsl.rs, the comment in render_markdown.rs, and the second `invalid`. The guide's "in 0.2" line was already gone. The always-true condition no longer exists: F-5 made it a lookup that supplies the advice. `completeness_notice` is not moved, as the finding says.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+Corrected: `rec_id` for `id` in journal.rs, select.rs and predicate.rs, "a new operator" in dsl.rs, the comment in render_markdown.rs, and the second `invalid`. The guide's "in 0.2" line was already gone. The always-true condition no longer exists: F-5 made it a lookup that supplies the advice. `completeness_notice` is not moved, as the finding says.
+"""
 
 [[finding]]
 id = "F-30"

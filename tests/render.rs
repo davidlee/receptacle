@@ -8,7 +8,7 @@
 //! here read the document's first block rather than searching for the notice
 //! somewhere in the bytes.
 
-use receptacle::declare::Entities;
+use receptacle::entity::Entities;
 use receptacle::render_markdown::{Options, render};
 use receptacle::select::{Selection, select};
 use receptacle::spec;

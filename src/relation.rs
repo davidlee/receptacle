@@ -9,8 +9,7 @@
 //! References are read only through [`scan_refs`], as a walk reads them. No budget
 //! applies, so an answer of "none" is complete.
 
-use crate::declare::Entities;
-use crate::entity::scan_refs;
+use crate::entity::{Entities, scan_refs};
 use crate::predicate::{Direction, Ids, Neighbour, Predicate};
 
 /// `predicate` with each `$some` clause replaced by the ids it holds of in `store`.

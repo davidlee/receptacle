@@ -6,7 +6,7 @@
 //! The predicate language is one language, so only what depends on the key is
 //! repeated here.
 
-use receptacle::declare::Entities;
+use receptacle::entity::Entities;
 use receptacle::select::{envelope, select};
 use serde_json::{Value, json};
 

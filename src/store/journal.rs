@@ -276,7 +276,7 @@ fn entity_id(entity: &Value) -> Result<Id, StoreError> {
         .get(ENTITY_ID)
         .and_then(Value::as_str)
         .map(Id::new)
-        .ok_or_else(|| invalid("a put entity names no string `id`"))
+        .ok_or_else(|| invalid("a put entity names no string `rec_id`"))
 }
 
 /// The basename a new entity is filed under: its own id's when the id is plain and
@@ -704,8 +704,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::declare::Entities;
-    use crate::entity::{Form, serialise};
+    use crate::entity::{Entities, Form, serialise};
     use crate::store::Snapshot;
 
     /// A scratch directory holding one empty store directory.

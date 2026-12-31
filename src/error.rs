@@ -1,11 +1,10 @@
 //! The failures a command can report, and the one mapping from them to the two
 //! failing exit classes.
 
+use std::borrow::Cow;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
-
-use crate::conventions::{Cause, Origin};
 
 /// The brief's success code.
 pub const SUCCESS: u8 = 0;
@@ -307,6 +306,9 @@ pub enum Reject {
         /// The guide's headings, in order.
         sections: Vec<&'static str>,
     },
+    /// `conventions --format json` was given no set name: the listing is a list, and a
+    /// list is not a declaration (§9.1).
+    UnnamedConvention,
     /// `conventions --format` takes `text` and `json` only (§9.1).
     UnknownConventionFormat {
         /// The format's name.
@@ -323,7 +325,7 @@ pub enum StoreError {
         /// The boundary the failing step belongs to, as registered in
         /// [`crate::store::boundary`], the store operation that failed, or the layer
         /// read that failed (`reading the conventions layer`).
-        step: &'static str,
+        step: Cow<'static, str>,
         /// The path the step was working on.
         path: PathBuf,
         /// What the operating system reported.
@@ -409,10 +411,13 @@ pub enum StoreError {
         attempts: usize,
     },
     /// A conventions set did not load: a frontmatter refusal, a body that says
-    /// nothing, or a file that is not a set. The origin and the cause travel with
-    /// it, so no diagnostic re-parses a message to find out where a file went wrong
-    /// and none of them claims a store.
-    ArtefactNotLoaded { origin: Origin, cause: Cause },
+    /// nothing, or a file that is not a set. The diagnostic claims no store.
+    ArtefactNotLoaded {
+        /// The set's file.
+        path: PathBuf,
+        /// Why it did not load.
+        reason: String,
+    },
 }
 
 /// Everything a command can fail with: three variants in two exit classes. A
@@ -658,6 +663,11 @@ impl fmt::Display for Reject {
                 "unknown guide section {found}; the sections are: {}",
                 sections.join("; ")
             ),
+            Reject::UnnamedConvention => write!(
+                formatter,
+                "conventions --format json needs a set name, because the listing is a list \
+                 and not a declaration; use `receptacle conventions <name> --format json`"
+            ),
             Reject::UnknownConventionFormat { format } => write!(
                 formatter,
                 "unknown --format {format} for conventions, which writes text or json"
@@ -724,12 +734,9 @@ impl fmt::Display for StoreError {
                 "could not find a free entity file name in {attempts} draws: every candidate \
                  was already claimed"
             ),
-            StoreError::ArtefactNotLoaded { origin, cause } => write!(
-                formatter,
-                "{} did not load: {}",
-                origin.path.display(),
-                cause.reason
-            ),
+            StoreError::ArtefactNotLoaded { path, reason } => {
+                write!(formatter, "{} did not load: {reason}", path.display())
+            }
         }
     }
 }
@@ -750,11 +757,10 @@ impl fmt::Display for Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::conventions::Layer;
 
     fn sample_store_failure() -> StoreError {
         StoreError::FileSystem {
-            step: "staged_put_synced",
+            step: "staged_put_synced".into(),
             path: PathBuf::from(".receptacle/journal.prepare/Ab3.json"),
             source: io::Error::other("no space left on device"),
         }
@@ -776,16 +782,10 @@ mod tests {
     /// A conventions set that did not load, at a project-layer path.
     fn sample_artefact_not_loaded() -> StoreError {
         StoreError::ArtefactNotLoaded {
-            origin: Origin {
-                layer: Layer::Project,
-                path: PathBuf::from(ARTEFACT_PATH),
-            },
-            cause: Cause {
-                line: Some(2),
-                reason: "frontmatter line 2 declares `title`, but the title is the file's first \
-                         `# ` heading"
-                    .to_owned(),
-            },
+            path: PathBuf::from(ARTEFACT_PATH),
+            reason: "frontmatter line 2 declares `title`, but the title is the file's first \
+                     `# ` heading"
+                .to_owned(),
         }
     }
 

@@ -263,7 +263,7 @@ pub(crate) fn completeness_notice(selection: &Selection<'_>) -> Option<String> {
     if selection.truncated {
         // `select` sets `truncated` and its reasons together, so a truncated
         // selection always says why rows were omitted. A hand-built one that
-        // does not is the same precondition breach `project_one` reports.
+        // does not is the same precondition breach `Selection::entity` reports.
         assert!(
             !selection.reasons.is_empty(),
             "a truncated selection names why rows were omitted"
@@ -313,7 +313,7 @@ mod tests {
 
     use serde_json::json;
 
-    use crate::declare::Entities;
+    use crate::entity::Entities;
     use crate::select::{get, select};
     use crate::spec;
 

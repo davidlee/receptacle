@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use receptacle::declare::Entities;
+use receptacle::entity::Entities;
 use receptacle::id::Id;
 use receptacle::select::{Selection, envelope, get, project, select};
 use receptacle::spec;

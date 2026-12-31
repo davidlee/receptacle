@@ -414,7 +414,8 @@ fn unknown(operator: &str) -> Reject {
     }
 }
 
-fn invalid(key: &str, expected: &str) -> Reject {
+/// The refusal of a specification value that is not `expected`.
+pub(crate) fn invalid(key: &str, expected: &str) -> Reject {
     Reject::InvalidSpecificationValue {
         key: key.to_owned(),
         expected: expected.to_owned(),
@@ -601,7 +602,7 @@ impl<S> Predicate<S> {
 }
 
 impl Predicate<Ids<'_>> {
-    /// Whether `entity` — one full stored entity, `id` included — satisfies this
+    /// Whether `entity` — one full stored entity, `rec_id` included — satisfies this
     /// predicate (§6.3).
     ///
     /// A non-object entity is treated as carrying no field at all, so every
@@ -1400,7 +1401,7 @@ mod tests {
 #[cfg(test)]
 mod properties {
     use super::*;
-    use crate::declare::Entities;
+    use crate::entity::Entities;
     use crate::id::Id;
     use crate::relation;
     use proptest::prelude::*;

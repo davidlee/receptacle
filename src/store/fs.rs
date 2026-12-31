@@ -22,7 +22,7 @@ pub fn step(
     action: impl FnOnce() -> io::Result<()>,
 ) -> Result<(), StoreError> {
     let failure = |source| StoreError::FileSystem {
-        step: at.as_str(),
+        step: at.as_str().into(),
         path: path.to_path_buf(),
         source,
     };

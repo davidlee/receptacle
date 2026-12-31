@@ -184,7 +184,7 @@ fn resolved(directory: PathBuf) -> Result<PathBuf, StoreError> {
             false => Err(io::ErrorKind::NotADirectory.into()),
         })
         .map_err(|source| StoreError::FileSystem {
-            step: "start_directory",
+            step: "start_directory".into(),
             path: directory,
             source,
         })
@@ -193,7 +193,7 @@ fn resolved(directory: PathBuf) -> Result<PathBuf, StoreError> {
 /// The process's own current directory.
 fn current_directory() -> Result<PathBuf, StoreError> {
     std::env::current_dir().map_err(|source| StoreError::FileSystem {
-        step: "current_directory",
+        step: "current_directory".into(),
         path: PathBuf::from("."),
         source,
     })

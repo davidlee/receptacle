@@ -25,12 +25,11 @@
 //! Nothing here touches the filesystem: the envelope is a pure function of a
 //! selection, so query and get tests need no store on disk.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
-use crate::declare::Entities;
-use crate::entity::{ENTITY_ID, is_reserved_time, scan_refs};
+use crate::entity::{ENTITY_ID, Entities, Reference, is_reserved_time, scan_refs, stored_entity};
 use crate::error::Reject;
 use crate::fields::Fields;
 use crate::id::Id;
@@ -82,12 +81,9 @@ impl<'a> Selection<'a> {
 
     /// The full stored entity behind one of the selection's ids.
     pub fn entity(&self, id: &Id) -> &'a Map<String, Value> {
-        self.store
-            .get(id)
-            .and_then(Value::as_object)
-            .unwrap_or_else(|| {
-                panic!("a selection's ids come from its store, and its entities are objects: {id}")
-            })
+        stored_entity(self.store, id)
+            .as_object()
+            .expect("the snapshot is validated: an entity is an object")
     }
 }
 
@@ -274,13 +270,13 @@ fn retain(ids: &mut Vec<&Id>, store: &Entities, predicate: Option<&Predicate>) {
     if let Some(predicate) = predicate {
         let predicate = relation::resolve(predicate, store);
 
-        ids.retain(|id| store.get(*id).is_some_and(|entity| predicate.holds(entity)));
+        ids.retain(|id| predicate.holds(stored_entity(store, id)));
     }
 }
 
 /// Projects each selected entity to a flat, field-filtered object.
 ///
-/// `id` is present whatever `select` says, a selected field the entity lacks is
+/// `rec_id` is present whatever `select` says, a selected field the entity lacks is
 /// omitted rather than nulled, and a referenced entity is never inlined. The
 /// objects are ordinary values: the canonical key order is applied at the byte
 /// boundary, so the `select` set cannot influence it.
@@ -310,76 +306,52 @@ fn project_one(selection: &Selection<'_>, id: &Id) -> Value {
 /// The five 0.1 members are always there; `traversal` is the one conditional
 /// member, present exactly when the selection came from a walk (§8.1).
 pub fn envelope(selection: &Selection<'_>) -> Value {
-    let mut members = Map::from_iter([
-        ("objects".to_owned(), Value::Array(project(selection))),
-        ("missing".to_owned(), id_list(&selection.missing)),
-        // Structurally empty without a walk, so widening it in 0.2 changed the
-        // content and never the shape.
-        ("dangling".to_owned(), dangling(selection)),
-        ("truncated".to_owned(), Value::Bool(selection.truncated)),
-        (
-            "truncation_reasons".to_owned(),
-            Value::Array(
-                selection
-                    .reasons
-                    .iter()
-                    .map(|reason| Value::String(reason.as_str().to_owned()))
-                    .collect(),
-            ),
-        ),
-    ]);
+    let reasons: Vec<&str> = selection
+        .reasons
+        .iter()
+        .map(|reason| reason.as_str())
+        .collect();
+    // Empty without a walk, so the member is always there.
+    let dangling = selection
+        .walk
+        .as_ref()
+        .map_or(&[][..], |walk| &walk.dangling);
 
-    if let Some(traversal) = traversal(selection) {
-        members.insert("traversal".to_owned(), traversal);
+    let mut envelope = json!({
+        "missing": selection.missing,
+        "dangling": dangling,
+        "truncated": selection.truncated,
+        "truncation_reasons": reasons,
+    });
+
+    // Inside `json!` every returned entity would be copied a second time.
+    envelope["objects"] = Value::Array(project(selection));
+
+    if let Some(walk) = &selection.walk {
+        envelope["traversal"] = traversal(selection, walk);
     }
 
-    Value::Object(members)
+    envelope
 }
 
-/// The walk's diagnostics: one triple per requested-field reference to an
-/// entity the store does not hold, in encounter order; `[]` when no walk ran.
-fn dangling(selection: &Selection<'_>) -> Value {
-    let Some(walk) = &selection.walk else {
-        return Value::Array(Vec::new());
-    };
-
-    Value::Array(
-        walk.dangling
-            .iter()
-            .map(|found| {
-                Value::Object(Map::from_iter([
-                    (
-                        "source".to_owned(),
-                        Value::String(found.source.as_str().to_owned()),
-                    ),
-                    ("field".to_owned(), Value::String(found.field.to_owned())),
-                    ("target".to_owned(), Value::String(found.target.to_owned())),
-                ]))
-            })
-            .collect(),
-    )
-}
-
-/// The conditional `traversal` member: `None` exactly when the request started
-/// no walk, which is why `get`, a from/select/order/limit query, a depth-only
-/// query and a budget-only query all keep the five 0.1 keys (§8.1).
+/// The conditional `traversal` member, present exactly when the request started a
+/// walk, which is why `get`, a from/select/order/limit query, a depth-only query and a
+/// budget-only query all keep the five 0.1 keys (§8.1).
 ///
 /// Its three views have three different scopes. `depths` and `edges` are
 /// **result-scoped** — they are derived from the returned objects after the
 /// limit, so an id the limit omitted has no entry — while `frontier` is
 /// **walk-scoped**, the walk's own account, which the limit cannot cut (§8.2).
-fn traversal<'a>(selection: &Selection<'a>) -> Option<Value> {
-    let walk = selection.walk.as_ref()?;
-
-    Some(Value::Object(Map::from_iter([
-        ("depths".to_owned(), Value::Object(depths(selection, walk))),
-        ("edges".to_owned(), Value::Array(edges(selection))),
-        ("frontier".to_owned(), id_list(&walk.frontier)),
-    ])))
+fn traversal<'a>(selection: &Selection<'a>, walk: &Walk<'a>) -> Value {
+    json!({
+        "depths": depths(selection, walk),
+        "edges": edges(selection),
+        "frontier": walk.frontier,
+    })
 }
 
 /// One integer per **returned** id: the walk's minimum discovery depth, roots 0.
-fn depths<'a>(selection: &Selection<'a>, walk: &Walk<'a>) -> Map<String, Value> {
+fn depths<'a>(selection: &Selection<'a>, walk: &Walk<'a>) -> BTreeMap<&'a Id, u64> {
     selection
         .ids
         .iter()
@@ -390,7 +362,7 @@ fn depths<'a>(selection: &Selection<'a>, walk: &Walk<'a>) -> Map<String, Value> 
                 panic!("every returned id was discovered, so the walk recorded its depth: {id}")
             });
 
-            (id.as_str().to_owned(), Value::from(depth))
+            (*id, depth)
         })
         .collect()
 }
@@ -410,41 +382,24 @@ fn depths<'a>(selection: &Selection<'a>, walk: &Walk<'a>) -> Map<String, Value> 
 /// The trap this order guards (DEC-014): **discovery order is not result
 /// order**. `selection.ids` is post-order and post-limit, and `edges` is an
 /// account of what was returned, never a second account of the walk.
-fn edges<'a>(selection: &Selection<'a>) -> Vec<Value> {
-    let returned: BTreeSet<&'a str> = selection.ids.iter().map(|id| id.as_str()).collect();
-    let mut edges = Vec::new();
-    let mut seen: BTreeSet<(&'a str, &'a str, &'a str)> = BTreeSet::new();
+fn edges<'a>(selection: &Selection<'a>) -> Vec<Reference<'a>> {
+    let returned: BTreeSet<&str> = selection.ids.iter().map(|id| id.as_str()).collect();
+    let mut seen = BTreeSet::new();
 
-    for id in &selection.ids {
-        let entity = selection
-            .store
-            .get(id.as_str())
-            .unwrap_or_else(|| panic!("a selection's ids come from its store: {id}"));
-
-        for (field, target) in scan_refs(entity) {
-            if !returned.contains(target) {
-                continue;
-            }
-
-            if seen.insert((id.as_str(), field, target)) {
-                edges.push(Value::Object(Map::from_iter([
-                    ("source".to_owned(), Value::String(id.as_str().to_owned())),
-                    ("field".to_owned(), Value::String(field.to_owned())),
-                    ("target".to_owned(), Value::String(target.to_owned())),
-                ])));
-            }
-        }
-    }
-
-    edges
-}
-
-fn id_list(ids: &[&Id]) -> Value {
-    Value::Array(
-        ids.iter()
-            .map(|id| Value::String(id.as_str().to_owned()))
-            .collect(),
-    )
+    selection
+        .ids
+        .iter()
+        .flat_map(|&source| {
+            scan_refs(stored_entity(selection.store, source)).map(move |(field, target)| {
+                Reference {
+                    source,
+                    field,
+                    target,
+                }
+            })
+        })
+        .filter(|edge| returned.contains(edge.target) && seen.insert(*edge))
+        .collect()
 }
 
 #[cfg(test)]

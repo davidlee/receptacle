@@ -17,8 +17,8 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{Value, json};
 
-use receptacle::declare::{Entities, WriteSet};
-use receptacle::entity::RESERVED_TIMES;
+use receptacle::declare::WriteSet;
+use receptacle::entity::{Entities, RESERVED_TIMES};
 use receptacle::error::{Error, StoreError};
 use receptacle::id::{Id, IdSource, Occupied};
 use receptacle::store::journal::{COMMIT_STATE, MANIFEST_FORMAT_VERSION};

@@ -27,32 +27,17 @@
 //! scan outside this module, and the store scan every incoming expansion
 //! performs. No index is invented here.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::Value;
 
-use crate::declare::Entities;
-use crate::entity::scan_refs;
+use crate::entity::{Entities, Reference, scan_refs, stored_entity};
 use crate::fields::Fields;
 use crate::id::Id;
 
-/// One requested-field reference to an entity that is not stored (§7.2).
-///
-/// The triple is the identity: two encounters with the same `(source, field,
-/// target)` are one dangling reference, and two absent targets of the same
-/// source are two.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Dangling<'a> {
-    /// The expanded entity that carries the reference.
-    pub source: &'a Id,
-    /// The reference's top-level field name, never a nested key.
-    pub field: &'a str,
-    /// The id the reference names, which the store does not hold.
-    pub target: &'a str,
-}
-
 /// The walk's own account of what it did (§4, §7).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Walk<'a> {
     /// Discovery order, deduped; roots first, in root order.
     pub order: Vec<&'a Id>,
@@ -60,9 +45,9 @@ pub struct Walk<'a> {
     pub depths: BTreeMap<&'a Id, u64>,
     /// Discovered but never expanded, in discovery order (§7.2, DEC-013).
     pub frontier: Vec<&'a Id>,
-    /// Requested-field references to absent entities, deduped, in encounter
-    /// order.
-    pub dangling: Vec<Dangling<'a>>,
+    /// Requested-field references to entities that are not stored, deduped, in
+    /// encounter order (§7.2).
+    pub dangling: Vec<Reference<'a>>,
     /// A permitted expansion was declined by the budget.
     pub exhausted: bool,
 }
@@ -82,58 +67,37 @@ pub fn walk<'a>(
     depth: u64,
     budget: u64,
 ) -> Walk<'a> {
-    let mut walker = Walker::new(store, follow, backlinks, depth, budget);
+    let mut walker = Walker {
+        store,
+        follow,
+        backlinks,
+        depth,
+        budget,
+        walk: Walk::default(),
+        queue: VecDeque::new(),
+        dangling_seen: BTreeSet::new(),
+    };
     walker.run(roots);
-    walker.finish()
+
+    walker.walk
 }
 
-/// The walk in progress: the accumulators [`Walk`] reports, plus the queue and
-/// the dedupe guards that exist only while the walk runs.
+/// The walk in progress: the [`Walk`] it will report, plus the queue and the dedupe
+/// guard that exist only while it runs.
 struct Walker<'a, 'f> {
     store: &'a Entities,
     follow: Option<&'f Fields>,
     backlinks: Option<&'f Fields>,
     depth: u64,
     budget: u64,
-    order: Vec<&'a Id>,
-    depths: BTreeMap<&'a Id, u64>,
-    frontier: Vec<&'a Id>,
-    dangling: Vec<Dangling<'a>>,
-    exhausted: bool,
-    /// Every discovered id: the guard that makes an entity expand at most once.
-    seen: BTreeSet<&'a Id>,
+    walk: Walk<'a>,
     /// Discovery order, with the depth each id was discovered at.
     queue: VecDeque<(&'a Id, u64)>,
-    /// The dangling triples already recorded, keeping [`Self::dangling`]'s
-    /// encounter order deduplicated.
-    dangling_seen: BTreeSet<(&'a Id, &'a str, &'a str)>,
+    /// The references already in [`Walk::dangling`], which keeps encounter order.
+    dangling_seen: BTreeSet<Reference<'a>>,
 }
 
-impl<'a, 'f> Walker<'a, 'f> {
-    fn new(
-        store: &'a Entities,
-        follow: Option<&'f Fields>,
-        backlinks: Option<&'f Fields>,
-        depth: u64,
-        budget: u64,
-    ) -> Self {
-        Walker {
-            store,
-            follow,
-            backlinks,
-            depth,
-            budget,
-            order: Vec::new(),
-            depths: BTreeMap::new(),
-            frontier: Vec::new(),
-            dangling: Vec::new(),
-            exhausted: false,
-            seen: BTreeSet::new(),
-            queue: VecDeque::new(),
-            dangling_seen: BTreeSet::new(),
-        }
-    }
-
+impl<'a> Walker<'a, '_> {
     /// §7.1's loop: roots in root order, then breadth-first over the queue.
     fn run(&mut self, roots: &[&'a Id]) {
         for root in roots {
@@ -156,7 +120,7 @@ impl<'a, 'f> Walker<'a, 'f> {
             if at >= self.depth {
                 // The depth boundary: selected into the frontier, expanded by
                 // nobody, and never truncation (§7.2, DEC-013).
-                self.frontier.push(id);
+                self.walk.frontier.push(id);
                 continue;
             }
 
@@ -168,9 +132,10 @@ impl<'a, 'f> Walker<'a, 'f> {
                 // A permitted expansion was declined, so the declined entity and
                 // everything else still due for expansion are the frontier, in
                 // discovery order (DEC-013, DEC-015).
-                self.exhausted = true;
-                self.frontier.push(id);
-                self.frontier
+                self.walk.exhausted = true;
+                self.walk.frontier.push(id);
+                self.walk
+                    .frontier
                     .extend(self.queue.drain(..).map(|(queued, _)| queued));
                 break;
             }
@@ -194,7 +159,11 @@ impl<'a, 'f> Walker<'a, 'f> {
         for (field, target) in requested_refs(expanded, fields) {
             match store.get_key_value(target) {
                 Some((stored, _)) => self.discover(stored, at + 1),
-                None => self.note_dangling(id, field, target),
+                None => self.note_dangling(Reference {
+                    source: id,
+                    field,
+                    target,
+                }),
             }
         }
     }
@@ -219,49 +188,21 @@ impl<'a, 'f> Walker<'a, 'f> {
 
     /// Records one discovery, its depth, and its place in the queue, unless the
     /// id is already known — a second encounter neither re-enqueues nor reorders
-    /// it (§7.1).
+    /// it (§7.1), so an entity expands at most once.
     fn discover(&mut self, id: &'a Id, at: u64) {
-        if self.seen.insert(id) {
-            self.order.push(id);
-            self.depths.insert(id, at);
+        if let Entry::Vacant(depth) = self.walk.depths.entry(id) {
+            depth.insert(at);
+            self.walk.order.push(id);
             self.queue.push_back((id, at));
         }
     }
 
-    /// Records one dangling reference unless its `(source, field, target)` triple
-    /// is already known, keeping encounter order (§7.2).
-    fn note_dangling(&mut self, source: &'a Id, field: &'a str, target: &'a str) {
-        if self.dangling_seen.insert((source, field, target)) {
-            self.dangling.push(Dangling {
-                source,
-                field,
-                target,
-            });
+    /// Records one dangling reference unless it is already known.
+    fn note_dangling(&mut self, reference: Reference<'a>) {
+        if self.dangling_seen.insert(reference) {
+            self.walk.dangling.push(reference);
         }
     }
-
-    fn finish(self) -> Walk<'a> {
-        Walk {
-            order: self.order,
-            depths: self.depths,
-            frontier: self.frontier,
-            dangling: self.dangling,
-            exhausted: self.exhausted,
-        }
-    }
-}
-
-/// The entity `id` names in `store`.
-///
-/// Every id the walk holds came from the store or was found in it, so a miss is a
-/// precondition breach: skipping it would silently corrupt [`Walk::order`].
-fn stored_entity<'a>(store: &'a Entities, id: &Id) -> &'a Value {
-    store
-        .get_key_value(id.as_str())
-        .map(|(_, entity)| entity)
-        .unwrap_or_else(|| {
-            panic!("a walk's ids come from its store, and its roots are resolved before it: {id}")
-        })
 }
 
 /// The `(label, target)` pairs `fields` asks for, in the order the request gives

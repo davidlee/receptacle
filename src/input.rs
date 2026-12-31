@@ -42,7 +42,7 @@ pub fn read_stdin(reader: &mut dyn Read) -> Result<String, Error> {
     reader
         .read_to_end(&mut bytes)
         .map_err(|source| StoreError::FileSystem {
-            step: "read_stdin",
+            step: "read_stdin".into(),
             path: PathBuf::from("<stdin>"),
             source,
         })?;

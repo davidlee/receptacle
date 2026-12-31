@@ -519,7 +519,7 @@ fn open_lock(path: &Path) -> Result<File, StoreError> {
 
 fn failure(step: &'static str, path: &Path, source: io::Error) -> StoreError {
     StoreError::FileSystem {
-        step,
+        step: step.into(),
         path: path.to_path_buf(),
         source,
     }
@@ -717,8 +717,8 @@ use std::path::{Path, PathBuf};
 use fs4::{FileExt, TryLockError};
 use serde_json::Value;
 
-use crate::declare::{Entities, WriteSet};
-use crate::entity::{ENTITY_ID, reference_id};
+use crate::declare::WriteSet;
+use crate::entity::{ENTITY_ID, Entities, reference_id};
 use crate::error::{Error, StoreError};
 use crate::store::boundary::Boundary;
 use crate::store::fs as durable;

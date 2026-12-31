@@ -12,29 +12,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::entity::{
-    CREATED_TIME, Decl, ENTITY_ID, Op, UPDATED_TIME, extract, is_reserved_time, reference_id,
-    refuse_reserved_time, scan_refs,
+    CREATED_TIME, Decl, ENTITY_ID, Entities, Op, UPDATED_TIME, extract, is_reserved_time,
+    reference_id, refuse_reserved_time, scan_refs,
 };
 use crate::error::Reject;
 use crate::id::{Id, IdSource, Occupied};
 use crate::timestamp::CommandTime;
-
-/// The validated snapshot the core works over: every entity, keyed by public id.
-///
-/// The map is ordered, so iteration order is the id order and never `readdir`'s.
-/// Its values are entities the shell has already validated; the core cannot
-/// express a storage failure, so it does not re-check them.
-pub type Entities = BTreeMap<Id, Value>;
-
-/// The entity `id` names, for a command that never creates one.
-pub fn stored_entity<'a>(store: &'a Entities, id: &Id) -> Result<&'a Value, Reject> {
-    store
-        .get(id)
-        .ok_or_else(|| Reject::UnknownEntity { id: id.to_string() })
-}
 
 /// A normalised declaration request: what the request says, before it meets the
 /// snapshot.
@@ -110,25 +96,24 @@ impl Response {
                 .filter(|change| change.status == status)
                 .count();
 
-            (status.as_str().to_owned(), Value::from(count))
+            (status.as_str(), count)
         });
-        let mut receipt = Map::from_iter([
-            ("counts".to_owned(), Value::Object(Map::from_iter(counts))),
-            ("generated".to_owned(), id_list(&self.generated)),
-            ("missing".to_owned(), id_list(&self.missing)),
-        ]);
+        let mut receipt = json!({
+            "counts": BTreeMap::from(counts),
+            "generated": self.generated,
+            "missing": self.missing,
+        });
 
         if !compact {
-            let previous = self
+            // Inside `json!` the entities would be copied a second time.
+            receipt["previous"] = self
                 .changes
                 .iter()
                 .filter_map(|change| change.previous.clone())
                 .collect();
-
-            receipt.insert("previous".to_owned(), Value::Array(previous));
         }
 
-        Value::Object(receipt)
+        receipt
     }
 }
 
@@ -144,10 +129,7 @@ pub struct DeleteResponse {
 impl DeleteResponse {
     /// The response as JSON.
     pub fn to_json(&self) -> Value {
-        Value::Object(Map::from_iter([
-            ("deleted".to_owned(), id_list(&self.deleted)),
-            ("missing".to_owned(), id_list(&self.missing)),
-        ]))
+        json!({ "deleted": self.deleted, "missing": self.missing })
     }
 }
 
@@ -500,14 +482,6 @@ fn seeded(root: &Value, id: &Id) -> Value {
     fields.insert(ENTITY_ID.to_owned(), Value::String(id.as_str().to_owned()));
 
     Value::Object(fields)
-}
-
-fn id_list(ids: &[Id]) -> Value {
-    Value::Array(
-        ids.iter()
-            .map(|id| Value::String(id.as_str().to_owned()))
-            .collect(),
-    )
 }
 
 /// The command time `seconds` after 2026-12-29T00:00:00Z.

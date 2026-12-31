@@ -8,9 +8,10 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
-use crate::declare::{Batch, Entities, stored_entity};
+use crate::declare::Batch;
 use crate::entity::{
-    Decl, ENTITY_ID, is_reference, reference_id, reference_to, refuse_reserved_time,
+    Decl, ENTITY_ID, Entities, is_reference, reference_id, reference_to, refuse_reserved_time,
+    require_entity,
 };
 use crate::error::Reject;
 use crate::id::Id;
@@ -63,7 +64,7 @@ impl Append {
 
     /// The declaration this append amounts to against `store`.
     pub fn declaration(&self, store: &Entities) -> Result<Batch, Reject> {
-        let entity = stored_entity(store, &self.id)?;
+        let entity = require_entity(store, &self.id)?;
         let extended = self.extended(entity.get(&self.field))?;
 
         Ok(Batch {
