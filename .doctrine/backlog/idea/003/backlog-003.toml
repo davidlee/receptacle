@@ -5,10 +5,10 @@ id = 3
 slug = "a-store-has-no-census-an-agent-surveys-an-unfamiliar-store-by-scanning-every-entity"
 title = "A store has no census: an agent surveys an unfamiliar store by scanning every entity"
 kind = "idea"
-status = "open"
-resolution = ""                 # seeded empty so `backlog edit` sets it in place
+status = "resolved"
+resolution = "done"
 created = "2026-11-02"
-updated = "2026-11-02"
+updated = "2026-12-31"
 tags = ["design-deferred", "discovery"]
 
 # outbound-only. Cross-kind structural edges (e.g. references with a role

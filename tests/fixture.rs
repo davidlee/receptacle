@@ -1292,3 +1292,33 @@ fn since_a_full_time_includes_that_second() {
 
     assert_eq!(ids_of(&parsed(&words)), ["c", "d", "e"]);
 }
+
+/// The figures were counted from the array by a script that shares no code with
+/// receptacle (IDE-003).
+#[test]
+fn the_census_reports_the_fixtures_vocabulary() {
+    let ran = receptacle(&Declared::new().scratch, &["census"]);
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+    let census = ran.json();
+
+    assert_eq!(census["entities"], 66);
+    assert_eq!(census["types"].as_array().map(Vec::len), Some(15));
+    assert_eq!(census["relations"].as_array().map(Vec::len), Some(57));
+    assert_eq!(
+        census["relations"][0],
+        json!({"source": "finding", "field": "part-of", "target": "cluster", "count": 20})
+    );
+    assert_eq!(census["dangling"], json!([]));
+    assert_eq!(
+        census["values"],
+        json!({"status": {
+            "active": 2,
+            "answered": 6,
+            "current": 2,
+            "open": 8,
+            "recorded": 1,
+            "settled": 8,
+            "superseded": 1,
+        }})
+    );
+}

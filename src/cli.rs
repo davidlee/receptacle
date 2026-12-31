@@ -19,6 +19,7 @@ use clap::{CommandFactory, Parser, Subcommand};
 use serde_json::Value;
 
 use crate::append::{self, Addition};
+use crate::census;
 use crate::conventions;
 use crate::declare::{self, Batch, Entities};
 use crate::dsl::{self, Flags, Line};
@@ -83,6 +84,8 @@ pub enum Request {
     Get(Get),
     /// Print one field of one entity.
     GetField(GetField),
+    /// Report the names the store uses.
+    Census(Census),
     /// Remove entities in one batch.
     Delete(Delete),
 }
@@ -102,6 +105,7 @@ impl Request {
             Request::Render(mut command) => store.run(&mut command),
             Request::Get(mut command) => store.run(&mut command),
             Request::GetField(mut command) => store.run(&mut command),
+            Request::Census(mut command) => store.run(&mut command),
             Request::Delete(mut command) => store.run(&mut command),
         }
     }
@@ -352,6 +356,28 @@ impl Command for GetField {
     }
 }
 
+/// `census`: what the whole store uses, which nothing on the line narrows (DEC-060).
+pub struct Census;
+
+impl Command for Census {
+    type Value = Value;
+
+    fn creates_store(&self) -> bool {
+        false
+    }
+
+    fn recompute(&mut self, snapshot: &Snapshot) -> Result<Computed<Value>, Error> {
+        Ok(Computed {
+            write_set: declare::WriteSet::default(),
+            value: census::census(snapshot.entities()),
+        })
+    }
+
+    fn prepare_output(&self, value: Self::Value) -> String {
+        serialise(&value)
+    }
+}
+
 /// `delete`: one batch covering every removal, and nothing else (EX-5).
 pub struct Delete {
     /// The requested ids, deduped in first-occurrence order by `plan_delete`.
@@ -525,6 +551,8 @@ enum Sub {
         #[arg(long, value_name = "FIELD")]
         field: Option<String>,
     },
+    /// Count the store's types, fields, relations and common values.
+    Census,
     /// Remove entities in one batch; incoming references are left untouched.
     Delete {
         /// The ids to remove; `--` ends flags, so an id may begin with `-`.
@@ -705,6 +733,7 @@ fn invocation(
                 field,
             })))
         }
+        Sub::Census => Ok(Invocation::Request(Request::Census(Census))),
         Sub::Delete { ids } => Ok(Invocation::Request(Request::Delete(Delete {
             ids: ids_of(ids),
         }))),
@@ -1040,6 +1069,7 @@ mod tests {
             "declare",
             "append",
             "get",
+            "census",
             "delete",
             "query",
             "render",

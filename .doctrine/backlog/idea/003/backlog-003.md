@@ -118,3 +118,19 @@ a Markdown or listing form. Add one when use shows the need.
   under it, items of an array, and an empty and a missing store.
 - Existing tests pass unedited, except pins that list the commands or guide sections.
 - `just check` is clean, IDE-003 is resolved, and row 2 of RFC-002 reads "built".
+
+## Built 2026-12-31
+
+- `src/census.rs` is one pure function over `Entities`. `Census` in `src/cli.rs` has no
+  fields and no arguments, so nothing can narrow it.
+- `fields` includes `type`: the design leaves out only `rec_id` and the two times. Under the
+  `null` type its count is therefore the entities whose `type` is not a string.
+- Equal counts put the `null` type before the named ones.
+- The guide has a new section, "Surveying a store" (`receptacle learn surveying`), and not a
+  paragraph under "Querying", because the census is not a query. The name is now pinned
+  (DEC-051).
+- `tests/census.rs` holds the behaviour, and `tests/fixture.rs` the interview fixture's
+  figures, which were recounted by a separate script and matched those above.
+- The existing tests that changed are pins only: the guide's list of sections, the commands
+  it names, the verbs in `--help`, and the `$not` warning, which now also has to name the
+  census.

@@ -219,6 +219,7 @@ Before relying on either answer:
 | `receptacle replace <ID> <FIELD> [JSON] [-c\|--compact]` | change part of one text field: `{"old": TEXT, "new": TEXT}`, or an array of them |
 | `receptacle get <ID>...` | fetch entities by `rec_id`, in the order given, with no limit |
 | `receptacle get <ID> --field FIELD` | print one field of one entity as text, with nothing around it |
+| `receptacle census` | count the store's types, fields, relations and common values |
 | `receptacle delete <ID>...` | remove entities in one batch; incoming references are left untouched |
 | `receptacle query [JSON]` | select entities with a query specification |
 | `receptacle q [TOKEN]... [-j\|--json JSON]` | the same selection as a line of words: bare roots and `field=value` filters, with `--flags` for everything else |
@@ -282,6 +283,38 @@ Exit codes: `0` success, including reported missing ids and a truncated result;
 cannot be recorded; `2` invalid input or usage. Output goes to stdout, diagnostics
 go to stderr, and a failure never prints a success envelope.
 
+## Surveying a store
+
+`census` lists the names a store uses, with counts. Run it before querying a store you
+did not write, because a query does not refuse a misspelled type, field or relation:
+
+```console
+$ receptacle declare -c '[{"rec_id":"q-cap","type":"question","status":"open"},{"rec_id":"q-sort","type":"question","status":"open"},{"rec_id":"a-cap","type":"answer","status":"draft","answers":[{"rec_id":"q-cap"},{"rec_id":"q-sort"}]},{"rec_id":"a-tie","type":"answer","status":"draft","answers":{"rec_id":"q-tie"}}]'
+{"counts":{"created":4,"unchanged":0,"updated":0},"generated":[],"missing":["q-tie"]}
+$ receptacle census
+{"dangling":[{"count":1,"field":"answers","source":"answer"}],"entities":4,"relations":[{"count":2,"field":"answers","source":"answer","target":"question"}],"types":[{"count":2,"fields":{"answers":2,"status":2,"type":2},"type":"answer"},{"count":2,"fields":{"status":2,"type":2},"type":"question"}],"values":{"status":{"draft":2,"open":2}}}
+```
+
+| member | what it holds |
+| --- | --- |
+| `entities` | how many entities the store holds |
+| `types` | each type's count, and under `fields` how many of its entities carry each top-level field |
+| `relations` | references by source type, field and target type; an answer to two questions counts as 2 |
+| `dangling` | references whose target is not stored, by source type and field; they are not in `relations` |
+| `values` | for a field that holds a small vocabulary, each value and how often it is used, over all types |
+
+- It takes no arguments and always reads the whole store. The three lists run from the
+  largest count down, then by name.
+- A `null` type stands for entities whose `type` is absent or not a string. Nothing is
+  inferred from an id.
+- `rec_id`, `rec_created` and `rec_updated` are left out of `fields` and `values`, and
+  `type` is left out of `values`.
+- **Names are complete.** A type, field or relation that is not listed is not used.
+- **Values are not.** A value is a string without whitespace, alone or as an item of an
+  array. A field appears only when such values are used at least twice each on average,
+  which keeps out paths, hashes and one-word titles. To learn whether a value is used,
+  query for it.
+
 ## Asking about neighbours
 
 `$some` holds of an entity that has at least one matching neighbour, which is a stored
@@ -315,7 +348,8 @@ $ receptacle query '{"where":{"$some":{"backlinks":["answers"],"where":{"status"
 
 **A misspelled relation is not refused.** `{"$not":{"$some":{"backlinks":["anwsers"]}}}`
 matches every entity at exit 0, and so does the wrong direction. Run the clause without
-`$not` first: if it matches nothing, check the name and the direction.
+`$not` first: if it matches nothing, check the name and the direction in
+[`receptacle census`](#surveying-a-store).
 
 ## Compact reads
 

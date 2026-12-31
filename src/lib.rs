@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 pub mod append;
+pub mod census;
 pub mod cli;
 pub mod conventions;
 pub mod declare;

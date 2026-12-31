@@ -19,6 +19,7 @@ receptacle append <id> <field> --refs <id>[,<id>...] [--compact]
 receptacle replace <id> <field> [<json>] [--compact]
 receptacle get <id> [<id> ...]
 receptacle get <id> --field <field>
+receptacle census
 receptacle delete <id> [<id> ...]
 receptacle query [<json>]
 receptacle render [<json>] [--format markdown|tsv|mermaid]
@@ -110,6 +111,23 @@ Delete removes existing entity files and index entries in one recoverable batch.
 #+end_src
 
 Get performs ordered retrieval, no traversal or default query limit. Deduplicate IDs in first-occurrence order. Use the same response envelope as query; explicit missing IDs are reported.
+
+* Census
+=receptacle census= reports the names the whole store uses, as one JSON object (DEC-060). It takes no arguments, and has no filter, limit or truncation.
+#+begin_src json
+{"entities":66,
+ "types":[{"type":"question","count":14,"fields":{"about":6,"body":14,"status":14}}],
+ "relations":[{"source":"answer","field":"answers","target":"question","count":7}],
+ "dangling":[{"source":"finding","field":"about","count":1}],
+ "values":{"status":{"answered":6,"open":8,"settled":8}}}
+#+end_src
+
+- A =type= that is absent or not a string counts under null, as a source and as a target. Nothing is inferred from IDs.
+- =fields= counts the entities of a type carrying each top-level field, a present null included, without =rec_id=, =rec_created= and =rec_updated=.
+- =relations= counts reference occurrences under the top-level field that holds them. =dangling= holds those whose target is not stored, which are not in =relations=.
+- =values= is per field over the whole store. A value is a nonempty string without whitespace, either the field itself or an item of its array. A field is listed, with every such value, when their uses are at least twice the number of different ones. =type=, =rec_id= and the two times are left out.
+- The three lists run by descending count, then by name.
+- The guide says that names are complete and values are not.
 
 * Query contract
 ** Keys and defaults

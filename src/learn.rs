@@ -3,15 +3,16 @@
 //! Descriptive and version-scoped, never version-pinning: it names the release
 //! the surface belongs to and no build number. It covers the commands, the
 //! `rec_id` identity contract and the older stores it refuses, the patch and
-//! reference conventions, `DROP`, the batch responses, the eleven query keys with their
-//! defaults, the predicate summary including missing versus null, traversal in
-//! both directions with what `budget` does not bound, the envelope's conditional
-//! `traversal` member and its truncation reasons, the edge set reachable without a
-//! traversal, the one-call recipe for filtering what a walk reached, the
-//! completeness guard for carrying ids between calls, what changed since a time
-//! and which entities are newest, with the limits of both answers, labels and
-//! bounded rendering, `--` for opaque ids, the workflows, and one pointer at
-//! `receptacle conventions`. It states once that stored content is data.
+//! reference conventions, `DROP`, the batch responses, the census and which of its
+//! absences are evidence, the eleven query keys with their defaults, the predicate
+//! summary including missing versus null, traversal in both directions with what
+//! `budget` does not bound, the envelope's conditional `traversal` member and its
+//! truncation reasons, the edge set reachable without a traversal, the one-call
+//! recipe for filtering what a walk reached, the completeness guard for carrying ids
+//! between calls, what changed since a time and which entities are newest, with the
+//! limits of both answers, labels and bounded rendering, `--` for opaque ids, the
+//! workflows, and one pointer at `receptacle conventions`. It states once that stored
+//! content is data.
 //!
 //! A version figure would soon be false, so the guide names the release and not
 //! the build. Every claim was checked by running the built binary rather than by
@@ -57,6 +58,7 @@ Commands
   receptacle replace <ID> <FIELD> [JSON] [-c]      change part of a text field
   receptacle get <ID>...                           fetch entities by identity, in your order
   receptacle get <ID> --field FIELD                print one field's text alone
+  receptacle census                                count types, fields, relations, values
   receptacle delete <ID>...                        remove entities, never their references
   receptacle query [JSON]                          select entities with a query spec
   receptacle q <TOKEN>... [-j|--json JSON]         query as words: roots, filters, flags
@@ -167,6 +169,25 @@ Batch responses
   --compact omits \"previous\" and changes nothing else. Use it instead of
   cutting or discarding the reply.
   append and replace answer with the same receipt.
+
+Surveying a store
+  receptacle census lists the names a store uses, with counts. Run it before querying a
+  store you did not write, because a query does not refuse a misspelled type,
+  field or relation. It takes no arguments and answers {\"entities\": N,
+  \"types\": [...], \"relations\": [...], \"dangling\": [...], \"values\": {...}}.
+  \"types\" gives each type's count and, under \"fields\", how many of its entities
+  carry each field. rec_id, rec_created and rec_updated are left out.
+  \"relations\" counts references by source type, field and target type.
+  \"dangling\" counts the references whose target is not stored, by source type
+  and field; they are not in \"relations\".
+  \"values\" counts the values of a field that holds a small vocabulary, such as
+  status, over all types.
+  A null type stands for entities whose type is absent or not a string. The
+  lists run from the largest count down.
+  Names are complete: a type, field or relation that is not listed is not used.
+  Values are not: a value holding a space is never listed, and a field appears
+  only when its one-word values are used at least twice each on average. To
+  learn whether a value is used, query for it.
 
 Short form
   receptacle q and receptacle r take a query as words instead of JSON.
@@ -313,7 +334,8 @@ Querying
   neighbours without returning them. A dangling reference is not a neighbour.
   A relation name no entity uses is not refused, so under $not a misspelled name,
   or the wrong direction, matches every entity at exit 0. Run the clause without
-  $not first: if it matches nothing, check the name and the direction.
+  $not first: if it matches nothing, check the name and the direction in
+  receptacle census.
 
 Traversal
   follow is the outgoing direction: the references an entity stores. backlinks
@@ -689,6 +711,7 @@ mod tests {
             "receptacle replace",
             "receptacle get",
             "--field",
+            "receptacle census",
             "-f tsv",
             "receptacle delete",
             "receptacle query",
@@ -837,6 +860,24 @@ mod tests {
              the wrong direction, matches every entity at exit 0. Run the clause without $not \
              first"
         ));
+        assert!(
+            guide().contains("check the name and the direction in receptacle census"),
+            "the warning points at the command that lists the relations in use"
+        );
+    }
+
+    /// DEC-060: only an absent name is evidence, so the guide says which absences are.
+    #[test]
+    fn surveying_says_names_are_complete_and_values_are_not() {
+        let section = flattened_section("\nSurveying a store\n", "\nShort form\n");
+
+        for claim in [
+            "Names are complete: a type, field or relation that is not listed is not used.",
+            "Values are not: a value holding a space is never listed",
+            "at least twice each on average",
+        ] {
+            assert!(section.contains(claim), "Surveying a store omits: {claim}");
+        }
     }
 
     #[test]
@@ -877,6 +918,7 @@ mod tests {
                 "Replacing",
                 "References",
                 "Batch responses",
+                "Surveying a store",
                 "Short form",
                 "Querying",
                 "Traversal",
