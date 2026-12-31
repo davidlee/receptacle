@@ -7,7 +7,12 @@
 //! JSONPath, nested-field syntax or executable predicate: a field name addresses
 //! a top-level member of the object, and the ten operators (`$eq`, `$ne`, `$in`,
 //! `$exists`, `$contains`, `$refers`, `$gt`, `$gte`, `$lt`, `$lte`) plus the
-//! three clauses are the whole language.
+//! four clauses are the whole language.
+//!
+//! Three of the clauses combine predicates over that one entity. The fourth, `$some`,
+//! asks about its neighbours, which this module cannot see. So a parsed [`Predicate`]
+//! cannot be evaluated until [`crate::relation`] has replaced each `$some` with the ids
+//! it holds of ([`Ids`]).
 //!
 //! This module and everything it reaches touch neither the store, nor the clock,
 //! nor the filesystem (VA-1): there is no `crate::store`, no `std::fs` and no
@@ -20,25 +25,54 @@
 //! an explicit `$eq` operand.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 use serde_json::{Map, Number, Value};
 
-use crate::entity::references;
+use crate::entity::{ENTITY_ID, references};
 use crate::error::Reject;
+use crate::fields::Fields;
 use crate::numeric;
 
-/// A predicate over one entity's top-level fields (§6.1).
+/// A predicate over one entity's top-level fields and its neighbours (§6.1).
+///
+/// `S` is what a `$some` clause carries: the [`Neighbour`] it asks for as parsed, and
+/// the [`Ids`] it holds of once resolved. Only the second can be evaluated.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Predicate {
+pub enum Predicate<S = Neighbour> {
     /// One top-level field, with every condition ANDed.
     Field(String, Vec<Condition>),
     /// Every predicate holds; an empty list is true.
-    And(Vec<Predicate>),
+    And(Vec<Predicate<S>>),
     /// At least one predicate holds; an empty list is false.
-    Or(Vec<Predicate>),
+    Or(Vec<Predicate<S>>),
     /// The predicate does not hold.
-    Not(Box<Predicate>),
+    Not(Box<Predicate<S>>),
+    /// At least one neighbour is as described (DEC-059).
+    Some(S),
 }
+
+/// The neighbour a `$some` clause asks for: a stored entity, across one reference.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Neighbour {
+    pub direction: Direction,
+    /// The fields the reference may sit in; never empty.
+    pub fields: Fields,
+    /// What the neighbour must satisfy; the identity predicate when the clause has none.
+    pub r#where: Box<Predicate>,
+}
+
+/// Which end of the reference holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    /// The entity tested refers to the neighbour.
+    Follow,
+    /// The neighbour refers to the entity tested.
+    Backlinks,
+}
+
+/// The ids a resolved `$some` clause holds of.
+pub type Ids<'a> = BTreeSet<&'a str>;
 
 /// One condition on one top-level field (§6.1).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -168,6 +202,7 @@ fn parse_predicate(members: &Map<String, Value>) -> Result<Predicate, Reject> {
             "$and" => clauses.push(Predicate::And(parse_all("$and", value)?)),
             "$or" => clauses.push(Predicate::Or(parse_all("$or", value)?)),
             "$not" => clauses.push(parse_not(value)?),
+            "$some" => clauses.push(parse_some(value)?),
             operator if operator.starts_with('$') => {
                 // A defined operator in the wrong position is a different defect
                 // from a name the language does not define.
@@ -221,6 +256,58 @@ fn parse_not(value: &Value) -> Result<Predicate, Reject> {
     Ok(Predicate::Not(Box::new(parse_predicate(members)?)))
 }
 
+/// Parses `$some`: a direction with its fields, and optionally what the neighbour must
+/// satisfy (DEC-059).
+fn parse_some(value: &Value) -> Result<Predicate, Reject> {
+    const EXPECTED: &str =
+        "an object with exactly one of follow and backlinks, and an optional where";
+
+    let malformed = || invalid_predicate("$some", EXPECTED);
+    let mut asked = None;
+    let mut r#where = Predicate::And(Vec::new());
+
+    for (member, value) in value.as_object().ok_or_else(malformed)? {
+        let direction = match member.as_str() {
+            "follow" => Direction::Follow,
+            "backlinks" => Direction::Backlinks,
+            "where" => {
+                let members = value
+                    .as_object()
+                    .ok_or_else(|| invalid_member(member, "a predicate object"))?;
+                r#where = parse_predicate(members)?;
+                continue;
+            }
+            _ => {
+                return Err(Reject::UnknownSomeMember {
+                    member: member.to_owned(),
+                });
+            }
+        };
+
+        let fields = Fields::parse(value).map_err(|expected| invalid_member(member, expected))?;
+
+        // No reference sits in no field, so the clause could never hold.
+        if fields.is_empty() {
+            return Err(invalid_member(
+                member,
+                "`*` or an array naming at least one field",
+            ));
+        }
+
+        if asked.replace((direction, fields)).is_some() {
+            return Err(malformed());
+        }
+    }
+
+    let (direction, fields) = asked.ok_or_else(malformed)?;
+
+    Ok(Predicate::Some(Neighbour {
+        direction,
+        fields,
+        r#where: Box::new(r#where),
+    }))
+}
+
 /// Parses one field's value into its conditions (§6.2's disambiguation rule).
 ///
 /// A value with no `$`-prefixed key is a literal and means `$eq`; a value with
@@ -259,7 +346,7 @@ fn parse_field(field: &str, value: &Value) -> Result<Predicate, Reject> {
     Ok(Predicate::Field(field.to_owned(), conditions))
 }
 
-/// Parses one operator inside a field condition. The three clauses are
+/// Parses one operator inside a field condition. The four clauses are
 /// predicate-level keys, so inside a condition object they are unknown
 /// operators.
 fn parse_condition(name: &str, operand: &Value) -> Result<Condition, Reject> {
@@ -322,6 +409,13 @@ fn invalid(key: &str, expected: &str) -> Reject {
 fn invalid_predicate(operator: &str, expected: &str) -> Reject {
     Reject::InvalidPredicateValue {
         operator: operator.to_owned(),
+        expected: expected.to_owned(),
+    }
+}
+
+fn invalid_member(member: &str, expected: &str) -> Reject {
+    Reject::InvalidSomeMember {
+        member: member.to_owned(),
         expected: expected.to_owned(),
     }
 }
@@ -433,6 +527,9 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
 ///
 /// An `And` that must *not* hold needs one false child, so it is refused only when no
 /// child can be false. An `And` of nothing is the base case: it is always true.
+///
+/// A `$some` that must hold needs a neighbour, so its own `where` must be able to hold.
+/// One that must not hold is never refused: any entity may have no neighbour.
 fn refusal(predicate: &Predicate, demanded: bool) -> Option<Reject> {
     match predicate {
         Predicate::Field(field, conditions) if demanded => {
@@ -461,10 +558,34 @@ fn refusal(predicate: &Predicate, demanded: bool) -> Option<Reject> {
         }
         Predicate::Or(_) => None,
         Predicate::Not(inner) => refusal(inner, !demanded),
+        Predicate::Some(neighbour) if demanded => refusal(&neighbour.r#where, true),
+        Predicate::Some(_) => None,
     }
 }
 
-impl Predicate {
+impl<S> Predicate<S> {
+    /// The same predicate, with what each `$some` clause carries replaced by `some` of it.
+    pub fn map_some<T>(&self, some: &impl Fn(&S) -> T) -> Predicate<T> {
+        let all = |predicates: &[Self]| {
+            predicates
+                .iter()
+                .map(|predicate| predicate.map_some(some))
+                .collect()
+        };
+
+        match self {
+            Predicate::Field(field, conditions) => {
+                Predicate::Field(field.clone(), conditions.clone())
+            }
+            Predicate::And(predicates) => Predicate::And(all(predicates)),
+            Predicate::Or(predicates) => Predicate::Or(all(predicates)),
+            Predicate::Not(predicate) => Predicate::Not(Box::new(predicate.map_some(some))),
+            Predicate::Some(carried) => Predicate::Some(some(carried)),
+        }
+    }
+}
+
+impl Predicate<Ids<'_>> {
     /// Whether `entity` — one full stored entity, `id` included — satisfies this
     /// predicate (§6.3).
     ///
@@ -482,6 +603,10 @@ impl Predicate {
             }
             Predicate::Or(predicates) => predicates.iter().any(|predicate| predicate.holds(entity)),
             Predicate::Not(predicate) => !predicate.holds(entity),
+            Predicate::Some(ids) => entity
+                .get(ENTITY_ID)
+                .and_then(Value::as_str)
+                .is_some_and(|id| ids.contains(id)),
         }
     }
 }
@@ -574,7 +699,7 @@ mod tests {
         parse(&input).expect_err("the fixture predicate should have been refused")
     }
 
-    fn field(name: &str, conditions: Vec<Condition>) -> Predicate {
+    fn field<S>(name: &str, conditions: Vec<Condition>) -> Predicate<S> {
         Predicate::Field(name.to_owned(), conditions)
     }
 
@@ -717,7 +842,7 @@ mod tests {
     #[test]
     fn parse_refuses_an_unknown_operator_at_either_level() {
         // §6.2: a name the language does not define is unknown at either level —
-        // `$foo` at the predicate level, and the three clauses inside a condition
+        // `$foo` at the predicate level, and the four clauses inside a condition
         // object, because a clause is not an operator. A defined operator out of
         // place at the predicate level is refused as misplaced, not unknown.
         for (input, operator) in [
@@ -726,6 +851,7 @@ mod tests {
             (json!({"x": {"$and": []}}), "$and"),
             (json!({"x": {"$or": []}}), "$or"),
             (json!({"x": {"$not": {}}}), "$not"),
+            (json!({"x": {"$some": {"follow": "*"}}}), "$some"),
         ] {
             assert_eq!(
                 refused(input.clone()),
@@ -1239,8 +1365,26 @@ mod tests {
 #[cfg(test)]
 mod properties {
     use super::*;
+    use crate::declare::Entities;
+    use crate::id::Id;
+    use crate::relation;
     use proptest::prelude::*;
     use serde_json::json;
+
+    /// Entities the leaves tell apart, among them one with no neighbour, one that is
+    /// its own, and one that refers only to what is not stored.
+    fn store() -> Entities {
+        [
+            json!({"rec_id": "a"}),
+            json!({"rec_id": "b", "y": 1, "r": {"rec_id": "c"}}),
+            json!({"rec_id": "c", "y": 2, "r": [{"rec_id": "b"}, {"rec_id": "e"}]}),
+            json!({"rec_id": "d", "z": 1, "r": {"rec_id": "gone"}}),
+            json!({"rec_id": "e", "y": 1, "z": 1, "r": {"rec_id": "e"}}),
+        ]
+        .into_iter()
+        .map(|entity| (Id::new(entity["rec_id"].as_str().expect("an id")), entity))
+        .collect()
+    }
 
     /// Predicate objects built from the clauses, over leaves that are true of every
     /// entity, of some and of none.
@@ -1258,7 +1402,10 @@ mod properties {
             prop_oneof![
                 operands.clone().prop_map(|all| json!({"$and": all})),
                 operands.prop_map(|any| json!({"$or": any})),
-                inner.prop_map(|negated| json!({"$not": negated})),
+                inner.clone().prop_map(|negated| json!({"$not": negated})),
+                (prop_oneof![Just("follow"), Just("backlinks")], inner).prop_map(
+                    |(direction, inner)| json!({"$some": {direction: ["r"], "where": inner}})
+                ),
             ]
         })
     }
@@ -1271,14 +1418,11 @@ mod properties {
             let predicate = parse_predicate(members).expect("the predicate is well formed");
 
             if refusal(&predicate, true).is_some() {
-                for entity in [
-                    json!({}),
-                    json!({"y": 1}),
-                    json!({"y": 2}),
-                    json!({"z": 1}),
-                    json!({"y": 1, "z": 1}),
-                ] {
-                    prop_assert!(!predicate.holds(&entity), "{value} holds of {entity}");
+                let store = store();
+                let predicate = relation::resolve(&predicate, &store);
+
+                for entity in store.values() {
+                    prop_assert!(!predicate.holds(entity), "{value} holds of {entity}");
                 }
             }
         }

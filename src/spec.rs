@@ -29,10 +29,10 @@
 use serde_json::Value;
 
 use crate::error::Reject;
+use crate::fields::Fields;
 use crate::id::Id;
 use crate::order::{Direction, SortKey};
 use crate::predicate::{self, Predicate};
-use crate::walk::Fields;
 
 /// The result cap when a specification supplies none (§6.2).
 pub const DEFAULT_LIMIT: u64 = 100;
@@ -255,34 +255,7 @@ fn parse_budget(value: &Value) -> Result<u64, Reject> {
 
 /// Parses a traversal key's value: the wildcard or a list of field names.
 fn parse_fields(key: &str, value: &Value) -> Result<Fields, Reject> {
-    match value {
-        Value::String(field) if field == "*" => Ok(Fields::All),
-        Value::Array(items) => {
-            let mut labels: Vec<String> = Vec::with_capacity(items.len());
-
-            for item in items {
-                let label = item
-                    .as_str()
-                    .ok_or_else(|| invalid(key, "`*` or an array of top-level field names"))?;
-
-                if label == "*" {
-                    return Err(invalid(
-                        key,
-                        "an array of field names, because the wildcard is the string `*` on its own",
-                    ));
-                }
-
-                // Duplicates are a set for edge selection and must never reorder
-                // the first occurrence (§5).
-                if !labels.iter().any(|asked| asked == label) {
-                    labels.push(label.to_owned());
-                }
-            }
-
-            Ok(Fields::Named(labels))
-        }
-        _ => Err(invalid(key, "`*` or an array of top-level field names")),
-    }
+    Fields::parse(value).map_err(|expected| invalid(key, expected))
 }
 
 fn parse_depth(value: &Value) -> Result<u64, Reject> {

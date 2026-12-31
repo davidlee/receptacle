@@ -154,6 +154,16 @@ Plain values imply structural equality. An object containing operator keys is an
 - Missing fields fail every field operator except the appropriate $exists test.
 - No coercion, regex, JSONPath, nested-field syntax, executable predicates or Lua.
 
+$some is a clause beside $and, $or and $not. It holds of an entity with at least one matching neighbour, a stored entity one reference away (DEC-059):
+#+begin_src json
+{"where":{"type":"question","$not":{"$some":{"backlinks":["answers"]}}}}
+#+end_src
+
+- Exactly one of follow and backlinks: "*" or a nonempty array of field names, read as the query keys are.
+- where, optional: a predicate the neighbour must satisfy. It may hold another $some.
+- The whole store is searched, whatever from and budget say. A dangling reference is not a neighbour.
+- A relation name no entity uses is not refused; the guide warns that it matches everything under $not.
+
 ** Traversal
 Any embedded object containing =rec_id= is a reference under the entity conventions. Scan inside selected top-level fields, recursively through embedded values/arrays. A backlink's label is the originating top-level field, even if the reference is nested deeper.
 

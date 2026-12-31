@@ -131,7 +131,7 @@ $ receptacle q --refers questions=q-query --select title
 {"dangling":[],"missing":[],"objects":[{"rec_id":"receptacle","title":"Receptacle"}],"truncated":false,"truncation_reasons":[]}
 ```
 
-**What it cannot say, and the JSON that can.** `$or`, `$and` and `$not` have no short
+**What it cannot say, and the JSON that can.** `$or`, `$and`, `$not` and `$some` have no short
 form at all, and of the range operators it has only `--since`:
 
 ```console
@@ -254,7 +254,8 @@ and breaking ties by `rec_id`; and no `limit` still caps a result at 100 with
 one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists`, `$contains`,
 `$refers` (the field refers to an id, or to any of an array of ids), `$gt`,
 `$gte`, `$lt` and `$lte`,
-ANDed by default, with `$and`, `$or` and `$not` to compose — and it filters the
+ANDed by default, with `$and`, `$or` and `$not` to compose, and `$some` to ask
+about [the entities one reference away](#asking-about-neighbours) — and it filters the
 named roots only, before any traversal. The last four take a number or a string
 and match only a field of the same type: numbers by value, strings by their UTF-8
 bytes. `keep` takes the same predicate and
@@ -280,6 +281,41 @@ Exit codes: `0` success, including reported missing ids and a truncated result;
 `1` no store, a store that could not be read or written, or a system clock that
 cannot be recorded; `2` invalid input or usage. Output goes to stdout, diagnostics
 go to stderr, and a failure never prints a success envelope.
+
+## Asking about neighbours
+
+`$some` holds of an entity that has at least one matching neighbour, which is a stored
+entity one reference away. It answers "which questions have no answer?":
+
+```console
+$ receptacle declare -c '[{"rec_id":"q-cap","type":"question"},{"rec_id":"q-sort","type":"question"},{"rec_id":"a-cap","type":"answer","status":"draft","answers":{"rec_id":"q-cap"}}]'
+{"counts":{"created":3,"unchanged":0,"updated":0},"generated":[],"missing":[]}
+$ receptacle query '{"where":{"type":"question","$not":{"$some":{"backlinks":["answers"]}}},"select":[]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"q-sort"}],"truncated":false,"truncation_reasons":[]}
+$ receptacle query '{"where":{"$some":{"backlinks":["answers"],"where":{"status":"draft"}}},"select":[]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"q-cap"}],"truncated":false,"truncation_reasons":[]}
+```
+
+| member | meaning |
+| --- | --- |
+| `follow` or `backlinks`, exactly one | the direction, and the fields to look in: `"*"`, or an array naming at least one |
+| `where`, optional | a predicate the neighbour must satisfy; absent means any |
+
+- It works in `where` and `keep`. Neighbours are tested and not returned.
+- The whole store is searched, whatever `from` and `budget` say, so "none" is always a
+  complete answer.
+- A dangling reference is not a neighbour. `$refers` is the test that ignores whether
+  the target is stored. An entity that refers to itself is its own neighbour.
+- Clauses nest, with a different relation at each hop:
+  `{"$some":{"follow":["justified-by"],"where":{"$some":{"follow":["derived-from"]}}}}`.
+- A `where` that no entity can satisfy is refused with exit 2 where the clause must hold,
+  and accepted under `$not`, where it matches every entity.
+- "No neighbour matches" is `$some` under `$not`. "Every neighbour matches" is `$some` of
+  the opposite condition under `$not`, and it also holds of an entity with no neighbour.
+
+**A misspelled relation is not refused.** `{"$not":{"$some":{"backlinks":["anwsers"]}}}`
+matches every entity at exit 0, and so does the wrong direction. Run the clause without
+`$not` first: if it matches nothing, check the name and the direction.
 
 ## Compact reads
 

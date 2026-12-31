@@ -83,6 +83,23 @@ an `$or` that must hold, and that boundary is part of this decision; it already 
 through `$not`, so nothing excused the silence there. That a program may build an empty
 list does not separate the two: an empty `$in` is refused.
 
+## Amended 2026-12-31: `$some`
+
+Added by IMP-028, which gives predicates a clause about an entity's neighbours (DEC-059).
+
+- **Demanded true**, `$some` passes demand to its own `where`: with no entity able to
+  satisfy that, there is no neighbour to find. The refusal is the inner one, unchanged,
+  so it names the inner field.
+- **Demanded false**, it is never refused, whatever its `where` says. Any entity may have
+  no neighbour, so `$some` can always be false. That includes a `where` every entity
+  satisfies: `{"$not":{"$some":{"follow":"*","where":{}}}}` asks for entities that refer to
+  nothing stored.
+
+So inside a negated `$and`, a `$some` is always the child that can be false.
+
+A relation name no entity uses is the same case as a field no entity carries, and is
+decided the same way: taught, not refused.
+
 ## Why refuse rather than diagnose
 
 The alternatives were a diagnostic member on the envelope and a warning on stderr.

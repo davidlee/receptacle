@@ -32,11 +32,13 @@ use serde_json::{Map, Value};
 use crate::declare::Entities;
 use crate::entity::{ENTITY_ID, is_reserved_time, scan_refs};
 use crate::error::Reject;
+use crate::fields::Fields;
 use crate::id::Id;
 use crate::order::{self, SortKey};
 use crate::predicate::Predicate;
+use crate::relation;
 use crate::spec::{DEFAULT_BUDGET, DEFAULT_DEPTH, Limit, Spec};
-use crate::walk::{self, Fields, Walk};
+use crate::walk::{self, Walk};
 
 /// An ordered, deduped, post-limit view of the snapshot.
 #[derive(Clone, Debug, PartialEq)]
@@ -270,6 +272,8 @@ fn run<'a>(store: &'a Entities, request: Request<'a>) -> Result<Selection<'a>, R
 /// Drops the ids whose entity fails `predicate`; no predicate drops none.
 fn retain(ids: &mut Vec<&Id>, store: &Entities, predicate: Option<&Predicate>) {
     if let Some(predicate) = predicate {
+        let predicate = relation::resolve(predicate, store);
+
         ids.retain(|id| store.get(*id).is_some_and(|entity| predicate.holds(entity)));
     }
 }

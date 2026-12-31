@@ -468,6 +468,29 @@ fn filtering_the_reached_ids_for_open_status_names_the_eight_questions() {
         "the reached ids, filtered to open questions, are exactly the eight in id order"
     );
 }
+
+/// The question RFC-001 measured a wrong answer to, asked in one call.
+#[test]
+fn some_names_the_eight_questions_nothing_answers() {
+    let unanswered = Declared::new().ids(&json!({
+        "where": {"type": "question", "$not": {"$some": {"backlinks": ["answers"]}}},
+        "select": ["rec_id"],
+    }));
+
+    assert_eq!(
+        unanswered,
+        [
+            "q-audit-cost",
+            "q-channel-fix",
+            "q-fix-order",
+            "q-impact-query",
+            "q-more-friction",
+            "q-promotion",
+            "q-split",
+            "q-variance-mechanism",
+        ]
+    );
+}
 // ── the shipped recipe, executed (PHASE-06, EX-5 / VT-2) ────────────────────
 
 /// The eight open questions §13.1 names, in id order: what "which open

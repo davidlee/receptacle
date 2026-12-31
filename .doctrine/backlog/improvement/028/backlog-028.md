@@ -110,3 +110,19 @@ flowchart LR
 - A property test compares the result with a direct check of every pair of entities.
 - A dangling reference, a self-reference and a reference nested in a field behave as above.
 - Every existing query test passes unedited, and `just check` is clean.
+
+## Built 2026-12-31
+
+- `src/fields.rs` holds `Fields` and its one parser. `spec`, `predicate` and `walk` use it,
+  so there is no cycle. It returns what was expected, and each caller names the key.
+- `Predicate` is generic over what a `$some` clause carries: the `Neighbour` asked for when
+  parsed, a set of ids once resolved. Only a resolved predicate has `holds`, so testing an
+  unresolved one does not compile, and `src/predicate.rs` never sees the store.
+- `src/relation.rs` resolves the clauses, called by `retain` in `src/select.rs`.
+- Each clause costs two linear passes and not the one estimated above: one finds the
+  neighbours that satisfy `where`, one scans the references.
+- `tests/some.rs` holds the behaviour and the pairwise property test, whose expected answer
+  comes from the generated edges and never from `scan_refs`. `tests/fixture.rs` pins the 8
+  unanswered questions.
+- Unit tests in `src/predicate.rs` changed in two places: the `field` helper became generic,
+  and the soundness property now tests entities in a store. No existing query test changed.

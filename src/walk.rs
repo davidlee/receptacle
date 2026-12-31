@@ -33,17 +33,8 @@ use serde_json::Value;
 
 use crate::declare::Entities;
 use crate::entity::scan_refs;
+use crate::fields::Fields;
 use crate::id::Id;
-
-/// Which outgoing or incoming fields a traversal asks for (§5).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Fields {
-    /// `"*"`: every top-level field, in [`scan_refs`] order.
-    All,
-    /// An array of top-level field names, in query order; duplicates behave as
-    /// a set but never reorder the first occurrence.
-    Named(Vec<String>),
-}
 
 /// One requested-field reference to an entity that is not stored (§7.2).
 ///
@@ -155,7 +146,10 @@ impl<'a, 'f> Walker<'a, 'f> {
         // it has nothing to expand — charging the budget for it would report a
         // `traversal_budget` truncation on a request with more roots than
         // budget, and frontier roots nobody declined.
-        let expands = !requests_no_field(self.follow) || !requests_no_field(self.backlinks);
+        let expands = [self.follow, self.backlinks]
+            .into_iter()
+            .flatten()
+            .any(|fields| !fields.is_empty());
         let mut expanded = 0u64;
 
         while let Some((id, at)) = self.queue.pop_front() {
@@ -257,20 +251,6 @@ impl<'a, 'f> Walker<'a, 'f> {
     }
 }
 
-/// Whether a requested direction names no field at all: `None` (no direction
-/// asked for) and `Some` of an empty list both expand nothing.
-///
-/// The wildcard names every field, so it always expands. This is the predicate
-/// that separates "supplied a traversal" from "asked to traverse", which are
-/// different requests (§5).
-fn requests_no_field(fields: Option<&Fields>) -> bool {
-    match fields {
-        None => true,
-        Some(Fields::Named(labels)) => labels.is_empty(),
-        Some(Fields::All) => false,
-    }
-}
-
 /// The entity `id` names in `store`.
 ///
 /// Every id the walk holds came from the store or was found in it, so a miss is a
@@ -313,15 +293,7 @@ fn requested_refs<'e>(entity: &'e Value, fields: &Fields) -> Vec<(&'e str, &'e s
 
 /// Whether `entity` holds a reference to `target` in a field `fields` asks for.
 fn points_at(entity: &Value, target: &str, fields: &Fields) -> bool {
-    scan_refs(entity).any(|(field, found)| found == target && asks_for(fields, field))
-}
-
-/// Whether a traversal asked for the field `label`.
-fn asks_for(fields: &Fields, label: &str) -> bool {
-    match fields {
-        Fields::All => true,
-        Fields::Named(labels) => labels.iter().any(|asked| asked == label),
-    }
+    scan_refs(entity).any(|(field, found)| found == target && fields.includes(field))
 }
 
 #[cfg(test)]

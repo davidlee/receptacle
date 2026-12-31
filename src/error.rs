@@ -162,6 +162,18 @@ pub enum Reject {
         /// What that operator accepts, for the message.
         expected: String,
     },
+    /// A member of a `$some` clause carries a value of the wrong shape.
+    InvalidSomeMember {
+        /// The member's name.
+        member: String,
+        /// What that member accepts, for the message.
+        expected: String,
+    },
+    /// A `$some` clause has a member the clause does not define.
+    UnknownSomeMember {
+        /// The member's name.
+        member: String,
+    },
     /// One field's conditions cannot all hold, so no entity can satisfy this
     /// predicate. Provable from the condition list alone.
     ContradictoryFieldConditions {
@@ -525,6 +537,12 @@ impl fmt::Display for Reject {
             Reject::InvalidPredicateValue { operator, expected } => {
                 write!(formatter, "{operator} must be {expected}")
             }
+            Reject::InvalidSomeMember { member, expected } => {
+                write!(formatter, "{member} in $some must be {expected}")
+            }
+            Reject::UnknownSomeMember { member } => {
+                write!(formatter, "unknown $some member: {member}")
+            }
             Reject::ContradictoryFieldConditions {
                 field,
                 contradiction,
@@ -828,7 +846,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 37] = [
+        let cases: [(Error, u8); 39] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -906,6 +924,21 @@ mod tests {
                 Reject::InvalidPredicateValue {
                     operator: "$in".to_owned(),
                     expected: "an array of values".to_owned(),
+                }
+                .into(),
+                INVALID_INPUT,
+            ),
+            (
+                Reject::InvalidSomeMember {
+                    member: "follow".to_owned(),
+                    expected: "an array".to_owned(),
+                }
+                .into(),
+                INVALID_INPUT,
+            ),
+            (
+                Reject::UnknownSomeMember {
+                    member: "depth".to_owned(),
                 }
                 .into(),
                 INVALID_INPUT,

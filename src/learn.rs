@@ -224,9 +224,9 @@ Short form
   hyphen-led id always goes after --, because a word such as -title is read as
   -t itle without an error.
   What the short form cannot say is not a gap in the store: grouping, $or of
-  groups, $not, any range bound but --since's, regular expressions, nested paths,
-  a field name or a value holding =, ~ or a comma, and an unlimited result are all
-  for -j, or receptacle query: receptacle query takes the full specification and
+  groups, $not, $some, any range bound but --since's, regular expressions, nested
+  paths, a field name or a value holding =, ~ or a comma, and an unlimited result
+  are all for -j, or receptacle query: receptacle query takes the full specification and
   is the complete surface. receptacle q adds a short spelling of the hot paths
   and does not replace it.
   These are the five queries the short form exists for, each shorter than the
@@ -275,7 +275,7 @@ Querying
   applies to everything the walk reached, roots included, before order and limit,
   so limit counts kept entities. The walk still passes through an entity keep
   drops. With no walk the two select the same. A predicate, in either, is an
-  object whose keys are $and, $or, $not or a field name, where $and of [] is
+  object whose keys are $and, $or, $not, $some or a field name, where $and of [] is
   true and $or of [] is false. A $not of a predicate every entity matches, as
   {\"$not\":{}}, is refused, because nothing could match it. A field condition
   with no $ key is a literal and means $eq; one with only $ keys is an operator
@@ -300,6 +300,20 @@ Querying
   with an explicit $eq, and a field whose own name begins with $ cannot be
   filtered at all in 0.2. That limit is documented rather than silently
   reinterpreted.
+  $some asks about an entity's neighbours, the stored entities one reference
+  away. It takes an object with exactly one of follow and backlinks, each \"*\" or
+  an array naming at least one field, and an optional where, a predicate the
+  neighbour must satisfy. It holds of an entity with at least one such neighbour.
+  The questions nothing answers:
+    receptacle query '{\"where\":{\"type\":\"question\",\"$not\":{\"$some\":{\"backlinks\":[\"answers\"]}}}}'
+  Clauses nest, with a different relation at each hop. The decisions justified by
+  something derived from a discredited source:
+    receptacle query '{\"where\":{\"$some\":{\"follow\":[\"justified-by\"],\"where\":{\"$some\":{\"follow\":[\"derived-from\"],\"where\":{\"status\":\"discredited\"}}}}}}'
+  $some searches the whole store, whatever from and budget say, and it tests
+  neighbours without returning them. A dangling reference is not a neighbour.
+  A relation name no entity uses is not refused, so under $not a misspelled name,
+  or the wrong direction, matches every entity at exit 0. Run the clause without
+  $not first: if it matches nothing, check the name and the direction.
 
 Traversal
   follow is the outgoing direction: the references an entity stores. backlinks
@@ -775,6 +789,7 @@ mod tests {
             "$and",
             "$or",
             "$not",
+            "$some",
             "$eq",
             "$ne",
             "$in",
@@ -811,6 +826,16 @@ mod tests {
         assert!(guide().contains(
             "a contradiction between $and clauses, or inside an $or, is not refused and matches \
              nothing"
+        ));
+    }
+
+    /// DEC-059: a relation name no entity uses is taught here because it is not refused.
+    #[test]
+    fn the_guide_warns_that_a_misspelled_relation_under_not_matches_everything() {
+        assert!(guide().contains(
+            "A relation name no entity uses is not refused, so under $not a misspelled name, or \
+             the wrong direction, matches every entity at exit 0. Run the clause without $not \
+             first"
         ));
     }
 
