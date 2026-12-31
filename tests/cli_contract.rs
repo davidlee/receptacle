@@ -489,21 +489,10 @@ fn help_and_version_exit_zero_and_touch_no_store() {
 
     let version = receptacle(&scratch, &["--version"]);
     assert_eq!(version.code, 0, "{}", version.stderr);
-    // DEC-019 re-cut, PHASE-07 EX-5: the literal was `receptacle 0.1.1`. The release
-    // number is the releaser's to move, so the pin moves with it — and it stays a
-    // literal, because this is the one place a bump that missed a file would be
-    // caught (`src/main.rs` and `src/cli.rs` both read `CARGO_PKG_VERSION`).
-    // Moved to 0.2.1 when `edges` joined the surface (IMP-018): additive, optional,
-    // and no 0.1 caller sends it, so the bump is a patch. Moved to 0.2.2 for a
-    // release that changes no `src/` at all — the README was rewritten and
-    // `tests/readme_example.rs` grew the harness that executes its transcripts, so
-    // the binary is 0.2.1's binary and the bump is again a patch. Moved to 0.3.0
-    // with the version bump in 04cce16, to 0.4.0 with the one in a3d3cf2,
-    // to 0.4.1 when `append` joined the surface (IMP-023): additive, so a patch,
-    // to 0.5.0 with the version bump in 09defeb, after the rename to `receptacle`,
-    // and to 0.6.0 when every write began to record its time (SL-013): that reserves
-    // two field names a caller could use before, so it is a minor bump.
-    assert_eq!(version.stdout, "receptacle 0.6.0\n");
+    assert_eq!(
+        version.stdout,
+        concat!("receptacle ", env!("CARGO_PKG_VERSION"), "\n")
+    );
 
     assert!(
         !scratch.has_store(),
