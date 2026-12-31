@@ -1,0 +1,652 @@
+diff -urN '--exclude=target' '--exclude=.git' base/src/cli.rs plus/src/cli.rs
+--- base/src/cli.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/cli.rs	2026-12-31 21:05:48.433882743 +1100
+@@ -1604,4 +1604,26 @@
+             rejection(parse_of(&["conventions", "hygiene", "--format", "bogus"]))
+         );
+     }
++
++    #[test]
++    fn the_guide_lists_every_command_and_every_short_form_flag() {
++        let commands = learn::section("commands").expect("a section");
++        let short_form = learn::section("short form").expect("a section");
++        let cli = Cli::command();
++
++        for command in cli.get_subcommands() {
++            let listed = format!("\n  receptacle {}", command.get_name());
++            assert!(commands.contains(&listed), "{listed}");
++        }
++
++        let q = cli.find_subcommand("q").expect("the short form");
++        for flag in q.get_arguments().filter_map(clap::Arg::get_long) {
++            let listed = |section: &str| {
++                section
++                    .split(|c: char| c != '-' && !c.is_ascii_lowercase())
++                    .any(|word| word == format!("--{flag}"))
++            };
++            assert!(listed(commands) || listed(short_form), "--{flag}");
++        }
++    }
+ }
+diff -urN '--exclude=target' '--exclude=.git' base/src/conventions.rs plus/src/conventions.rs
+--- base/src/conventions.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/conventions.rs	2026-12-31 21:05:48.439853008 +1100
+@@ -1767,22 +1767,19 @@
+ 
+     #[test]
+     fn a_frontmatter_line_that_is_not_key_value_names_its_line() {
+-        let cause = failed(
+-            "---\nthis line is not key value\n---\n# Mine\n\nAdvice.\n",
+-            "Mine.md",
+-        );
++        for line in ["this line is not key value", "two words: x", ": x"] {
++            let cause = failed(&format!("---\n{line}\n---\n# Mine\n\nAdvice.\n"), "Mine.md");
+ 
+-        assert_eq!(
+-            cause.line,
+-            Some(2),
+-            "the unparseable line is named by number: {}",
+-            cause.reason
+-        );
+-        assert!(
+-            cause.reason.contains("line 2"),
+-            "the sentence names the same line the cause carries: {}",
+-            cause.reason
+-        );
++            assert_eq!(cause.line, Some(2), "{line}: {}", cause.reason);
++            assert!(cause.reason.contains("line 2"), "{line}: {}", cause.reason);
++        }
++    }
++
++    #[test]
++    fn a_crlf_fence_opens_no_frontmatter() {
++        let text = "---\r\nsummary: x\r\n---\r\n# Mine\r\n\r\nAdvice.";
++
++        assert_eq!(loaded(text, "Mine.md").body, text);
+     }
+ 
+     #[test]
+@@ -2559,7 +2556,7 @@
+         let scratch = Scratch::new();
+         let repo = scratch.repo("checkout");
+         let project_layer = scratch.layer(&repo);
+-        scratch.child(&project_layer, "nested");
++        scratch.child(&project_layer, "nested.md");
+         scratch.write(&project_layer, "notes.txt", "not a set.\n");
+         scratch.write(&project_layer, ".hidden.md", "hidden advice.\n");
+         let real = scratch.write(&project_layer, "real.md", "# Real\n\nAdvice.\n");
+diff -urN '--exclude=target' '--exclude=.git' base/src/declare.rs plus/src/declare.rs
+--- base/src/declare.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/declare.rs	2026-12-31 21:05:48.427819737 +1100
+@@ -995,21 +995,26 @@
+ 
+     #[test]
+     fn a_generated_id_avoids_an_explicit_id_later_in_the_request() {
+-        let mut source = ScriptedSource::new(&["taken", "fresh"]);
++        for explicit in [
++            json!({"rec_id": "taken"}),
++            json!({"rec_id": "a", "refs": [{"rec_id": "taken"}]}),
++        ] {
++            let mut source = ScriptedSource::new(&["taken", "fresh"]);
+ 
+-        let batch = normalize(
+-            &Entities::new(),
+-            &json!([{"body": "x"}, {"rec_id": "taken"}]),
+-            &mut source,
+-        )
+-        .expect("normalises");
++            let batch = normalize(
++                &Entities::new(),
++                &json!([{"body": "x"}, explicit]),
++                &mut source,
++            )
++            .expect("normalises");
+ 
+-        assert_eq!(texts(&batch.generated), vec!["fresh"]);
+-        assert_eq!(
+-            source.draws(),
+-            2,
+-            "the explicit id was pre-scanned before the first draw"
+-        );
++            assert_eq!(texts(&batch.generated), vec!["fresh"]);
++            assert_eq!(
++                source.draws(),
++                2,
++                "the explicit id was pre-scanned before the first draw"
++            );
++        }
+     }
+ 
+     #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/src/input.rs plus/src/input.rs
+--- base/src/input.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/input.rs	2026-12-31 21:05:48.511044782 +1100
+@@ -221,6 +221,14 @@
+             value,
+             json!({"id": "a", "n": 1, "f": 1.0, "b": true, "z": null, "l": [1, "x", {}]})
+         );
++        assert_eq!(
++            parse("18446744073709551615").expect("a number"),
++            json!(u64::MAX)
++        );
++        assert_eq!(
++            parse("-9223372036854775808").expect("a number"),
++            json!(i64::MIN)
++        );
+         assert_ne!(
+             parse("1").expect("a number"),
+             parse("1.0").expect("a number")
+diff -urN '--exclude=target' '--exclude=.git' base/src/learn.rs plus/src/learn.rs
+--- base/src/learn.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/learn.rs	2026-12-31 21:05:48.433735621 +1100
+@@ -979,6 +979,14 @@
+         );
+     }
+ 
++    /// A heading with nothing under it is still in the list above.
++    #[test]
++    fn every_section_says_something() {
++        for section in sections() {
++            assert!(section.lines().count() > 3, "{section}");
++        }
++    }
++
+     /// [`section`] takes the first heading that matches, which is sound only
+     /// while no two headings share a first word.
+     #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/src/numeric.rs plus/src/numeric.rs
+--- base/src/numeric.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/numeric.rs	2026-12-31 21:05:48.441447552 +1100
+@@ -225,6 +225,7 @@
+         let twice = float(1e-323);
+ 
+         assert_eq!(compare(&smallest, &twice), Ordering::Less);
++        assert_eq!(compare(&twice, &float(1.0)), Ordering::Less);
+         assert_eq!(compare(&float(0.0), &smallest), Ordering::Less);
+         assert_eq!(compare(&integer(0), &smallest), Ordering::Less);
+         assert_eq!(compare(&float(-5e-324), &float(0.0)), Ordering::Less);
+@@ -232,6 +233,21 @@
+     }
+ 
+     #[test]
++    fn fractions_order_by_value() {
++        for (smaller, larger) in [(0.25, 0.75), (0.1, 0.2), (0.8, 0.85), (-0.75, -0.25)] {
++            assert_eq!(compare(&float(smaller), &float(larger)), Ordering::Less);
++            assert_eq!(compare(&float(larger), &float(smaller)), Ordering::Greater);
++        }
++    }
++
++    #[test]
++    fn a_small_fraction_is_above_the_integer_zero() {
++        assert_eq!(compare(&float(0.25), &integer(0)), Ordering::Greater);
++        assert_eq!(compare(&integer(0), &float(0.25)), Ordering::Less);
++        assert_eq!(compare(&float(-0.25), &integer(0)), Ordering::Less);
++    }
++
++    #[test]
+     fn signed_zeros_are_one_value_for_ordering() {
+         assert_eq!(compare(&float(0.0), &float(-0.0)), Ordering::Equal);
+         assert_eq!(compare(&float(-0.0), &integer(0)), Ordering::Equal);
+@@ -302,6 +318,24 @@
+             }
+         }
+ 
++        /// Correct: `m / 2^s` is exact in an `f64` for these ranges, so cross
++        /// multiplication in `i128` is an independent answer.
++        #[test]
++        fn compare_agrees_with_exact_arithmetic(
++            (left, left_shift) in ((-(1_i64 << 53)..=1 << 53), 0..=60_u32),
++            (right, right_shift) in ((-(1_i64 << 53)..=1 << 53), 0..=60_u32),
++        ) {
++            let number = |value: i64, shift: u32| {
++                if shift == 0 { integer(value) } else { float(value as f64 / 2_f64.powi(shift as i32)) }
++            };
++            let expected = (i128::from(left) << right_shift).cmp(&(i128::from(right) << left_shift));
++
++            prop_assert_eq!(
++                compare(&number(left, left_shift), &number(right, right_shift)),
++                expected
++            );
++        }
++
+         /// Structural equality implies ordering equality: the ordering never
+         /// contradicts `serde_json`'s own equality for one spelling.
+         #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/src/order.rs plus/src/order.rs
+--- base/src/order.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/order.rs	2026-12-31 21:05:48.441494793 +1100
+@@ -369,6 +369,19 @@
+     }
+ 
+     #[test]
++    fn two_present_nulls_tie_and_break_on_id() {
++        let store = store(&[
++            json!({"rec_id": "b", "rank": null}),
++            json!({"rec_id": "a", "rank": null}),
++        ]);
++
++        assert_eq!(
++            ordered(&store, &ascending(&["rank"])).expect("scalar values"),
++            ["a", "b"]
++        );
++    }
++
++    #[test]
+     fn null_is_a_value_that_sorts_first_and_absence_still_sorts_last() {
+         let store = store(&[
+             json!({"rec_id": "absent"}),
+@@ -381,4 +394,23 @@
+             ["null", "one", "absent"]
+         );
+     }
++
++    #[test]
++    fn each_key_sorts_in_its_own_direction_and_numbers_sort_exactly() {
++        let store = store(&[
++            json!({"rec_id": "a", "status": "open", "size": 9007199254740992_u64}),
++            json!({"rec_id": "b", "status": "open", "size": 9007199254740993_u64}),
++            json!({"rec_id": "c", "status": "held", "size": 0.25}),
++            json!({"rec_id": "d", "status": "held", "size": 0.75}),
++        ]);
++
++        assert_eq!(
++            ordered(
++                &store,
++                &[SortKey::ascending("status"), SortKey::descending("size")]
++            )
++            .expect("scalar values"),
++            ["d", "c", "b", "a"]
++        );
++    }
+ }
+diff -urN '--exclude=target' '--exclude=.git' base/src/predicate.rs plus/src/predicate.rs
+--- base/src/predicate.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/predicate.rs	2026-12-31 21:05:48.440077580 +1100
+@@ -1410,6 +1410,59 @@
+         })
+     }
+ 
++    /// The same claim for every pair of one field's operators, over a pool in which
++    /// each pair has a value that satisfies it if any value can.
++    #[test]
++    fn a_refused_pair_of_conditions_holds_of_no_value() {
++        let values = [
++            json!(null),
++            json!(1),
++            json!(2),
++            json!("a"),
++            json!("ab"),
++            json!(["a", 1]),
++            json!({"rec_id": "b"}),
++            json!([{"rec_id": "b"}, "a"]),
++        ];
++        let mut conditions = vec![
++            ("$exists", json!(true)),
++            ("$exists", json!(false)),
++            ("$in", json!([])),
++            ("$in", json!([1, "a"])),
++            ("$contains", json!("a")),
++            ("$refers", json!("b")),
++        ];
++        for value in &values {
++            conditions.extend([("$eq", value.clone()), ("$ne", value.clone())]);
++        }
++        for bound in [json!(1), json!(2), json!("a"), json!("ab")] {
++            for operator in ["$gt", "$gte", "$lt", "$lte"] {
++                conditions.push((operator, bound.clone()));
++            }
++        }
++        let entities: Vec<Value> = std::iter::once(json!({"rec_id": "e"}))
++            .chain(values.map(|value| json!({"rec_id": "e", "y": value})))
++            .collect();
++
++        let store = Entities::new();
++
++        for (left, first) in &conditions {
++            for (right, second) in &conditions {
++                let request = json!({"y": {*left: first, *right: second}});
++                let predicate = parse_predicate(request.as_object().expect("an object"))
++                    .expect("the predicate is well formed");
++                if refusal(&predicate, true).is_none() {
++                    continue;
++                }
++
++                let predicate = relation::resolve(&predicate, &store);
++                for entity in &entities {
++                    assert!(!predicate.holds(entity), "{request} holds of {entity}");
++                }
++            }
++        }
++    }
++
+     proptest! {
+         /// DEC-027's soundness claim: no refused predicate has an answer.
+         #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/src/select.rs plus/src/select.rs
+--- base/src/select.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/select.rs	2026-12-31 21:05:48.427673686 +1100
+@@ -647,6 +647,20 @@
+     }
+ 
+     #[test]
++    fn an_entity_keep_drops_is_never_sorted() {
++        let store = store(&[
++            json!({"rec_id": "a", "status": "open", "size": 1}),
++            json!({"rec_id": "b", "status": "done", "size": [1]}),
++        ]);
++        let spec = parse(json!({"keep": {"status": "open"}, "order": [{"field": "size"}]}));
++
++        assert_eq!(
++            selected(&select(&store, &spec).expect("the kept value sorts")),
++            ["a"]
++        );
++    }
++
++    #[test]
+     fn project_gives_rec_id_only_for_an_empty_select_and_naming_rec_id_is_a_no_op() {
+         let store = store(&[json!({"rec_id": "a", "title": "alpha", "body": "text"})]);
+ 
+diff -urN '--exclude=target' '--exclude=.git' base/src/store/fs.rs plus/src/store/fs.rs
+--- base/src/store/fs.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/store/fs.rs	2026-12-31 21:05:48.433933063 +1100
+@@ -246,6 +246,8 @@
+         Rename { from: PathBuf, to: PathBuf },
+         Remove(PathBuf),
+         RemoveDirectory(PathBuf),
++        Lock,
++        Unlock,
+     }
+ 
+     thread_local! {
+diff -urN '--exclude=target' '--exclude=.git' base/src/store/journal.rs plus/src/store/journal.rs
+--- base/src/store/journal.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/store/journal.rs	2026-12-31 21:05:48.425582737 +1100
+@@ -975,15 +975,18 @@
+             "Ab3.json.tmp",
+             "a.tmp.tmp",
+         ] {
+-            let manifest = Manifest::new([basename.to_owned()], []);
+-
+-            let error = manifest.validate().expect_err(basename);
+-
+-            assert!(
+-                matches!(error, StoreError::UnsafeBasename { .. }),
+-                "{basename}: {error}"
+-            );
+-            assert!(error.to_string().contains(basename), "{error}");
++            for manifest in [
++                Manifest::new([basename.to_owned()], []),
++                Manifest::new([], [basename.to_owned()]),
++            ] {
++                let error = manifest.validate().expect_err(basename);
++
++                assert!(
++                    matches!(error, StoreError::UnsafeBasename { .. }),
++                    "{basename}: {error}"
++                );
++                assert!(error.to_string().contains(basename), "{error}");
++            }
+         }
+     }
+ 
+@@ -1544,6 +1547,8 @@
+         let scratch = Scratch::seeded();
+         the_batch_staged(&scratch, PREPARE_STATE);
+         the_batch_staged(&scratch, COMMIT_STATE);
++        fs::write(scratch.directory().join("Ab3.json.tmp"), b"{}").expect("a replay temporary");
++        let before = scratch.listing();
+         let staged = fs::read(
+             scratch
+                 .directory()
+@@ -1571,6 +1576,7 @@
+             .expect("the evidence is still there"),
+             staged
+         );
++        assert_eq!(scratch.listing(), before);
+     }
+ 
+     #[test]
+@@ -1790,4 +1796,50 @@
+             "validation is complete before the first replayed put"
+         );
+     }
++
++    #[test]
++    fn recovery_makes_the_replay_durable_before_it_drops_the_commit_state() {
++        use crate::store::fs::call_record::{Call, take};
++
++        let scratch = Scratch::seeded();
++        the_batch_staged(&scratch, COMMIT_STATE);
++        let directory = scratch.directory();
++        let done = directory.join(DONE_STATE);
++
++        take();
++        recover(&directory).expect("the commit state is replayable");
++        let calls = take();
++
++        let mut expected = Vec::new();
++        for basename in ["Ab3.json", STAGED_UID, INDEX_BASENAME] {
++            let temporary = directory.join(crate::store::fs::temporary_name(basename));
++
++            expected.extend([
++                Call::Write(temporary.clone()),
++                Call::SyncFile(temporary.clone()),
++                Call::Rename {
++                    from: temporary,
++                    to: directory.join(basename),
++                },
++            ]);
++        }
++        expected.extend([
++            Call::Remove(directory.join("Zq7.json")),
++            Call::SyncDirectory(directory.clone()),
++            Call::Rename {
++                from: directory.join(COMMIT_STATE),
++                to: done.clone(),
++            },
++            Call::SyncDirectory(directory.clone()),
++        ]);
++
++        assert_eq!(calls[..expected.len()], expected);
++        assert!(
++            calls[expected.len()..].iter().all(|call| match call {
++                Call::Remove(path) | Call::RemoveDirectory(path) => path.starts_with(&done),
++                _ => false,
++            }),
++            "only the done state is cleared after that: {calls:?}"
++        );
++    }
+ }
+diff -urN '--exclude=target' '--exclude=.git' base/src/store/mod.rs plus/src/store/mod.rs
+--- base/src/store/mod.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/src/store/mod.rs	2026-12-31 21:05:48.541045015 +1100
+@@ -253,6 +253,9 @@
+ 
+         FileExt::lock(&file).map_err(|source| failure("lock", &path, source))?;
+ 
++        #[cfg(test)]
++        durable::call_record::record(durable::call_record::Call::Lock);
++
+         Ok(StoreLock { file })
+     }
+ 
+@@ -361,6 +364,9 @@
+ impl Drop for StoreLock {
+     fn drop(&mut self) {
+         let _ = FileExt::unlock(&self.file);
++
++        #[cfg(test)]
++        durable::call_record::record(durable::call_record::Call::Unlock);
+     }
+ }
+ 
+@@ -1069,6 +1075,8 @@
+             .expect_err("the lock is already held");
+ 
+         assert!(matches!(refusal, StoreError::Locked { .. }), "{refusal}");
++        let file = File::open(scratch.store().lock_path()).expect("the lock file");
++        FileExt::try_lock_shared(&file).expect_err("the lock admits no reader either");
+ 
+         drop(held);
+ 
+@@ -1417,6 +1425,32 @@
+     }
+ 
+     #[test]
++    fn recovery_and_commit_happen_under_the_lock() {
++        use durable::call_record::{Call, take};
++
++        let scratch = Scratch::new();
++        scratch.healthy();
++        fs::create_dir(scratch.directory().join(journal::PREPARE_STATE)).expect("a staging state");
++        let store = scratch.store();
++
++        take();
++        store
++            .run(&mut Probe::new(&store, false, one_put()))
++            .expect("a write");
++        let calls = take();
++
++        assert!(calls.contains(&Call::RemoveDirectory(
++            scratch.directory().join(journal::PREPARE_STATE)
++        )));
++        assert_eq!(calls.first(), Some(&Call::Lock), "{calls:?}");
++        assert_eq!(calls.last(), Some(&Call::Unlock), "{calls:?}");
++        assert_eq!(
++            calls.iter().filter(|call| **call == Call::Unlock).count(),
++            1
++        );
++    }
++
++    #[test]
+     fn a_write_set_is_published_as_one_durable_batch() {
+         let scratch = Scratch::new();
+         scratch.healthy();
+diff -urN '--exclude=target' '--exclude=.git' base/tests/conventions.rs plus/tests/conventions.rs
+--- base/tests/conventions.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/tests/conventions.rs	2026-12-31 21:05:48.429837105 +1100
+@@ -1209,6 +1209,26 @@
+         printed.stdout, MINE,
+         "the config home's set, printed as prose"
+     );
++    assert_eq!(
++        scratch
++            .receptacle_in(&work, &["conventions", "mine", "--format", "json"])
++            .json()["rec_id"],
++        "conventions-mine",
++        "a set seeds an entity of its own"
++    );
++
++    let mut without_xdg = scratch.command(&work);
++    without_xdg.env_remove("XDG_CONFIG_HOME");
++    scratch.set(&scratch.home_sets(), "home", MINE);
++    let output = without_xdg
++        .args(["conventions", "home"])
++        .output()
++        .expect("the binary runs");
++    assert_eq!(
++        String::from_utf8_lossy(&output.stdout),
++        MINE,
++        "with no XDG_CONFIG_HOME the layer is under $HOME/.config"
++    );
+ 
+     let listed = scratch.receptacle_in(&work, &["conventions"]);
+     assert_eq!(listed.code, 0, "{}", listed.stderr);
+diff -urN '--exclude=target' '--exclude=.git' base/tests/dsl.rs plus/tests/dsl.rs
+--- base/tests/dsl.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/tests/dsl.rs	2026-12-31 21:05:48.429993177 +1100
+@@ -184,6 +184,11 @@
+         json!({"where": {"status": {"$in": ["open", "resolved"]}}}),
+     );
+ 
++    equals(
++        "café=crème été~né",
++        json!({"where": {"café": {"$eq": "crème"}, "été": {"$contains": "né"}}}),
++    );
++
+     // Roots and conditions interleave, and the roots keep their own order.
+     equals(
+         "q-query q-other status=open",
+diff -urN '--exclude=target' '--exclude=.git' base/tests/readme_example.rs plus/tests/readme_example.rs
+--- base/tests/readme_example.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/tests/readme_example.rs	2026-12-31 21:05:48.433534609 +1100
+@@ -688,27 +688,39 @@
+ /// The README's own exporter run over `envelope`; `None` when `jq` is not
+ /// installed, which leaves the diagram pinned but the illustration unrun.
+ fn readme_exporter(envelope: &Value) -> Option<String> {
+-    let program = fenced_with_heading(README, "jq").first()?.1.clone();
++    let program = fenced_with_heading(README, "jq")
++        .first()
++        .expect("the document prints the exporter in a jq block")
++        .1
++        .clone();
+ 
+-    let mut child = Command::new("jq")
++    let started = Command::new("jq")
+         .arg("-r")
+         .arg(&program)
+         .stdin(Stdio::piped())
+         .stdout(Stdio::piped())
+-        .stderr(Stdio::null())
+-        .spawn()
+-        .ok()?;
++        .stderr(Stdio::piped())
++        .spawn();
++    let mut child = match started {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
++        started => started.expect("jq starts"),
++    };
+ 
+-    let mut stdin = child.stdin.take()?;
+-    stdin.write_all(envelope.to_string().as_bytes()).ok()?;
+-    drop(stdin);
++    // A program jq cannot compile closes the pipe early; its exit status says so.
++    let _ = child
++        .stdin
++        .take()
++        .expect("a piped stdin")
++        .write_all(envelope.to_string().as_bytes());
+ 
+-    let output = child.wait_with_output().ok()?;
++    let output = child.wait_with_output().expect("jq exits");
++    assert!(
++        output.status.success(),
++        "the documented jq program fails: {}",
++        String::from_utf8_lossy(&output.stderr)
++    );
+ 
+-    output
+-        .status
+-        .success()
+-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
++    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+ }
+ 
+ /// A diagram is the easiest example in this file to drift, because a wrong one
+diff -urN '--exclude=target' '--exclude=.git' base/tests/render.rs plus/tests/render.rs
+--- base/tests/render.rs	2026-12-31 18:58:57.000000000 +1100
++++ plus/tests/render.rs	2026-12-31 21:05:48.429910576 +1100
+@@ -390,3 +390,23 @@
+         );
+     }
+ }
++
++#[test]
++fn a_walk_cut_by_both_bounds_names_both_reasons() {
++    let store = store(&[
++        json!({"rec_id": "root", "title": "Root", "kids": [{"rec_id": "a"}, {"rec_id": "b"}]}),
++        json!({"rec_id": "a", "title": "A"}),
++        json!({"rec_id": "b", "title": "B"}),
++    ]);
++
++    let document = rendered(
++        &store,
++        json!({"from": "root", "follow": ["kids"], "depth": 2, "budget": 1, "limit": 1}),
++        &Options::default(),
++    );
++
++    assert_eq!(
++        first_block(&document),
++        "> truncated: traversal_budget, result_limit; additional entities omitted"
++    );
++}

@@ -1,0 +1,851 @@
+id    = 40
+slug  = "whole-codebase-review-at-v064-correctness-structure-contract-text-and-tests"
+title = "Whole-codebase review at v0.6.4 — correctness, structure, contract text and tests"
+# no status — a review's status is DERIVED from its findings, so
+# it is never stored (the storage rule forbids derived data in authored files).
+
+[review]
+facet     = "code-review"     # scope|design|plan|phase-plan|implementation|code-review|reconciliation
+raiser    = "raiser"
+responder = "responder"
+rounds_base = 0
+contests_base = 0
+concluded = true
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = "All production and test Rust at ca04b04, read by eleven independent reviewers and refuted by three adjudicators; the major and main minor findings were reproduced again by the raiser, and both test patches passed just check on a fresh copy."
+
+[target]                   # the outbound `reviews` edge: RV-NNN ──reviews──▶ <ref>
+ref   = "CHR-008"
+
+[[finding]]
+id = "F-1"
+status = "open"
+severity = "major"
+title = "A stored number should read back as declared; about 1 in 9 full-precision floats is changed"
+detail = """
+- Where: Cargo.toml:32; parse sites src/input.rs:61, src/store/mod.rs:218, src/dsl.rs (`value`)
+- Evidence: serde_json's default float parser can be wrong in the last digit. Every write re-parses the whole entity.
+  ```
+  declare {"rec_id":"m","v":6.322718212380518e-10,"o":110.64344537514893}
+  file:                      v 6.322718212380517e-10    o 110.64344537514891
+  after 3 edits to "t":      v 6.322718212380514e-10    o 110.64344537514891
+  declare the same v again:  updated:1
+  query where v = the declared literal: objects []
+  ```
+  | 20,000 values each | changed when stored | moved by 4 edits to another field |
+  |---|---|---|
+  | `random()` | 2155 | 0 |
+  | 6 decimals | 0 | 0 |
+  | random bit patterns (any exponent) | 5978 | 1355 |
+- Consequence: silent change at exit 0. "An omitted field keeps its value" and "a declaration that changes nothing
+  writes nothing" are false for some numbers. `previous` holds the wrong value too.
+- Severity: **major, one rating for all four.** Not a blocker: the error starts in the 16th or 17th digit, short
+  decimals never change, and repeated drift needs extreme exponents (STORE-B saw none from 1e-6 to 1e30). Not minor: the
+  wrong result is silent, on the main path, and in the one thing the tool promises, keeping what it was given.
+- Repair: `serde_json = { version = "1", features = ["float_roundtrip"] }`, plus a test that declares, edits and rereads
+  17-digit floats. No current test covers this.
+  - **Tests:** all pass in both configurations, and Cargo.lock does not change.
+  - **Existing data:** files written by v0.6.4 load, and the repaired build returns exactly the number in the text
+    (60,008 values). Digits already lost are not recovered.
+  - **STD-002** (tightened stored-validity rules) needs no version bump. The feature refuses nothing that a build could
+    have written, because the serialiser prints only finite doubles, and the extremes were tested. It accepts one more
+    spelling: `1.7976931348623158e308` was refused and is now read.
+  - **STD-001** (the format document) applies, because its scope includes a change that "only *reads* the format
+    differently". The review should add one sentence on numbers under Canonical bytes. "The same store always
+    serialises to the same bytes" becomes true.
+  - **Cost:** loading one million full-precision floats took 80 to 104 ms against 58 ms. A store of 1000 notes showed no
+    clear difference (about 10 ms). Not a reason to hesitate.
+- Status: verified by execution, repair included"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-2"
+status = "open"
+severity = "minor"
+title = "Three places act on a directory entry that nothing has made durable"
+detail = """
+- What the records require:
+
+  | site | requirement | broken? |
+  |---|---|---|
+  | (a) parent of a new store: src/store/mod.rs:278-294 | DEC-004: "Any process using a possibly newly created `.receptacle/` must sync the parent directory entry itself before acknowledging a write" | yes, explicitly |
+  | (b) recovery: src/store/journal.rs `recover`, `replay_commit` | store-format.md and DEC-003: "Applying never begins before that parent fsync succeeds"; `.receptacle/` is fsynced after `commit → done` before any journal content is deleted | yes, explicitly; neither text exempts recovery |
+  | (c) cleanup, then the next batch: `clear`, `commit` | store-format.md: "at most one of the three journal directories exists". No text requires an fsync here | the invariant is not guaranteed; no stated fsync is missing |
+
+- Observed (strace, `sync.sh`):
+  - (a) The parent fsync fails with an injected `EIO`, exit 1. The retry exits 0 with `created:1` and 9 fsyncs, none on the parent.
+  - (b) The fsync after `prepare → commit` fails. The next `get` starts with `fsync(a.json.tmp)`, `rename(a.json.tmp, a.json)`.
+    The fsync after `commit → done` fails. The next `get` unlinks `journal.done/*` with no fsync at all.
+  - (c) No fsync between `rmdir journal.done` and the next `mkdir journal.prepare`. A store holding both is refused by every command.
+- Modelled, not observed: what a power loss leaves. I reran STORE-B's simulator against my own build of v0.6.4. Losses found:
+  the whole first write after exit 0 (a); a store refused for good, or half a batch served at exit 0 (b); a store
+  refused for good, data intact (c). The half batch and (c) need a file system that persists later changes in a directory without
+  earlier ones.
+- Severity: **minor for all.** (a) and (b) need two faults: an interruption in a window of one system call, then a power
+  loss before the entry reaches the disk. (c) needs one power loss and the reordering. A file system with one ordered metadata journal
+  should hide all three; this host uses ext4. That is inference. RV-004 (the 0.1 audit) accepts that power-loss
+  durability is "assumed, never measured", but what it assumes is the file system, not a missing fsync. Minor is not "ignore": durability is the store's
+  main promise, and (a) and (b) contradict accepted decisions.
+- Repair: fsync the parent before a commit when `index.json` does not exist; fsync `.receptacle/` in `recover` when a
+  journal state is present; for (c), fsync `.receptacle/` in `commit` before `mkdir journal.prepare`. STORE-A's alternative
+  for (c), an fsync at the end of `clear`, misses a process that dies between the two.
+  - With all three, the simulator found no violation in any of its four scenarios, in either mode.
+  - (a) costs one fsync on a store's first write and (b) one per recovery. (c) costs one on **every** write: median 201 ms
+    against 179 ms over 120 interleaved writes on a heavily loaded machine.
+  - Give each new fsync its own boundary name. Then two tests need the expected additions:
+    `the_suite_covers_every_registered_boundary` (it demands a crash test per boundary) and
+    `the_commit_orders_the_barrier_the_apply_and_the_clear_steps` (it pins the call list).
+- Status: missing fsyncs and the refusal verified by execution; power-loss results by model only"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-3"
+status = "open"
+severity = "minor"
+title = "An integer beyond 64 bits should be kept or refused; it is silently rounded"
+detail = """
+- Where: src/input.rs:119; src/dsl.rs (`value`)
+- Evidence: `x:18446744073709551617` gives `created:1`; then `x:18446744073709551999` gives `unchanged:1`; `get --field x` prints
+  `1.8446744073709552e+19`. `1e400` is refused. No document, guide text or doctrine record mentions a limit.
+- Consequence: a long numeric id is stored wrong, and a correction to it is dropped. Rare: most JSON producers already
+  write such ids as strings.
+- **Recommendation: refuse at the request boundary**, exit 2:
+  `the integer 18446744073709551617 does not fit in 64 bits and would be rounded; write it as a string`.
+  - *Preserve* is wrong. With serde_json's `arbitrary_precision`, the tool's own parser stored every number as
+    `{"$serde_json::private::Number": "1.50"}`, and equality queries on numbers were refused. It would mean rewriting
+    number handling and comparison.
+  - *Document only* leaves silent loss in place, in a tool that already refuses duplicate keys and `1e400` for this reason.
+  - *Refuse* takes a scan of about 35 lines over the already validated text, since the parser reports only a float. The
+    short form's `value` must use the same check. Do not apply it to stored files, so STD-002 is not involved.
+- Side effect: `a_bad_depth_is_refused_before_any_store_access` fails, because `{"depth":18446744073709551616}` now gets this
+  message, which does not name `depth`. Still exit 2.
+- Status: verified by execution, repair prototyped"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-4"
+status = "open"
+severity = "minor"
+title = "A duplicate key in a stored entity file should be refused; one value is dropped and the next write erases it"
+detail = """
+- Where: src/store/mod.rs:218; also src/store/index.rs:105, src/store/journal.rs:110
+- Evidence, through git itself: two branches change field `s` of one entity, and the merge uses `merge=union` (the same as
+  keeping both sides by hand). The merge exits 0 and the file holds `"s": "ours"` and `"s": "theirs"`. `get a` answers `theirs`, exit 0.
+  After a hand-made duplicate, an unrelated `declare` rewrote the file without the first value, and `previous` did not show it.
+  If the changed field is the last key, the merged file lacks a comma and is already refused.
+- Partly a recorded decision: RV-004 F-14 **tolerated** duplicates in `index.json`, because a dropped mapping leaves an
+  unexplained file, which is refused. That holds for the index. It does not hold for entity files, which F-14 did not
+  consider. Its cost argument (a custom visitor) has gone, since `src/input.rs` has one.
+- Severity: minor. The document says outside edits are not protected, but both stores in use are in git (DEC-062, readable file names).
+- Repair: move the strict visitor to a leaf module used by `input` and `store`, as ADJ-STRUCTURE requires, and read all three
+  file kinds through it. In `fix/` no test failed because of this. STD-002's proof: every build writes from a map, which cannot
+  hold a duplicate. STD-001: add the case to Corruption.
+- Status: verified by execution, repair included"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-5"
+status = "open"
+severity = "minor"
+title = "A refusal should suggest something that works; four send the caller to a second refusal or an empty answer"
+detail = """
+- Where: src/dsl.rs:543-547; src/error.rs:524-531, :573-577; src/predicate.rs `parse_condition`; docs/cli.md:156
+- Evidence:
+
+  | typed | advice | following it |
+  |---|---|---|
+  | `q 'a!=1,2'` | "write two conditions or use -j" | `q 'a!=1' 'a!=2'` is refused: "one != per field" |
+  | `q --limit all` | "use receptacle get to read everything" | `get` needs every id |
+  | `{"a":{"$not":{"$eq":1}}}` | "unknown predicate operator: $not" | `$not` exists, one level up |
+  | `{"a":{"$gt":1,"lt":5}}` | "compare the whole object with `$eq`" | matches nothing; the fault is a missing `$` |
+
+- Consequence: an extra call or two, or giving up on an operator that exists.
+- Repair: (1) "use -j", naming `$not` around `$in`; (2) "give --limit a number at least as large as the store"; (3) use the
+  existing misplaced-operator message in this direction; (4) name the key that lacks `$`.
+  Pinned text must change: tests/dsl.rs:667, 676, 720, 926; tests/some.rs:261; the test at src/error.rs:1405, which
+  requires sentence (2) to point at `get`.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-6"
+status = "open"
+severity = "minor"
+title = '"no store" should mean there is none; it is also printed for a store that cannot be reached'
+detail = """
+- Where: src/store/mod.rs:194 (`exists`), :202, :278 (`is_dir()` is false for any error)
+- Evidence: after `chmod 000 d`, `-C d get a` prints `no store at .../d/.receptacle`, exit 1. A regular file named `.receptacle` gives the same text.
+- Consequence: an agent in a sandbox concludes that nothing was recorded. The exit code is right.
+- Repair: say "no store" only for `NotFound`; report any other error, or a non-directory, as itself.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-7"
+status = "open"
+severity = "minor"
+title = '`priority>=3` should not answer "nothing"; it filters on a field named `priority>`'
+detail = """
+- Where: src/dsl.rs:98-114
+- Evidence: with priorities 3 and 5 stored, `q 'priority>=3'` answers `objects:[]`, exit 0.
+- Against it: the guide says range bounds need `-j`, and that an unknown field name answers empty. DEC-039 (short-form
+  refusals) refuses only what the specification cannot spell, and a field named `priority>` can be spelled.
+- For it: RFC-001 (the usability study) ranks silent wrong answers first, and records `$gt` as the first guess at a range in 2
+  of 3 domains.
+- Repair: refuse `=` after a field ending in `<` or `>`, naming `$gte`/`$lte` after `-j`. Amend DEC-039.
+- Status: verified by execution; the change is the user's decision"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-8"
+status = "open"
+severity = "minor"
+title = "`-C DIR conventions` should read DIR's conventions; with `..`, a symlink or a missing DIR it reads the caller's"
+detail = """
+- Where: src/main.rs:161-167; src/conventions.rs:89-100
+- Evidence: from `repo`, which has a set `mine`, `-C ../other conventions`, `-C link conventions` and `-C typo conventions` all list
+  `mine`. Run inside `other`, `conventions` does not.
+- Consequence: contradicts IMP-022 (the `-C` flag): "a store and its conventions never come from different checkouts". It
+  needs a target that is not itself a checkout.
+- Repair: resolve the start directory before the `.git` walk; refuse an explicit `-C` that does not resolve; keep the fallback for
+  a deleted current directory. All tests pass. STD-003: printed paths become resolved paths, so new assertions must resolve
+  the temporary directory on macOS.
+- Status: verified by execution, repair included"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-9"
+status = "open"
+severity = "minor"
+title = "Exit 1 should admit that a write may have been made; the exit tables say only that the store could not be written"
+detail = """
+- Where: src/learn.rs (Exit codes); docs/cli.md:282-285
+- Evidence: `append a body FULL >/dev/full` exits 1 and `FULL` is stored. A closed pipe exits 1 with no message, also stored.
+- Correction to SHELL-2: the ambiguity is not undocumented. store-format.md and docs/cli.md both say a write "may have
+  committed" without a response, but name only a process that dies. DEC-004 requires the stdout case to be
+  documented, and neither exit table has it.
+- Consequence: a retried `append` adds the text twice.
+- Repair: one clause in both tables. docs/cli.md also omits "a conventions set could not be loaded".
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-10"
+status = "open"
+severity = "minor"
+title = "An id should stay inside the completeness notice; a line break in it ends the line"
+detail = '''
+- Where: src/render_markdown.rs:224 (`code_span`); src/render_tsv.rs
+- Evidence: a reference to `"gone\nq-fake\tInjected"` prints a second line, `q-fake<TAB>Injected`, which a TSV reader takes for a row. A
+  target `"x\n\n```\ny"` puts an opening fence in the notice, before the entity's heading. An entity whose id is
+  `> truncated: x` lists as a row starting with `>`, which docs/cli.md tells programs to skip.
+- Consequence: contradicts DEC-009 (Markdown output): "ids are delimited safely". The low end of minor: such ids are rare.
+- Repair: escape `\n` and `\r` in `code_span`. In `fix/` both cases stay on one line and no test failed for it. Document
+  the leading `>`, or escape it in the first cell.
+- Status: verified by execution, repair included (except the leading `>`)'''
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-11"
+status = "open"
+severity = "minor"
+title = "Two documents should describe layered conventions; they describe one built-in set"
+detail = """
+- Where: docs/cli.md:229, :442-446; docs/store-format.md, "Conventions live outside the store"
+- Evidence: cli.md says "it is one shipped set". `conventions` lists a project's `mine.md` above the shipped set.
+  store-format.md still calls the loader "tracked by IMP-013", which is resolved. The guide and `--help` are right.
+- Repair: correct both.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-12"
+status = "open"
+severity = "minor"
+title = "A reader should find one durable write path; `fs.rs` holds a second one that only tests call"
+detail = """
+- Where: src/store/fs.rs:105-130 (`publish_file`), its tests at :314 and :366-390; outer/inner pairs at
+  :25-103 and :159-232; src/lib.rs:8-32 and src/store/mod.rs:959 (visibility)
+- Evidence: production publishes through `journal::publish` (journal.rs:442). With twelve modules and
+  `store::fs` made `pub(crate)`, the compiler reports exactly one item, `publish_file`. The outer/inner pairs
+  exist only so that `publish_file` can run four steps under one fault checkpoint.
+  Its tests are redundant: with `sync_file` removed from `journal::publish`,
+  `the_commit_orders_the_barrier_the_apply_and_the_clear_steps` fails.
+- Correction to STRUCT-6: narrowing does not expose all dead code. Compiling the modules into the binary
+  shows more items used only by tests: `boundary::Track` and `track()`, `SortKey::ascending`/`descending`,
+  `Store::try_lock` with `StoreError::Locked`, `Index::len`/`is_empty`, `Staged::manifest`/`files`. Only
+  `Track` is worth deleting, because `COMMIT_PATH` and `RECOVERY_PATH` already hold that split. The rest
+  are test accessors.
+- Consequence: someone changing the publish order can edit `publish_file`, see its named test pass, and
+  change nothing that runs.
+- Repair: delete `publish_file` and its two tests (do not re-point them, as DUP suggests). Fold each pair
+  into one function over `step(at, path, action)`. Narrow the thirteen modules. Delete `Track`.
+- Status: verified by execution (step A; `Track` by reading and by the compiler probe)"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-13"
+status = "open"
+severity = "minor"
+title = 'One "read a store file" rule expected; three copies exist and have already diverged'
+detail = """
+- Where: src/store/mod.rs:433 (`read_entry`); src/store/journal.rs:698 (`read_staged`), :660-683 (inline in
+  `validate_staged`). `failure` is also duplicated, at mod.rs:497 and journal.rs:763.
+- Evidence: all three call `symlink_metadata` and refuse a symlink. Only the journal's two refuse other
+  non-files.
+- Consequence: a check added to one reader does not reach the others. This has happened once.
+- Repair: `holds_file(directory, name) -> Result<bool, _>` with `read_entry` on top, both used by the journal.
+  In the copy, a FIFO in place of `x.json` is refused at once with exit 1; v0.6.4 hangs.
+- Obligations: the loader gains a refusal, so STD-001 requires docs/store-format.md in the same change.
+  STD-002's proof is short: `validate_staged` already refuses a staged non-file, so no manifest that can be
+  replayed becomes refusable. A `commit` state with no manifest now reads as corruption, not as an I/O
+  failure; the exit code stays 1. No test covers that message.
+- Status: verified by execution (step C)"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-14"
+status = "open"
+severity = "minor"
+title = "The store's reserved names should have one owner; two copies must agree and two more lists follow them"
+detail = """
+- Where: src/store/index.rs:41-68, src/store/journal.rs:724-748 (the copies); journal.rs:208 (`translate`),
+  src/store/mod.rs:478 (`is_explained`); `TEMPORARY_SUFFIX` at index.rs:32, journal.rs:58, fs.rs:19
+- Evidence: the two lists are equal except for `index.json`, which a manifest may name. In index.rs:63 the
+  first test is implied by the second.
+- Consequence: a new reserved `*.json` name needs four edits. Missing `translate` makes an ordinary id
+  undeclarable. Missing `reserved_basename` lets recovery publish what the index then refuses.
+- Weakened: STRUCT calls IDE-004's separate edge collection "the live example". That item calls it the
+  largest of its options, and its 2026-12-31 update favours one with no format change. No planned work adds
+  a store file.
+- Repair: a leaf module `store/names.rs` with the constants, the suffix, `temporary_name`,
+  `is_protocol_temporary` and `reserved`. `index` adds its `index.json` check. This settles the reports'
+  disagreement: not `store/mod.rs` (DUP), because `index` and `journal` would still import constants from
+  their parent. Leave the allocation policy (`is_plain`, `is_free`, `fresh_basename`) in `journal`, against
+  STRUCT: only `translate` uses it, and it touches the disk and entropy, which the names do not.
+- Status: verified by execution (step B)"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-15"
+status = "open"
+severity = "minor"
+title = "The snapshot type and its lookup belong with the entity; they sit in the write algebra, and the lookup has five versions"
+detail = """
+- Where: src/declare.rs:25-37; src/walk.rs:258; src/order.rs:162; src/select.rs:84, :277, :419
+- Evidence: select, walk, relation, order and census import `declare` only for the `Entities` alias.
+  `declare::stored_entity` returns a refusal; `walk::stored_entity`, with the same name, panics.
+  `select::retain` drops a missing id silently where its neighbours panic.
+- Consequence: a new read module depends on the write module and picks one of five lookups. The wrong
+  `stored_entity` gives the wrong error contract.
+- Repair: move `Entities` to `entity` with two accessors: `require_entity` (a refusal, for an id the caller
+  typed) and `stored_entity` (panics, for an id drawn from the store). After this no read module imports
+  `declare`. Optional: share the `NoSuchField` lookup (cli.rs:345, replace.rs:61) and the fixed-field guard
+  (append.rs:43, replace.rs:34).
+- Not included: moving `Op`, `Decl` and `extract` to `declare` (see section 2).
+- Status: verified by execution (step E; the optional part by reading)"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-16"
+status = "open"
+severity = "minor"
+title = "A reference triple should be a value with one JSON form; the rule for returned edges exists only as JSON"
+detail = """
+- Where: src/select.rs:350-357, :413-440 (two hand-built `{source, field, target}` objects); src/walk.rs:46
+  (`Dangling`, the same three fields); `id_list` at src/declare.rs:489 and src/select.rs:442
+- Evidence: `edges` applies the rule (both ends returned, full entities scanned, duplicates dropped) and
+  builds JSON in the same loop. `census` and `mint` already build replies with `json!`.
+- Consequence: IMP-002's Mermaid renderer needs exactly these edges. It would re-derive the rule or read
+  fields back out of `Value`.
+- Repair: one serialisable struct (`Reference`) for dangling references and edges, `edges` returning
+  `Vec<Reference>`, `Serialize` on `Id`, and `json!` for the small replies. This needs serde's `derive` feature,
+  with no change to Cargo.lock.
+- Caution: do not put `project(selection)` inside `json!`, as step H did. The macro serialises its argument
+  again, which copies every returned entity a second time. Insert that array directly.
+- Leave moving the envelope to its own file until IMP-009 starts.
+- Status: verified by execution (step H); the extra copy by reading"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-17"
+status = "open"
+severity = "minor"
+title = "A read command should be unable to write; five promise it by hand"
+detail = """
+- Where: src/cli.rs:238-381 (Query, Render, Get, GetField, Census)
+- Evidence: each repeats `creates_store → false`, an empty `WriteSet` and a trivial `prepare_output`. None uses
+  the index that `Snapshot` carries.
+- Consequence: a new read verb (IMP-017's staleness check is a candidate) repeats about 20 lines of shell, and
+  only convention stops it returning a write set.
+- Repair: `trait Reader { fn answer(&self, &Entities) -> Result<String, Error> }` behind one adapter, beside
+  `Stamped`. `Delete` stays a plain `Command`.
+- Dropped from the repairs: a default for `creates_store` (three implementations remain, and the explicit answer
+  is useful); moving `compact` into `Stamped` (the value would have to travel in `Request` instead); a
+  separate `command.rs` (optional, and no planned change needs it).
+- Status: verified by execution (step D). The saving is half DUP's estimate."""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-18"
+status = "open"
+severity = "minor"
+title = "The short form's 14 flags should be declared once"
+detail = """
+- Where: src/dsl.rs:42-71; src/cli.rs:441-482, :762-777
+- Evidence: same names and types. STRUCT keeps the copy because it "keeps `dsl` free of clap", but
+  `Flags` is documented as "the flags, as clap handed them over", and the two structs change for the same
+  reason: a flag is added. The cost is one derive and its attributes. `compile` stays pure.
+  DEC-037 governs only the positional, which does not move.
+- Consequence: each flag costs three declarations. Forgetting one is a compile error, so the cost is effort
+  and not wrong behaviour.
+- Repair: derive `clap::Args` on `Flags`, flatten it, and move the help sentences with it. `q --help` and
+  `r --help` are then byte-identical to v0.6.4.
+- Status: verified by execution (step G), including the suites DUP had not run"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-19"
+status = "open"
+severity = "nit"
+title = "Three kinds of damage that no build produces are handled worse than documented"
+detail = '''
+- Evidence and repair:
+  1. A `journal.commit` manifest without `index.json` in `puts` is replayed. With `"removes":["index.json","a.json"]` the store
+     is emptied, exit 0. Repair: require it in `Manifest::validate`. STD-002's proof: every revision of journal.rs since
+     format 3 puts the index, and so does `scripts/rename-entity-files`.
+     Three unit tests use manifests without an index and need new fixtures: `a_manifest_refuses_a_basename_the_store_reserves`,
+     `a_manifest_refuses_a_duplicate_and_an_overlapping_entry`,
+     `recovery_refuses_a_symlinked_staged_file_before_replaying_anything`.
+  2. A FIFO in place of `a.json` hangs `get a` while it holds the lock. Repair: ADJ-STRUCTURE's F-13, one file
+     reader that refuses a non-file.
+  3. The document says recovery removes any `.tmp` name. `x.tmp.tmp` is refused, and `\xff.tmp` reports "No such file or
+     directory". DEC-004 asks for the narrow rule, so correct the document.
+- Severity: 1 and 2 lowered from minor. The journal is transient, git cannot store a FIFO, and accidental damage would have to leave
+  valid JSON that lacks exactly the index. Both are cheap when the file is open anyway.
+- Status: verified by execution; repairs 1 and 2 included'''
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-20"
+status = "open"
+severity = "nit"
+title = "A refusal should identify the object at fault; two do not"
+detail = """
+- Where: src/declare.rs:300-305; src/order.rs:71-83
+- Evidence: `[{"title":"one"},{"title":"two","status":"DROP"}]` is refused for "new entity 6b9V9RKn", an id made up for that run.
+  `q --order n` says "cannot order by n: an array has no ordering", without the entity.
+- Repair: "a new entity without a rec_id", with its position; add the id to `UnsortableValue`.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-21"
+status = "open"
+severity = "nit"
+title = "Small untrue statements in the guide, a comment and one message"
+detail = """
+- Evidence and repair:
+  - The guide says `--refs` refuses a field holding anything else. It adds to any array, as DEC-048 decides. Correct the guide.
+  - The guide offers `--ids` as an escape for numeric-looking ids. With id `"5"` stored, `q rec_id=5 --ids` answers empty; `q 5`
+    and `--from=5` work. DEC-035 (the value rule) says the same wrong thing, so amend both.
+  - "A $not of a predicate every entity matches is refused" holds only for the shapes DEC-027 lists. Correct the guide and docs/cli.md.
+  - `apply`'s comment says `previous` is `null` for a creation. It is absent.
+  - `help --help` answers "unknown command: --help".
+- Status: verified by execution, except the comment (by reading)"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-22"
+status = "open"
+severity = "nit"
+title = "Whitespace is mishandled in two places"
+detail = """
+- Evidence: `{"title":" "}` renders as `##  ` with no id. `q 's= 5'` compares the number 5, not the text " 5".
+- Severity: QUERY-4 lowered; a blank title is unlikely, and `-i` or `q` shows the id.
+- Repair: test `text.trim().is_empty()` in `heading` (in `fix/`; no test failed for it). Keep text that has outer whitespace in `dsl::value`.
+- Status: verified by execution; the second repair by reading"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-23"
+status = "open"
+severity = "nit"
+title = "An empty id is refused in some arguments and reported missing in others"
+detail = """
+- Evidence: `--from=`, `--refs ""` and a declared `""` exit 2. `delete ""` and `get ""` answer `"missing":[""]`, exit 0.
+- Severity: lowered. Nothing is lost, and the reply does report the empty id, as it does any unknown one.
+- Repair: if the user wants one rule, refuse everywhere. No entity can have an empty id, so no valid call breaks.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-24"
+status = "open"
+severity = "nit"
+title = "A checkout whose `.config` is a file cannot use `conventions`"
+detail = """
+- Evidence: with `.git/` and a regular file `.config`, `conventions` and `conventions hygiene` exit 1, "Not a directory".
+- Severity: lowered. SL-008's notes (Gap A) chose this deliberately, the failure is loud, and it needs a Kconfig project
+  such as Linux. The ruling did not consider that such a `.config` is legitimate.
+- Repair: treat the layer as absent only when `.config` itself is not a directory.
+- Status: verified by execution; the change is the user's decision"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-25"
+status = "open"
+severity = "nit"
+title = "The format document should state that a symlinked `lock` is followed"
+detail = """
+- Evidence: with `lock -> ../outside`, `q` exits 0 and creates `outside`. As a code defect this is rejected; see section 2.
+  RV-004 says the exception is "stated in the portability note". It is not: store-format.md lists "a symlinked entry" as
+  corruption without exception.
+- Repair: one sentence in store-format.md.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-26"
+status = "open"
+severity = "nit"
+title = "The walk keeps state twice"
+detail = """
+- Where: src/walk.rs:92-135, :243-251, :104, :279-284
+- Repair: `Walker` holds a `Walk`; drop `seen`, because `depths` has the same keys; drop `asked`, because
+  `Fields::parse` already removes duplicates.
+- Status: verified by execution (step I)"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-27"
+status = "open"
+severity = "nit"
+title = "`StoreError` carries more than it uses, and a leak works around its `step` type"
+detail = """
+- Where: src/error.rs:8, :307, :396; src/conventions.rs:520-528, :851
+- Evidence: the facts hold. Production reads only `origin.path` and `cause.reason`, and `read_layer` calls
+  `Box::leak`. The stated consequence does not: `Origin` and `Cause` are generic to the layer ladder, so
+  IMP-021's schema files could use the same variant without adding a type to `error`. A module cycle inside one
+  crate blocks nothing here. The leak is bounded, and its comment names the fix.
+- Repair: `ArtefactNotLoaded { path, reason }`, and `Cow<'static, str>` for `step`. SL-008's design named the
+  `Origin`/`Cause` fields; that slice is finished and no decision record requires them.
+- Status: verified by execution (step F)"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-28"
+status = "open"
+severity = "nit"
+title = "Three statements in the conventions loader are not true of the code"
+detail = """
+- Where: src/conventions.rs:448 ("Nothing in it is specific to the `conventions` kind"); :455 ("the only place
+  precedence appears", but :694 restates it); :888 (writes the `receptacle: ` frame that `main` owns)
+- Evidence: `read_layer` reads only `.md` and always calls the frontmatter parser. DEC-026 (the layered
+  lookup) says the loader must be generic over kind, so the code meets it for paths only. IMP-021 already
+  records that a schema kind needs its own reader, so the extraction is known work. DEC-031 fixes
+  the precedence rule, so the two copies are unlikely to drift.
+- Repair: correct the first comment. Compute `shadowed` by asking `set_in_force`. Simplify `Entry` building
+  (step J). Give the missing-name refusal its own `Reject` variant. Extract the generic loader with IMP-021.
+- Status: verified by execution (step J); the refusal variant by reading"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-29"
+status = "open"
+severity = "nit"
+title = "Out-of-date text and small leftovers"
+detail = """
+- Where: src/learn.rs:332, printed by `learn` ("filtered at all in 0.2"); src/store/journal.rs:271 (`id` for
+  `rec_id`); src/select.rs:283; src/predicate.rs:590; src/dsl.rs:271 ("a sixth operator", where there are ten);
+  src/render_markdown.rs:264; src/dsl.rs:290 and :541 (a condition that is always true); src/spec.rs:272 and
+  src/predicate.rs:402 (the same `invalid`)
+- `completeness_notice` lives in the Markdown renderer and TSV imports it. Move it when IMP-002 adds a third
+  format, not before.
+- Status: verified by reading; the `learn` line by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-30"
+status = "open"
+severity = "minor"
+title = "Recovery should be tested to be durable before it drops its replay material; removing its directory fsyncs passes"
+detail = """
+- Where: src/store/journal.rs:615-647 (`replay_commit`); the forward path has this test at :1298
+- Evidence: both `sync_directory` calls removed from `replay_commit`: 904/0 and 967/0. `publish` replaced by a write in place: also 904/0 and 967/0.
+- Consequence: a later edit could lose a committed batch if power fails just after a recovery. Nothing would report it.
+- Repair: test 1 in section 4, the twin of `the_commit_orders_the_barrier_the_apply_and_the_clear_steps`.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-31"
+status = "open"
+severity = "minor"
+title = "The tests should check the names a manifest removes, not only those it writes"
+detail = """
+- Where: src/store/journal.rs:151 (`validate`), tests :963-985 and :1725
+- Evidence: with the check limited to `puts`, both configurations pass. With that build, a `journal.commit` manifest holding `"removes":["../victim.txt"]` made `receptacle get a` delete the file outside the store and exit 0. The shipped build refuses it with exit 1 and deletes nothing.
+- Consequence: the guard against deleting files outside the store can disappear unnoticed.
+- Repair: run the existing name list through both arrays (test 2).
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-32"
+status = "open"
+severity = "minor"
+title = "That the lock is exclusive and covers recovery and commit should be tested without a race"
+detail = """
+- Where: src/store/mod.rs:297-309, :1061, :1396; tests/append.rs:194; tests/concurrency.rs:259, :268
+- Evidence: a shared lock, or releasing before the commit, fails only `simultaneous_appends_all_land` and `two_simultaneous_first_declarations`. Recovering before locking failed two tests in one run and one in the other. With no lock at all, `termination_before_the_first_lock_acquisition_leaves_nothing_half_written` still passes: the child is killed before it does anything.
+- Consequence: a lock regression is caught by chance, and one named test proves nothing.
+- Repair: test 3. Delete the termination test.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-33"
+status = "open"
+severity = "minor"
+title = "The hand-written JSON visitor should be tested on negative and very large integers"
+detail = """
+- Where: src/input.rs:111-117; test :215
+- Evidence: reading every negative integer as `null` passes 904/0 (whole-crate mutation testing also found it). Casting `u64` to `i64` passes both configurations; that build stores 18446744073709551615 as -1.
+- Consequence: silent corruption of stored numbers would pass. No test sends a negative integer through the parser and checks the value.
+- Repair: two assertions in `one_json_value_parses_with_its_types_intact` (test 4).
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-34"
+status = "open"
+severity = "minor"
+title = "Number comparison and sorting should be tested for the right answer, not only for consistency"
+detail = """
+- Where: src/numeric.rs:64-89, :116, properties :277-318; src/order.rs:110, :132, :134
+- Evidence: all of these pass the suite: two fractions compare equal (0.25 and 0.75); 0.25 sorts below the integer 0; the subnormal exponent changes sign; sorting goes through `f64`; the first key's direction applies to every key; and two entities that both hold `null` in the sort field panic. The existing properties check that the order is total and transitive, which a wrong order can also be.
+- Consequence: a wrong `order` or a wrong bound (`$gt` and the like) passes.
+- Repair: tests 5 and 6.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-35"
+status = "open"
+severity = "minor"
+title = "Four query rules should each have a test that fails when the rule breaks"
+detail = """
+- Where: src/select.rs:234-236; src/predicate.rs:1391-1416; src/dsl.rs:321; src/render_markdown.rs:270-278
+- Evidence: each passes both configurations: sorting before `keep` filters (a dropped entity's array then refuses the query); refusing the satisfiable pair `$exists:true` with `$refers` or `$contains`; stepping one byte instead of one character in a short-form token; printing only the first truncation reason.
+- Consequence: a valid query is refused, a non-ASCII token panics, or a reason goes missing.
+- Repair: test 7. For the predicate, widening the random generator is not enough: I tried it and 256 cases still missed the fault. An exhaustive loop over pairs of operators catches it.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-36"
+status = "open"
+severity = "minor"
+title = "Conventions sets outside the shipped one should be tested end to end"
+detail = """
+- Where: src/conventions.rs `id_of`, :248, :336, :2558; src/main.rs `roots`; tests/conventions.rs:1198
+- Evidence: each passes both configurations: giving every set the id `conventions-hygiene`; ignoring `$HOME` when `XDG_CONFIG_HOME` is unset; accepting a directory named `x.md`; accepting a frontmatter key with a space; reading a CRLF fence as frontmatter.
+- Consequence: a user's own set could overwrite the shipped set's entity, or not be found under the default configuration directory.
+- Repair: test 8.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-37"
+status = "open"
+severity = "minor"
+title = "Tests of the guide should notice a missing section and leave its wording free; they do the reverse"
+detail = """
+- Where: src/learn.rs:725-1885; tests/cli_contract.rs:434; release-number checks at src/spec.rs:448 and :759, src/cli.rs:1398, tests/compatibility.rs:275, tests/cli_contract.rs:548, :713, :809, :860, :884
+- Evidence: five of the 19 sections (Appending, Replacing, Batch responses, Reading only what you need, Opaque ids) can be cut to "gone." with no failure. Meanwhile src/learn.rs changed in 36 commits, and nearly every feature commit re-cut its pins. cli_contract.rs:434 requires the text "0.2", which keeps the stale phrase "cannot be filtered at all in 0.2" in the guide.
+- Consequence: edits to prose cost test edits, while lost content passes.
+- Repair: test 9, then the deletions and the rewrite in section 3. Drop the "0.2" pin and the checks that a message lacks "0.1" or "0.2".
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-38"
+status = "open"
+severity = "minor"
+title = "The README's jq exporter should be checked; its test skips when the program is broken"
+detail = """
+- Where: tests/readme_example.rs `readme_exporter`; docs/cli.md (the `jq` block)
+- Evidence: a syntax error in the documented program, and relabelling its fence, each pass both configurations. The helper returns `None` for every failure, and `None` means "jq is not installed".
+- Consequence: users copy a program that does not run.
+- Repair: skip only when starting jq fails with `NotFound` (test 10).
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-39"
+status = "open"
+severity = "minor"
+title = 'Crash tests named "applied" should stop after the step; they stop inside its first write'
+detail = """
+- Where: tests/durability_crash.rs:621, :631, :1100-1123, :1439; src/store/journal.rs:442-448
+- Evidence: `publish` passes one boundary to the write, the fsync and the rename, and the abort takes the first arrival. The assertion in `recovery_put_replayed` is `ALPHA_FILE.is_file()`, which the starting store already satisfies. The coverage guard searches the source for function names.
+- Consequence: the suite claims crash points that it never reaches. The risk is limited, because replay repeats every step.
+- Repair: arrive at the applied boundaries only after the rename, and assert the published bytes. See REWRITE in section 3.
+- Status: verified by reading"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-40"
+status = "open"
+severity = "minor"
+title = "Some tests cannot fail for the reason they state"
+detail = """
+- Where: src/spec.rs:518; tests/dsl.rs:808-822, :829; src/select.rs:622; tests/traversal.rs:1168-1176; tests/render.rs:386-391; src/store/fs.rs:397
+- Evidence: accepting an extra key `reverse` passes `the_ten_keys_are_accepted_and_nothing_else_is`. Reversing the short form's field order passes the test that says it pins that order. `sync_file_and_sync_directory_are_the_fsync_sites` passes with the fsync removed. tests/dsl.rs:829 checks the comments of its own file.
+- Consequence: the names and comments claim guards that do not exist.
+- Repair: sections 3 DELETE and REWRITE.
+- Status: verified by execution (spec, dsl order, fs); the rest by reading"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding]]
+id = "F-41"
+status = "open"
+severity = "minor"
+title = "One fact should be tested at one level; most are tested at two or three"
+detail = """
+- Where: section 3 lists 181 tests
+- Evidence: the median mutant fails 15 tests. Of 913 caught mutants, 43 are caught by one test only, and only 29 tests are ever the only one. Deleting 181 tests adds no surviving mutant.
+- Consequence: a change of behaviour or wording has to be made in several tests. This is the largest avoidable cost in the suite.
+- Repair: the deletion list.
+- Status: verified by execution"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+# Findings are append-only `[[finding]]` tables, added by `review raise`.
+# Empty here at creation — a fresh review is Active, awaiting the raiser.

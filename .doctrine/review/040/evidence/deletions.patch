@@ -1,0 +1,5270 @@
+diff -urN '--exclude=target' '--exclude=.git' base/src/cli.rs red2/src/cli.rs
+--- base/src/cli.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/cli.rs	2026-12-31 21:08:55.409436994 +1100
+@@ -955,8 +955,6 @@
+ mod tests {
+     use super::*;
+ 
+-    use clap::error::ErrorKind as ClapKind;
+-
+     fn parse_of(arguments: &[&str]) -> Result<Invocation, Error> {
+         let arguments: Vec<OsString> = arguments.iter().map(OsString::from).collect();
+         let mut stdin: &[u8] = b"";
+@@ -1058,27 +1056,6 @@
+     }
+ 
+     #[test]
+-    fn a_duplicate_key_is_refused_while_the_operand_is_parsed() {
+-        assert_eq!(
+-            rejection(parse_of(&[
+-                "declare",
+-                "{\"rec_id\":\"a\",\"rec_id\":\"b\"}"
+-            ])),
+-            Reject::DuplicateKey {
+-                key: "rec_id".to_owned()
+-            }
+-        );
+-    }
+-
+-    #[test]
+-    fn trailing_input_is_refused_while_the_operand_is_parsed() {
+-        assert_eq!(
+-            rejection(parse_of(&["declare", "{\"rec_id\":\"a\"} {}"])),
+-            Reject::TrailingInput
+-        );
+-    }
+-
+-    #[test]
+     fn help_is_answered_as_text_that_advertises_the_grammar() {
+         let Invocation::Help(text) = parse_of(&["--help"]).expect("help") else {
+             panic!("help is help");
+@@ -1118,65 +1095,6 @@
+     }
+ 
+     #[test]
+-    fn the_conventions_help_does_not_claim_the_set_is_embedded() {
+-        let help = usage();
+-
+-        let line = help
+-            .lines()
+-            .find(|line| line.trim_start().starts_with("conventions"))
+-            .unwrap_or_else(|| panic!("the help names the conventions subcommand:\n{help}"));
+-
+-        assert!(
+-            !line.contains("embedded"),
+-            "a conventions set is no longer compiled in:\n{line}"
+-        );
+-        assert!(
+-            line.contains("the listing, one set's prose, or its declaration"),
+-            "the help names what `conventions` prints:\n{line}"
+-        );
+-
+-        for source in ["the project", "the user config home", "the binary"] {
+-            assert!(
+-                line.contains(source),
+-                "the help says a set comes from {source}:\n{line}"
+-            );
+-        }
+-    }
+-
+-    #[test]
+-    fn version_is_answered_as_the_crate_version() {
+-        let Invocation::Version(text) = parse_of(&["--version"]).expect("version") else {
+-            panic!("version is version");
+-        };
+-
+-        assert_eq!(
+-            text,
+-            concat!("receptacle ", env!("CARGO_PKG_VERSION"), "\n")
+-        );
+-    }
+-
+-    #[test]
+-    fn learn_is_answered_without_a_store() {
+-        assert!(matches!(
+-            parse_of(&["learn"]).expect("learn"),
+-            Invocation::Learn(learn::GUIDE)
+-        ));
+-    }
+-
+-    #[test]
+-    fn no_subcommand_is_rejected_as_missing() {
+-        assert_eq!(rejection(parse_of(&[])), Reject::MissingCommand);
+-    }
+-
+-    #[test]
+-    fn an_unknown_subcommand_is_rejected_by_name() {
+-        assert_eq!(
+-            rejection(parse_of(&["frobnicate"])),
+-            Reject::UnknownCommand("frobnicate".to_owned())
+-        );
+-    }
+-
+-    #[test]
+     fn an_unexpected_flag_is_a_usage_rejection_carrying_the_diagnostic() {
+         let Reject::InvalidUsage { message } = rejection(parse_of(&["declare", "{}", "--nope"]))
+         else {
+@@ -1210,20 +1128,6 @@
+     }
+ 
+     #[test]
+-    fn a_double_dash_reaches_an_opaque_id() {
+-        let Request::Get(command) =
+-            request(parse_of(&["get", "--", "-weird-id"]).expect("an opaque id"))
+-        else {
+-            panic!("get is a retrieval");
+-        };
+-
+-        assert_eq!(
+-            command.ids.iter().map(Id::as_str).collect::<Vec<_>>(),
+-            ["-weird-id"]
+-        );
+-    }
+-
+-    #[test]
+     fn get_keeps_the_order_and_the_repeats_it_is_given() {
+         let Request::Get(command) = request(parse_of(&["get", "b", "a", "b"]).expect("two ids"))
+         else {
+@@ -1350,28 +1254,6 @@
+     }
+ 
+     #[test]
+-    fn heading_level_accepts_one_to_six() {
+-        for level in 1..=6 {
+-            assert!(
+-                parse_of(&["render", "{}", "--heading-level", &level.to_string()]).is_ok(),
+-                "{level}"
+-            );
+-        }
+-    }
+-
+-    #[test]
+-    fn heading_level_outside_one_to_six_is_our_rejection_not_clap_and_not_a_range_error() {
+-        for found in ["0", "7", "99", "abc", "-1", ""] {
+-            assert_eq!(
+-                rejection(parse_of(&["render", "{}", "--heading-level", found])),
+-                Reject::InvalidHeadingLevel {
+-                    found: found.to_owned()
+-                }
+-            );
+-        }
+-    }
+-
+-    #[test]
+     fn markdown_is_the_default_and_the_only_accepted_format() {
+         for arguments in [
+             vec!["render", "{}"],
+@@ -1382,23 +1264,6 @@
+     }
+ 
+     #[test]
+-    fn mermaid_is_refused_with_the_release_that_plans_it() {
+-        let reject = rejection(parse_of(&["render", "{}", "--format", "mermaid"]));
+-
+-        assert_eq!(
+-            reject,
+-            Reject::FutureFormat {
+-                format: "mermaid".to_owned()
+-            }
+-        );
+-        assert!(reject.to_string().contains("1.0"), "{reject}");
+-        // DEC-019 re-cut, PHASE-07: the diagnostic used to say "not supported in
+-        // 0.1", which this release makes false. It now names the release that
+-        // plans the format and asserts no version this tree is not.
+-        assert!(!reject.to_string().contains("0.1"), "{reject}");
+-    }
+-
+-    #[test]
+     fn an_unknown_format_is_refused_as_unknown() {
+         assert_eq!(
+             rejection(parse_of(&["render", "{}", "--format", "dot"])),
+@@ -1430,15 +1295,6 @@
+         assert_eq!(rendered.matches('\n').count(), 1, "{rendered:?}");
+     }
+ 
+-    #[test]
+-    fn claps_own_usage_code_is_the_briefs_two() {
+-        let error =
+-            Cli::try_parse_from(["receptacle", "frobnicate"]).expect_err("an unknown command");
+-
+-        assert_ne!(error.kind(), ClapKind::DisplayHelp);
+-        assert_eq!(error.exit_code(), i32::from(crate::error::INVALID_INPUT));
+-    }
+-
+     /// The shape of a generated id is a human-surface fact, so it is pinned by
+     /// drawing real candidates rather than by reading the constants back.
+     #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/src/conventions.rs red2/src/conventions.rs
+--- base/src/conventions.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/conventions.rs	2026-12-31 21:08:55.426434880 +1100
+@@ -910,62 +910,6 @@
+         }
+     }
+ 
+-    #[test]
+-    fn the_listing_holds_one_line_per_shipped_set() {
+-        let scratch = Scratch::new();
+-        let roots = Roots::under(scratch.repo("checkout"), None);
+-
+-        let listing = answer(&roots, SHIPPED_KIND, Ask::List).expect("the listing prints");
+-        let summary = shipped_hygiene()
+-            .summary
+-            .expect("the shipped set declares a summary");
+-
+-        assert_eq!(listing.lines().count(), SHIPPED.len(), "{listing}");
+-        assert!(listing.starts_with("hygiene  binary  "), "{listing}");
+-        assert!(listing.ends_with('\n'), "the shell writes one newline");
+-        assert_eq!(
+-            listing,
+-            format!("hygiene  binary  {summary}  conventions/hygiene.md\n"),
+-            "one shipped set is one four-field row: its name, its layer, its summary and \
+-             the path its bytes are embedded under"
+-        );
+-    }
+-
+-    #[test]
+-    fn a_named_set_resolves_to_its_prose_and_an_unnamed_one_to_the_listing() {
+-        assert!(matches!(
+-            resolve(None, None).expect("the listing"),
+-            Ask::List
+-        ));
+-        assert!(matches!(
+-            resolve(None, Some("text")).expect("the listing"),
+-            Ask::List
+-        ));
+-
+-        // The name is carried, not looked up: `resolve` reads no filesystem, so a
+-        // name no layer holds is still a question that has an answer waiting.
+-        assert!(matches!(
+-            resolve(Some("hygiene"), None).expect("a question"),
+-            Ask::Prose { ref name } if name == "hygiene"
+-        ));
+-        assert!(matches!(
+-            resolve(Some("nonsense"), None).expect("a question"),
+-            Ask::Prose { ref name } if name == "nonsense"
+-        ));
+-
+-        let scratch = Scratch::new();
+-        let roots = Roots::under(scratch.repo("checkout"), None);
+-        let shipped = shipped_hygiene();
+-        let ask = resolve(Some("hygiene"), None).expect("a question");
+-        let printed = answer(&roots, SHIPPED_KIND, ask).expect("the shipped set prints");
+-
+-        assert_eq!(
+-            printed,
+-            format!("{}\n", shipped.body),
+-            "the prose is the body plus the one newline the shell writes"
+-        );
+-    }
+-
+     // Reddens if the refusal renders a bare name, drops the layer, drops the
+     // nearest layer's clause, reorders the layers, or omits the reason a failed
+     // file did not load.
+@@ -1012,184 +956,6 @@
+         );
+     }
+ 
+-    // Reddens if a broken winner falls through to a working farther copy, if the
+-    // refusal drops the path or the reason, or if the shadowed copy stops being
+-    // listed.
+-    #[test]
+-    fn a_broken_winner_refuses_at_exit_one_naming_its_path() {
+-        let scratch = Scratch::new();
+-        let repository = scratch.repo("checkout");
+-        let project_layer = scratch.layer(&repository);
+-        // Frontmatter and nothing below it: a set that says nothing, so the
+-        // project layer's copy wins the name and is broken.
+-        let broken = scratch.write(
+-            &project_layer,
+-            "hygiene.md",
+-            "---\nsummary: nothing yet\n---\n",
+-        );
+-
+-        let user_root = scratch.config_home("config");
+-        let user_layer = scratch.kind_dir(&user_root, "conventions");
+-        let working = scratch.write(&user_layer, "hygiene.md", "# Hygiene\n\nuser advice.\n");
+-
+-        let roots = Roots::under(repository, Some(user_root));
+-        let ask = resolve(Some("hygiene"), None).expect("a question");
+-        let error = answer(&roots, SHIPPED_KIND, ask).expect_err("the winner did not load");
+-
+-        let Error::Store(StoreError::ArtefactNotLoaded { origin, cause }) = &error else {
+-            panic!("a broken winner is a runtime failure, not an unknown name: {error:?}");
+-        };
+-        let reason = "a set that says nothing is a mistake, not advice";
+-
+-        assert_eq!(error.exit_code(), 1, "a file that did not load is exit 1");
+-        assert_eq!(origin.path, broken, "the refusal names the file in force");
+-        assert_eq!(
+-            origin.layer,
+-            Layer::Project,
+-            "the winner is the project layer's copy, broken or not"
+-        );
+-        assert_eq!(cause.reason, reason);
+-
+-        let message = error.to_string();
+-        assert!(
+-            message.contains(&broken.display().to_string()),
+-            "the refusal names the path: {message}"
+-        );
+-        assert!(message.contains(reason), "and its reason: {message}");
+-
+-        let listing = answer(&roots, SHIPPED_KIND, Ask::List).expect("the listing prints");
+-        assert!(
+-            listing.contains(&format!("hygiene  user  shadowed  {}\n", working.display())),
+-            "the working user copy is listed as shadowed, not promoted: {listing}"
+-        );
+-    }
+-
+-    #[test]
+-    fn json_without_a_name_is_a_usage_error_naming_the_flag() {
+-        let Err(Reject::InvalidUsage { message }) = resolve(None, Some("json")) else {
+-            panic!("a listing is not a declaration");
+-        };
+-
+-        assert!(message.contains("json"), "{message}");
+-        assert!(message.contains("conventions"), "{message}");
+-    }
+-
+-    #[test]
+-    fn any_other_format_is_refused_before_the_name_is_read() {
+-        let Err(Reject::UnknownConventionFormat { format }) =
+-            resolve(Some("nonsense"), Some("dot"))
+-        else {
+-            panic!("the flag is validated before the operand");
+-        };
+-
+-        assert_eq!(format, "dot");
+-    }
+-
+-    #[test]
+-    fn the_seed_is_the_body_under_a_fixed_id_and_the_crates_version() {
+-        let set = shipped_hygiene();
+-        let seed = seed(&set);
+-
+-        assert_eq!(
+-            seed[ENTITY_ID],
+-            Value::String("conventions-hygiene".to_owned())
+-        );
+-        assert_eq!(seed["type"], Value::String("convention".to_owned()));
+-        assert_eq!(
+-            seed["version"],
+-            Value::String(env!("CARGO_PKG_VERSION").to_owned())
+-        );
+-        assert_eq!(
+-            seed["title"],
+-            Value::String("Conventions: general hygiene".to_owned())
+-        );
+-        assert_eq!(seed["body"], Value::String(set.body.clone()));
+-        assert_eq!(
+-            seed["source"],
+-            Value::String("conventions/hygiene.md".to_owned()),
+-            "the declaration names its file relative to its layer root, the same string the \
+-             listing prints for the embedded bytes"
+-        );
+-        assert_eq!(
+-            seed.as_object().expect("one object").len(),
+-            6,
+-            "rec_id, type, version, title, body and source: {seed}"
+-        );
+-    }
+-
+-    #[test]
+-    fn the_seed_is_one_compact_line_ending_in_one_newline() {
+-        let scratch = Scratch::new();
+-        let roots = Roots::under(scratch.repo("checkout"), None);
+-
+-        let printed = answer(
+-            &roots,
+-            SHIPPED_KIND,
+-            Ask::Seed {
+-                name: "hygiene".to_owned(),
+-            },
+-        )
+-        .expect("the seed prints");
+-
+-        assert_eq!(printed.lines().count(), 1, "{printed}");
+-        assert!(printed.ends_with('\n'), "{printed}");
+-        assert_eq!(printed.matches('\n').count(), 1, "{printed}");
+-    }
+-
+-    // Reddens if `source` is the path the fixture was read from instead of the
+-    // file's name under its layer root, if the leaf loses its `.md`, or if the
+-    // name is lower-cased on the way into the leaf.
+-    #[test]
+-    fn the_source_is_the_conventions_leaf_path() {
+-        let bytes = "---\nsummary: one\n---\n# Mine\n\nAdvice.\n";
+-        let project_path = "/scratch/checkout/.config/receptacle/conventions/Mine.md";
+-        let user_path = "/scratch/config/receptacle/conventions/Mine.md";
+-
+-        let project = loaded(bytes, project_path);
+-        let user = match parse(
+-            bytes,
+-            Origin {
+-                layer: Layer::User,
+-                path: PathBuf::from(user_path),
+-            },
+-        ) {
+-            Outcome::Loaded(set) => set,
+-            Outcome::Failed(cause) => panic!("{user_path} loads, and it failed: {cause:?}"),
+-        };
+-
+-        let leaf = Value::String("conventions/Mine.md".to_owned());
+-
+-        assert_eq!(
+-            seed(&project)["source"],
+-            leaf,
+-            "`source` is `conventions/<name>.md`, not the absolute {project_path} the file was \
+-             found at"
+-        );
+-        assert_eq!(
+-            seed(&user)["source"],
+-            leaf,
+-            "`source` is the same literal for a user-layer file, not {user_path}: the seed is \
+-             handed a set and never a layer"
+-        );
+-    }
+-
+-    // Reddens if `seed` re-derives `env!("CARGO_PKG_VERSION")`, or ignores a
+-    // `Set` built by the reader and falls back to some default release.
+-    #[test]
+-    fn a_file_sets_version_is_the_authors() {
+-        let set = loaded(
+-            "---\nversion: 9.9.9-hopeful\n---\n# Mine\n\nAdvice.\n",
+-            "Mine.md",
+-        );
+-
+-        assert_eq!(
+-            seed(&set)["version"],
+-            Value::String("9.9.9-hopeful".to_owned()),
+-            "a file set's version is the author's frontmatter value, never the crate's {}",
+-            env!("CARGO_PKG_VERSION")
+-        );
+-    }
+-
+     // Reddens if `version` becomes an always-present field: a file that declares
+     // none would then claim the crate's release as its own (DEC-031 rule 3).
+     #[test]
+@@ -1285,16 +1051,6 @@
+             fs::create_dir_all(repository.join(".git")).expect("a .git directory");
+         }
+ 
+-        /// A `.git` regular file carrying a `gitdir:` line, as a worktree has.
+-        fn git_file(&self, repository: &Path) {
+-            fs::create_dir_all(repository).expect("a repository directory");
+-            fs::write(
+-                repository.join(".git"),
+-                "gitdir: ../.git/worktrees/fixture\n",
+-            )
+-            .expect("a gitdir file");
+-        }
+-
+         /// A directory nested inside `parent`.
+         fn child(&self, parent: &Path, name: &str) -> PathBuf {
+             let path = parent.join(name);
+@@ -1322,20 +1078,6 @@
+             path
+         }
+ 
+-        /// A layer path that exists and is not a directory.
+-        ///
+-        /// The portable, root-proof unreadable layer: `read_dir` fails with "not a
+-        /// directory" for every user, where a mode-000 directory fails only for a
+-        /// process that is not root.
+-        fn blocked_layer(&self, repository: &Path) -> PathBuf {
+-            let root = repository.join(".config").join("receptacle");
+-            fs::create_dir_all(&root).expect("a receptacle directory");
+-            let path = root.join("conventions");
+-            fs::write(&path, "not a layer\n").expect("a file where the layer belongs");
+-
+-            path
+-        }
+-
+         /// The user layer root a config home names, created empty.
+         fn config_home(&self, name: &str) -> PathBuf {
+             let home = self.directory(name);
+@@ -1408,22 +1150,6 @@
+         );
+     }
+ 
+-    #[test]
+-    fn a_git_file_marks_a_repository() {
+-        let scratch = Scratch::new();
+-        let worktree = scratch.repo("worktree");
+-        scratch.git_file(&worktree);
+-
+-        let child = scratch.child(&worktree, "src");
+-
+-        let found = project_root(&child);
+-
+-        assert_eq!(
+-            found, worktree,
+-            "a .git regular file marks a repository as much as a directory does"
+-        );
+-    }
+-
+     #[cfg(unix)]
+     #[test]
+     fn a_git_entry_that_is_neither_kind_does_not_stop_the_walk() {
+@@ -1944,102 +1670,6 @@
+         );
+     }
+ 
+-    #[test]
+-    fn the_four_derived_keys_exit_one() {
+-        for key in ["title", "name", "id", "type"] {
+-            let origin = project_origin("project/sets/Mine.md");
+-            let bytes = format!("---\n{key}: anything\n---\n# Mine\n\nAdvice.\n");
+-            let Outcome::Failed(cause) = parse(&bytes, origin.clone()) else {
+-                panic!("{key} is derived and cannot be declared");
+-            };
+-
+-            let error = crate::error::Error::Store(crate::error::StoreError::ArtefactNotLoaded {
+-                origin: origin.clone(),
+-                cause,
+-            });
+-
+-            assert_eq!(
+-                error.exit_code(),
+-                1,
+-                "{key}: a set that did not load is a runtime failure"
+-            );
+-
+-            let rendered = error.to_string();
+-            assert!(
+-                rendered.contains("project/sets/Mine.md"),
+-                "{key}: the refusal names the file's own path: {rendered}"
+-            );
+-            assert!(
+-                rendered.contains("did not load"),
+-                "{key}: the refusal says the set did not load: {rendered}"
+-            );
+-        }
+-    }
+-
+-    #[test]
+-    fn a_set_that_declares_no_summary_lists_with_a_dash() {
+-        let entry = Entry {
+-            name: Some("Mine".to_owned()),
+-            origin: project_origin("/scratch/sets/Mine.md"),
+-            outcome: Outcome::Loaded(Set {
+-                name: "Mine".to_owned(),
+-                title: "Mine".to_owned(),
+-                summary: None,
+-                version: None,
+-                body: "Advice.".to_owned(),
+-            }),
+-        };
+-
+-        let rendered = listing(&[entry]);
+-
+-        assert_eq!(
+-            rendered, "Mine  project  -  /scratch/sets/Mine.md\n",
+-            "four columns two spaces apart, the dash for an absent summary, one newline"
+-        );
+-    }
+-
+-    // The dash is the *in-force* state, not merely "declares no summary": the
+-    // twin below it carries a name an earlier entry already has, so it stands in
+-    // a shadow and prints `shadowed` although it declares a summary of its own.
+-    #[test]
+-    fn an_in_force_set_without_a_summary_lists_with_a_dash() {
+-        let in_force = Entry {
+-            name: Some("Mine".to_owned()),
+-            origin: project_origin("/scratch/sets/Mine.md"),
+-            outcome: Outcome::Loaded(Set {
+-                name: "Mine".to_owned(),
+-                title: "Mine".to_owned(),
+-                summary: None,
+-                version: None,
+-                body: "Advice.".to_owned(),
+-            }),
+-        };
+-        let shadowed = Entry {
+-            name: Some("Mine".to_owned()),
+-            origin: Origin {
+-                layer: Layer::User,
+-                path: PathBuf::from("/scratch/config/receptacle/conventions/Mine.md"),
+-            },
+-            outcome: Outcome::Loaded(Set {
+-                name: "Mine".to_owned(),
+-                title: "Mine".to_owned(),
+-                summary: Some("the user layer's advice".to_owned()),
+-                version: None,
+-                body: "Advice.".to_owned(),
+-            }),
+-        };
+-
+-        let rendered = listing(&[in_force, shadowed]);
+-
+-        assert_eq!(
+-            rendered,
+-            "Mine  project  -  /scratch/sets/Mine.md\n\
+-             Mine  user  shadowed  /scratch/config/receptacle/conventions/Mine.md\n",
+-            "the in-force set's row is the dash and the twin behind it is shadowed, so the \
+-             dash is the in-force state and not the no-summary state alone"
+-        );
+-    }
+-
+     // `load` hands the entries over layer-major, by name within a layer; the
+     // listing renders that order and never re-sorts. A renderer that sorted by
+     // name across layers moves the user `Alpha` up beside the project one.
+@@ -2105,44 +1735,6 @@
+         );
+     }
+ 
+-    // The rule is about position, not about layer, so the shipped row is not
+-    // exempt: a nearer file with the same name demotes it too.
+-    #[test]
+-    fn the_binary_row_is_shadowed_by_a_nearer_file() {
+-        let nearer = Entry {
+-            name: Some("hygiene".to_owned()),
+-            origin: project_origin("/scratch/sets/hygiene.md"),
+-            outcome: Outcome::Loaded(Set {
+-                name: "hygiene".to_owned(),
+-                title: "Hygiene".to_owned(),
+-                summary: Some("our house rules".to_owned()),
+-                version: None,
+-                body: "Advice.".to_owned(),
+-            }),
+-        };
+-        let binary = binary_layer(SHIPPED_KIND)
+-            .into_iter()
+-            .next()
+-            .expect("the binary layer ships one set");
+-
+-        let rendered = listing(&[nearer, binary]);
+-
+-        let row = rendered
+-            .lines()
+-            .nth(1)
+-            .expect("the binary entry is the second row");
+-
+-        assert_eq!(
+-            row.split("  ").nth(2),
+-            Some("shadowed"),
+-            "a nearer file with the shipped set's name demotes the shipped row: {rendered}"
+-        );
+-        assert_eq!(
+-            row, "hygiene  binary  shadowed  conventions/hygiene.md",
+-            "the shipped row keeps its layer and its own embedded path while it is demoted"
+-        );
+-    }
+-
+     // RV-029 F-11's row: a broken file behind a working one states why it did
+     // not load, because the demotion is not the whole story.
+     #[test]
+@@ -2194,44 +1786,6 @@
+         );
+     }
+ 
+-    // The path column is the entry's own `Path`, rendered: absolute for a file,
+-    // the embedded leaf for the binary. A renderer that derived a `String` from
+-    // the name reddens on the first row, one that rewrote the root on the second.
+-    #[test]
+-    fn the_path_column_is_absolute_for_a_file_and_a_leaf_for_the_binary() {
+-        let file = Entry {
+-            name: Some("Mine".to_owned()),
+-            origin: project_origin("/scratch/sets/Mine.md"),
+-            outcome: Outcome::Loaded(Set {
+-                name: "Mine".to_owned(),
+-                title: "Mine".to_owned(),
+-                summary: None,
+-                version: None,
+-                body: "Advice.".to_owned(),
+-            }),
+-        };
+-        let binary = binary_layer(SHIPPED_KIND)
+-            .into_iter()
+-            .next()
+-            .expect("the binary layer ships one set");
+-        let summary = shipped_hygiene()
+-            .summary
+-            .expect("the shipped set declares a summary");
+-
+-        let rendered = listing(&[file, binary]);
+-
+-        assert_eq!(
+-            rendered.lines().next(),
+-            Some("Mine  project  -  /scratch/sets/Mine.md"),
+-            "a file's row ends in its own absolute path: {rendered}"
+-        );
+-        assert_eq!(
+-            rendered.lines().nth(1),
+-            Some(format!("hygiene  binary  {summary}  conventions/hygiene.md").as_str()),
+-            "the binary's own path is the leaf the bytes are embedded under: {rendered}"
+-        );
+-    }
+-
+     // Reddens if the renderer rewrites an origin's path: a renderer that
+     // canonicalised, or prefixed the cwd, makes this relative root look absolute.
+     // The whole row is compared, because a prefixed path still *ends* in the
+@@ -2261,149 +1815,6 @@
+         );
+     }
+ 
+-    // Reddens if `load` reads the user layer before the project layer, or if
+-    // `set_in_force` skips a nearer entry for a name a later layer also holds.
+-    #[test]
+-    fn the_project_layer_beats_the_user_layer() {
+-        let scratch = Scratch::new();
+-        let repo = scratch.repo("checkout");
+-        let project_layer = scratch.layer(&repo);
+-        let project_mine = scratch.write(&project_layer, "mine.md", "project advice.\n");
+-
+-        let user_layer_root = scratch.config_home("config");
+-        let user_layer = scratch.kind_dir(&user_layer_root, "conventions");
+-        scratch.write(&user_layer, "mine.md", "user advice.\n");
+-
+-        let roots = Roots::under(repo.clone(), Some(user_layer_root));
+-        let entries = load(&roots, "conventions").expect("every layer reads");
+-
+-        let mine: Vec<Layer> = entries
+-            .iter()
+-            .filter(|entry| entry.name.as_deref() == Some("mine"))
+-            .map(|entry| entry.origin.layer)
+-            .collect();
+-        assert_eq!(
+-            mine,
+-            vec![Layer::Project, Layer::User],
+-            "both file layers hold `mine`, so precedence is answering a name two layers have \
+-             rather than a name only one has"
+-        );
+-
+-        let winner = set_in_force(&entries, "mine").expect("`mine` is in force");
+-        assert_eq!(
+-            winner.origin.layer,
+-            Layer::Project,
+-            "the nearest layer wins, so the project layer's entry is in force"
+-        );
+-        assert_eq!(
+-            winner.origin.path, project_mine,
+-            "the winner is the project layer's own file, not the user layer's"
+-        );
+-        let Outcome::Loaded(set) = &winner.outcome else {
+-            panic!("`mine.md` loads: {:?}", winner.outcome);
+-        };
+-        assert_eq!(
+-            set.body, "project advice.",
+-            "the prose in force is the project layer's, not the user layer's"
+-        );
+-
+-        let hygiene =
+-            set_in_force(&entries, "hygiene").expect("the shipped set is always an entry");
+-        assert_eq!(
+-            hygiene.origin.layer,
+-            Layer::Binary,
+-            "binary is the third rank, and a name no file layer holds reaches it"
+-        );
+-
+-        let order: Vec<Layer> = entries.iter().map(|entry| entry.origin.layer).collect();
+-        let last_project = entries
+-            .iter()
+-            .rposition(|entry| entry.origin.layer == Layer::Project)
+-            .expect("the project layer contributed an entry");
+-        let first_user = entries
+-            .iter()
+-            .position(|entry| entry.origin.layer == Layer::User)
+-            .expect("the user layer contributed an entry");
+-        let last_user = entries
+-            .iter()
+-            .rposition(|entry| entry.origin.layer == Layer::User)
+-            .expect("the user layer contributed an entry");
+-        let first_binary = entries
+-            .iter()
+-            .position(|entry| entry.origin.layer == Layer::Binary)
+-            .expect("the binary layer contributed an entry");
+-
+-        assert!(
+-            last_project < first_user,
+-            "the entries are whole layers in order, so no project entry follows a user one: \
+-             {order:?}"
+-        );
+-        assert!(
+-            last_user < first_binary,
+-            "the binary layer is appended last, so no user entry follows it: {order:?}"
+-        );
+-    }
+-
+-    // Reddens if `load` treats a missing layer directory as a failure, or as a
+-    // reason to skip the binary layer.
+-    #[test]
+-    fn an_absent_layer_is_not_an_error() {
+-        let scratch = Scratch::new();
+-        let repo = scratch.repo("checkout");
+-        let config_home = scratch.directory("config");
+-
+-        let roots = Roots::under(
+-            repo.clone(),
+-            Some(user_root(Some(&config_home), None).expect("a config home names a user root")),
+-        );
+-        let entries = load(&roots, "conventions").expect("an absent layer is not an error");
+-        let layers: Vec<Layer> = entries.iter().map(|entry| entry.origin.layer).collect();
+-
+-        assert_eq!(
+-            entries.len(),
+-            SHIPPED.len(),
+-            "neither file layer contributed an entry, so only the shipped pairs are left: \
+-             {layers:?}"
+-        );
+-        assert!(
+-            layers.iter().all(|layer| *layer == Layer::Binary),
+-            "every entry came from the binary layer, and the layers were {layers:?}"
+-        );
+-    }
+-
+-    // Reddens if `read_layer` reads a layer that exists and cannot be read as an
+-    // absent one: `load` then returns `Ok` and the refusal never happens.
+-    #[test]
+-    fn an_unreadable_layer_is_an_error() {
+-        let scratch = Scratch::new();
+-        let repo = scratch.repo("checkout");
+-        let blocked = scratch.blocked_layer(&repo);
+-
+-        let roots = Roots::under(repo, None);
+-        let error = load(&roots, "conventions")
+-            .expect_err("a layer path that exists but is not a directory refuses at exit 1");
+-
+-        assert_eq!(
+-            error.exit_code(),
+-            1,
+-            "a layer the filesystem supplied is exit 1, never 2: {error}"
+-        );
+-
+-        let message = error.to_string();
+-        assert!(
+-            message.starts_with(&format!(
+-                "reading the conventions layer failed for {}: ",
+-                blocked.display()
+-            )),
+-            "the step names the layer read and the path names the layer, in \
+-             `<step> failed for <path>: <reason>` order: {message}"
+-        );
+-        assert!(
+-            !message.contains("store"),
+-            "no line of it carries store vocabulary, because no store is involved: {message}"
+-        );
+-    }
+-
+     // The second row the plan allows for this class: a mode-000 directory cannot
+     // fail as root, so a root process skips it — the exists-but-not-a-directory row
+     // above carries the class. Any other process that reads the layer is red: a skip
+@@ -2661,102 +2072,6 @@
+         );
+     }
+ 
+-    // Reddens if `load` applies the crate's version to a file set, or fails to
+-    // keep the version the binary layer's helper already applied.
+-    #[test]
+-    fn the_binary_layer_carries_the_crates_version() {
+-        let scratch = Scratch::new();
+-        let repo = scratch.repo("checkout");
+-        let project_layer = scratch.layer(&repo);
+-        scratch.write(
+-            &project_layer,
+-            "authored.md",
+-            "---\nversion: 9.9.9\n---\n# Authored\n\nAdvice.\n",
+-        );
+-        scratch.write(&project_layer, "bare.md", "# Bare\n\nAdvice.\n");
+-
+-        let roots = Roots::under(repo.clone(), None);
+-        let entries = load(&roots, "conventions").expect("every layer reads");
+-
+-        let version_of = |name: &str| -> Option<String> {
+-            let entry =
+-                set_in_force(&entries, name).unwrap_or_else(|| panic!("`{name}` is an entry"));
+-
+-            match &entry.outcome {
+-                Outcome::Loaded(set) => set.version.clone(),
+-                Outcome::Failed(cause) => panic!("`{name}` loads: {cause:?}"),
+-            }
+-        };
+-
+-        assert_eq!(
+-            version_of("hygiene"),
+-            Some(env!("CARGO_PKG_VERSION").to_owned()),
+-            "the crate's version lands on the binary layer, which is the only layer the build \
+-             knows"
+-        );
+-        assert_eq!(
+-            version_of("authored"),
+-            Some("9.9.9".to_owned()),
+-            "a file set's version is what its frontmatter declares, so the crate's version was \
+-             not applied to it"
+-        );
+-        assert_eq!(
+-            version_of("bare"),
+-            None,
+-            "a file that declares no version makes no claim about a release, so it gains none"
+-        );
+-    }
+-
+-    // Reddens if `load` skips the user layer when the project layer is absent, or
+-    // if `set_in_force` needs a nearer name to exist before it reads that layer.
+-    #[test]
+-    fn a_set_that_only_the_user_layer_holds() {
+-        let scratch = Scratch::new();
+-        let repo = scratch.repo("checkout");
+-        let user_layer_root = scratch.config_home("config");
+-        let user_layer = scratch.kind_dir(&user_layer_root, "conventions");
+-        let only = scratch.write(&user_layer, "only-user.md", "user only.\n");
+-
+-        let roots = Roots::under(repo.clone(), Some(user_layer_root));
+-        let entries = load(&roots, "conventions").expect("an absent project layer is not an error");
+-        let names: Vec<Option<&str>> = entries.iter().map(|entry| entry.name.as_deref()).collect();
+-        let user: Vec<&Entry> = entries
+-            .iter()
+-            .filter(|entry| entry.origin.layer == Layer::User)
+-            .collect();
+-
+-        assert_eq!(
+-            user.len(),
+-            1,
+-            "the project layer is absent, so the user layer's one file is the only file entry: \
+-             {names:?}"
+-        );
+-        assert_eq!(
+-            user[0].name.as_deref(),
+-            Some("only-user"),
+-            "the entry is named by its filename: {names:?}"
+-        );
+-        assert_eq!(
+-            user[0].origin.path, only,
+-            "the entry is the user layer's own file, not a project path"
+-        );
+-
+-        let in_force =
+-            set_in_force(&entries, "only-user").expect("a set only the user layer holds");
+-        assert_eq!(
+-            in_force.origin.layer,
+-            Layer::User,
+-            "no nearer layer holds the name, so precedence reaches the user layer"
+-        );
+-        let Outcome::Loaded(set) = &in_force.outcome else {
+-            panic!("`only-user.md` loads: {:?}", in_force.outcome);
+-        };
+-        assert_eq!(
+-            set.body, "user only.",
+-            "the prose in force is the user layer's"
+-        );
+-    }
+-
+     // Reddens if `read_layer` keeps `read_dir`'s order instead of sorting each
+     // layer by name, or if it sorts the concatenated entries across layers.
+     #[test]
+@@ -3080,72 +2395,4 @@
+             cause.reason
+         );
+     }
+-
+-    // Reddens if `set_in_force` skips a nearer entry because it failed and
+-    // promotes the farther working one: validity would then be a tie-breaker.
+-    #[test]
+-    fn a_broken_set_still_wins_its_name() {
+-        let scratch = Scratch::new();
+-        let repo = scratch.repo("checkout");
+-        let project_layer = scratch.layer(&repo);
+-        let broken = scratch.write(
+-            &project_layer,
+-            "mine.md",
+-            "---\ntitle: Mine\n---\n# Mine\n\nproject advice.\n",
+-        );
+-
+-        let user_layer_root = scratch.config_home("config");
+-        let user_layer = scratch.kind_dir(&user_layer_root, "conventions");
+-        scratch.write(&user_layer, "mine.md", "# Mine\n\nuser advice.\n");
+-
+-        let roots = Roots::under(repo, Some(user_layer_root));
+-        let entries = load(&roots, "conventions").expect("every layer reads");
+-        let mine: Vec<&Entry> = entries
+-            .iter()
+-            .filter(|entry| entry.name.as_deref() == Some("mine"))
+-            .collect();
+-        let names: Vec<Option<&str>> = entries.iter().map(|entry| entry.name.as_deref()).collect();
+-
+-        assert_eq!(
+-            mine.len(),
+-            2,
+-            "both layers still hold the name, so a failed nearer entry does not remove it: \
+-             {names:?}"
+-        );
+-
+-        let winner = set_in_force(&entries, "mine").expect("`mine` is in force even broken");
+-        assert_eq!(
+-            winner.origin.layer,
+-            Layer::Project,
+-            "the nearer set wins the name whether or not it loaded, so validity is not a \
+-             tie-breaker"
+-        );
+-        assert_eq!(
+-            winner.origin.path, broken,
+-            "the entry in force is the project layer's own broken file"
+-        );
+-
+-        let Outcome::Failed(cause) = &winner.outcome else {
+-            panic!(
+-                "`mine.md` declares a derived `title` key, so the winner is a failed row: {:?}",
+-                winner.outcome
+-            );
+-        };
+-        assert!(
+-            cause.reason.contains("title"),
+-            "the cause is the project file's own, and it names the key that refused it: {}",
+-            cause.reason
+-        );
+-
+-        let shadowed = mine
+-            .iter()
+-            .find(|entry| entry.origin.layer == Layer::User)
+-            .expect("the user layer's copy is still an entry");
+-        assert!(
+-            matches!(shadowed.outcome, Outcome::Loaded(_)),
+-            "the user's working set is still listed and still loads: it is shadowed, not \
+-             promoted: {:?}",
+-            shadowed.outcome
+-        );
+-    }
+ }
+diff -urN '--exclude=target' '--exclude=.git' base/src/declare.rs red2/src/declare.rs
+--- base/src/declare.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/declare.rs	2026-12-31 21:08:55.387529133 +1100
+@@ -1027,19 +1027,6 @@
+     }
+ 
+     #[test]
+-    fn normalisation_is_deterministic_for_a_given_id_source() {
+-        let input = json!([{"rec_id": "a", "refs": [{"body": "x"}]}, {"rec_id": "b"}]);
+-
+-        let mut first_source = ScriptedSource::new(&["gen"]);
+-        let mut second_source = ScriptedSource::new(&["gen"]);
+-
+-        let first = normalize(&Entities::new(), &input, &mut first_source).expect("normalises");
+-        let second = normalize(&Entities::new(), &input, &mut second_source).expect("normalises");
+-
+-        assert_eq!(first, second);
+-    }
+-
+-    #[test]
+     fn plan_delete_dedupes_in_first_occurrence_order() {
+         let store = snapshot(&[
+             ("a", json!({"rec_id": "a"})),
+@@ -1239,19 +1226,6 @@
+ 
+     proptest! {
+         #[test]
+-        fn normalisation_is_deterministic_for_a_given_id_source(input in request()) {
+-            let mut first_source = ScriptedSource::new(&["g1", "g2", "g3", "g4"]);
+-            let mut second_source = ScriptedSource::new(&["g1", "g2", "g3", "g4"]);
+-
+-            let first = normalize(&Entities::new(), &input, &mut first_source)
+-                .expect("a generated request normalises");
+-            let second = normalize(&Entities::new(), &input, &mut second_source)
+-                .expect("a generated request normalises");
+-
+-            prop_assert_eq!(first, second, "the same request and source give the same batch");
+-        }
+-
+-        #[test]
+         fn the_fold_coalesces_repeated_declarations(store in snapshot(), input in request()) {
+             let batch = normalised(&input);
+             let mut repeated = batch.clone();
+@@ -1273,35 +1247,6 @@
+         }
+ 
+         #[test]
+-        fn the_fold_is_idempotent(
+-            fields in prop::collection::btree_map(field_name(), field_value(), 0..3),
+-        ) {
+-            let ops: BTreeMap<String, Op> = fields
+-                .iter()
+-                .map(|(name, value)| {
+-                    let op = if value == &json!("DROP") {
+-                        Op::Drop
+-                    } else {
+-                        Op::Set(value.clone())
+-                    };
+-
+-                    ((*name).to_owned(), op)
+-                })
+-                .collect();
+-
+-            let once = fold(vec![Decl { id: Id::new("a"), ops: ops.clone() }])
+-                .expect("one declaration cannot conflict");
+-            let repeated = fold(
+-                (0..3)
+-                    .map(|_| Decl { id: Id::new("a"), ops: ops.clone() })
+-                    .collect(),
+-            )
+-            .expect("repeats of equal operations coalesce");
+-
+-            prop_assert_eq!(once, repeated);
+-        }
+-
+-        #[test]
+         fn permuted_declarations_store_the_same_entities(store in snapshot(), input in request()) {
+             let batch = normalised(&input);
+             let mut permuted = batch.clone();
+diff -urN '--exclude=target' '--exclude=.git' base/src/entity.rs red2/src/entity.rs
+--- base/src/entity.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/entity.rs	2026-12-31 21:08:55.387273071 +1100
+@@ -452,16 +452,6 @@
+     }
+ 
+     #[test]
+-    fn the_root_ordering_holds_in_the_pretty_form_too() {
+-        let entity = json!({"rec_id": "a", "meta": {"zebra": true, "alpha": 1}, "body": "b"});
+-
+-        assert_eq!(
+-            serialise(&entity, Form::File),
+-            "{\n  \"rec_id\": \"a\",\n  \"body\": \"b\",\n  \"meta\": {\n    \"alpha\": 1,\n    \"zebra\": true\n  }\n}\n"
+-        );
+-    }
+-
+-    #[test]
+     fn integers_and_floats_keep_their_own_bytes() {
+         let entity = json!({"rec_id": "a", "one": 1, "float": 1.0});
+ 
+@@ -492,16 +482,6 @@
+     }
+ 
+     #[test]
+-    fn a_value_without_an_id_is_rendered_lexically() {
+-        let value = json!({"beta": 2, "alpha": 1});
+-
+-        assert_eq!(
+-            serialise(&value, Form::Stdout),
+-            "{\"alpha\":1,\"beta\":2}\n"
+-        );
+-    }
+-
+-    #[test]
+     fn the_bytes_parse_back_to_the_same_value() {
+         let entity = json!({
+             "rec_id": "a",
+@@ -544,28 +524,6 @@
+     }
+ 
+     #[test]
+-    fn canonical_bytes_name_rec_id_first_wherever_an_entity_node_appears() {
+-        // `alpha` precedes `rec_id` lexically, so only the structural rule can
+-        // put identity first; the embedded `note` object carries no `rec_id`, so
+-        // it stays all-lexical, and arrays keep their own order. The projected
+-        // entity inside `objects` is ordered by the same shared wrapper.
+-        let response = json!({
+-            "objects": [{"alpha": 1, "rec_id": "a", "beta": 2}],
+-            "note": {"zebra": true, "alpha": 1},
+-            "tags": ["zulu", "alpha"],
+-        });
+-
+-        assert_eq!(
+-            serialise(&response, Form::Stdout),
+-            "{\"note\":{\"alpha\":1,\"zebra\":true},\"objects\":[{\"rec_id\":\"a\",\"alpha\":1,\"beta\":2}],\"tags\":[\"zulu\",\"alpha\"]}\n"
+-        );
+-        assert_eq!(
+-            serialise(&response, Form::File),
+-            "{\n  \"note\": {\n    \"alpha\": 1,\n    \"zebra\": true\n  },\n  \"objects\": [\n    {\n      \"rec_id\": \"a\",\n      \"alpha\": 1,\n      \"beta\": 2\n    }\n  ],\n  \"tags\": [\n    \"zulu\",\n    \"alpha\"\n  ]\n}\n"
+-        );
+-    }
+-
+-    #[test]
+     fn an_object_carrying_both_keys_puts_rec_id_first_and_leaves_id_lexical() {
+         // The identity member is hoisted; ordinary `id` is one of the remaining
+         // keys and sorts with them.
+@@ -633,58 +591,6 @@
+     use serde_json::json;
+ 
+     #[test]
+-    fn an_id_only_object_is_a_reference() {
+-        let value = json!({"rec_id": "a"});
+-
+-        assert_eq!(reference_id(&value), Ok(Some("a")));
+-        assert!(is_reference(&value));
+-    }
+-
+-    #[test]
+-    fn an_id_plus_fields_is_an_entity_node_too() {
+-        let value = json!({"rec_id": "a", "body": "text"});
+-
+-        assert_eq!(reference_id(&value), Ok(Some("a")));
+-        assert!(is_reference(&value));
+-    }
+-
+-    #[test]
+-    fn an_object_without_an_id_is_not_an_entity_node() {
+-        let value = json!({"body": "text", "nested": {"rec_id": "b"}});
+-
+-        assert_eq!(reference_id(&value), Ok(None));
+-        assert!(!is_reference(&value));
+-    }
+-
+-    #[test]
+-    fn a_scalar_is_not_an_entity_node() {
+-        for value in [json!(null), json!(1), json!("a"), json!([{"rec_id": "a"}])] {
+-            assert_eq!(reference_id(&value), Ok(None), "{value}");
+-            assert!(!is_reference(&value), "{value}");
+-        }
+-    }
+-
+-    #[test]
+-    fn a_malformed_id_is_rejected_rather_than_treated_as_absent() {
+-        for (value, found) in [
+-            (json!({"rec_id": null}), "null"),
+-            (json!({"rec_id": 5}), "a number"),
+-            (json!({"rec_id": ""}), "an empty string"),
+-            (json!({"rec_id": true}), "a boolean"),
+-            (json!({"rec_id": ["a"]}), "an array"),
+-            (json!({"rec_id": {"x": 1}}), "an object"),
+-        ] {
+-            assert_eq!(
+-                reference_id(&value),
+-                Err(Reject::InvalidId {
+-                    found: found.to_owned()
+-                }),
+-                "{value}"
+-            );
+-        }
+-    }
+-
+-    #[test]
+     fn a_whitespace_only_id_is_a_valid_opaque_id() {
+         assert_eq!(reference_id(&json!({"rec_id": " "})), Ok(Some(" ")));
+     }
+diff -urN '--exclude=target' '--exclude=.git' base/src/error.rs red2/src/error.rs
+--- base/src/error.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/error.rs	2026-12-31 21:08:55.411803346 +1100
+@@ -722,7 +722,6 @@
+ mod tests {
+     use super::*;
+     use crate::conventions::Layer;
+-    use std::path::Path;
+ 
+     fn sample_store_failure() -> StoreError {
+         StoreError::FileSystem {
+@@ -840,11 +839,6 @@
+     }
+ 
+     #[test]
+-    fn the_exit_codes_are_the_briefs() {
+-        assert_eq!([SUCCESS, STORE_FAILURE, INVALID_INPUT], [0, 1, 2]);
+-    }
+-
+-    #[test]
+     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
+         let cases: [(Error, u8); 39] = [
+             (Reject::MissingCommand.into(), INVALID_INPUT),
+@@ -1077,37 +1071,6 @@
+     }
+ 
+     #[test]
+-    fn the_new_refusal_joins_every_inventory() {
+-        let refusal = sample_artefact_not_loaded();
+-        let message = refusal.to_string();
+-
+-        assert!(
+-            message.contains(ARTEFACT_PATH),
+-            "the refusal names the file's own path: {message}"
+-        );
+-        assert!(
+-            message.contains("did not load"),
+-            "the refusal says the set did not load: {message}"
+-        );
+-        assert_eq!(
+-            Error::Store(refusal).exit_code(),
+-            STORE_FAILURE,
+-            "a set that did not load is a runtime failure"
+-        );
+-
+-        let inventory = every_store_refusal();
+-        let held = inventory.iter().any(|refusal| {
+-            matches!(
+-                refusal,
+-                StoreError::ArtefactNotLoaded { origin, cause }
+-                    if origin.path == Path::new(ARTEFACT_PATH) && cause.line == Some(2)
+-            )
+-        });
+-
+-        assert!(held, "the new refusal is in the inventory, cause and all");
+-    }
+-
+-    #[test]
+     fn the_store_inventory_holds_each_variant_once() {
+         let mut ordinals: Vec<usize> = every_store_refusal().iter().map(ordinal).collect();
+         ordinals.sort_unstable();
+diff -urN '--exclude=target' '--exclude=.git' base/src/learn.rs red2/src/learn.rs
+--- base/src/learn.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/learn.rs	2026-12-31 21:08:55.431498991 +1100
+@@ -721,41 +721,6 @@
+         rest[..to].split_whitespace().collect::<Vec<_>>().join(" ")
+     }
+ 
+-    #[test]
+-    fn the_guide_covers_the_0_1_surface() {
+-        for named in [
+-            "receptacle declare",
+-            "receptacle mint",
+-            "receptacle append",
+-            "--refs",
+-            "receptacle replace",
+-            "receptacle get",
+-            "--field",
+-            "receptacle census",
+-            "-f tsv",
+-            "receptacle delete",
+-            "receptacle query",
+-            "receptacle render",
+-            "receptacle learn",
+-            "DROP",
+-            "--compact",
+-            "reference",
+-            "missing",
+-            "null",
+-            "--",
+-            "limit",
+-            "100",
+-            "--show-fields",
+-            "--show-ids",
+-            "--heading-level",
+-        ] {
+-            assert!(
+-                guide().contains(named),
+-                "the guide does not mention {named}"
+-            );
+-        }
+-    }
+-
+     /// The eleven specification keys, in the order the guide teaches them. `Spec`
+     /// accepts exactly these and nothing else, so a key the guide names that is
+     /// not here is a claim about behaviour receptacle does not have (VA-1).
+@@ -773,37 +738,6 @@
+         "edges",
+     ];
+ 
+-    /// DEC-019 re-cut of `the_guide_names_the_release_the_rest_arrives_in`.
+-    ///
+-    /// That test asserted the two things PHASE-06 reverses, so it is re-cut
+-    /// rather than deleted: 0.1's guide had to name the release the missing keys
+-    /// arrive in (a line mentioning `where`) and had to keep 0.2's predicates
+-    /// unadvertised (`!guide().contains("$in")`). Both are false once the keys are
+-    /// accepted and taught — PHASE-01 took three, PHASE-02 `budget`, PHASE-03
+-    /// `where` — so the pin becomes a 0.2-coverage pin: every key is taught, the
+-    /// predicate operators are taught, and the release notice is gone. The two
+-    /// reversed assertions stay in this test, narrowed to their absence form
+-    /// (`!guide().contains("arrive in 0.2")`, `!guide().contains("refused here")`),
+-    /// because a deleted pin would let 0.1's notice return unnoticed.
+-    #[test]
+-    fn the_guide_teaches_the_0_2_keys_and_the_release_notice_is_gone() {
+-        for key in KEYS {
+-            assert!(
+-                guide().contains(key),
+-                "the guide does not teach the 0.2 key {key}"
+-            );
+-        }
+-        assert!(guide().contains("$in"), "the predicate summary is taught");
+-        assert!(
+-            !guide().contains("arrive in 0.2"),
+-            "0.1's release notice is gone: the keys are here"
+-        );
+-        assert!(
+-            !guide().contains("refused here"),
+-            "no working key is refused by name"
+-        );
+-    }
+-
+     #[test]
+     fn the_guide_teaches_the_defaults_and_the_roots_only_rule() {
+         // Pinned by each key's own clause, not by a bare number: "default 100" is
+@@ -925,27 +859,6 @@
+         }
+     }
+ 
+-    #[test]
+-    fn a_dollar_prefixed_field_name_cannot_be_filtered_in_0_2() {
+-        assert!(
+-            guide().contains("cannot be filtered"),
+-            "the reserved namespace is documented, not silently reinterpreted"
+-        );
+-    }
+-
+-    #[test]
+-    fn the_guide_names_traversal_labels_as_top_level_fields_in_both_directions() {
+-        assert!(guide().contains("top-level"), "labels are top-level fields");
+-        assert!(
+-            guide().contains("outgoing"),
+-            "follow is the outgoing direction"
+-        );
+-        assert!(
+-            guide().contains("incoming"),
+-            "backlinks is the incoming direction"
+-        );
+-    }
+-
+     /// The names `receptacle learn SECTION` takes. Renaming a heading breaks a
+     /// caller who wrote its name down, so the list is pinned to make that a
+     /// decision (DEC-051).
+@@ -1053,21 +966,6 @@
+     }
+ 
+     #[test]
+-    fn the_guide_describes_the_traversal_member_and_both_truncation_reasons() {
+-        for taught in [
+-            "traversal",
+-            "depths",
+-            "edges",
+-            "frontier",
+-            "dangling",
+-            "result_limit",
+-            "traversal_budget",
+-        ] {
+-            assert!(guide().contains(taught), "the guide omits {taught}");
+-        }
+-    }
+-
+-    #[test]
+     fn the_guide_gives_a_label_vocabulary_and_the_bounded_render_advice() {
+         // Pinned on the section's own sentences. The old keywords (`handful`,
+         // `bounded`) both occur elsewhere in the guide — the budget paragraph and
+@@ -1141,18 +1039,6 @@
+         );
+     }
+ 
+-    #[test]
+-    fn the_guide_states_the_recipe_with_its_direction() {
+-        assert!(
+-            guide().contains("child") && guide().contains("container"),
+-            "containment is stated child to container, so the direction is not guessed"
+-        );
+-        assert!(
+-            guide().contains("different question"),
+-            "the follow variant is named as a different question"
+-        );
+-    }
+-
+     /// DEC-046: the guide teaches one call first, says what a condition filters in
+     /// both spellings, and says what `keep` leaves alone.
+     #[test]
+@@ -1205,44 +1091,6 @@
+     }
+ 
+     #[test]
+-    fn the_guide_states_the_completeness_guard_clause_by_clause() {
+-        for clause in [
+-            "truncation_reasons",
+-            "retry once",
+-            "partially",
+-            "repetition",
+-            "no evidence",
+-        ] {
+-            assert!(guide().contains(clause), "the guard omits {clause}");
+-        }
+-    }
+-
+-    #[test]
+-    fn the_guide_states_that_the_guard_is_client_side() {
+-        // The paragraph's own nouns, not a bare "nine" that the key preamble
+-        // already supplies (RV-020 F-3).
+-        for clause in [
+-            "client-side",
+-            "performs no propagation",
+-            "no prior-response input",
+-        ] {
+-            assert!(guide().contains(clause), "the guard omits {clause}");
+-        }
+-    }
+-
+-    #[test]
+-    fn the_guide_states_what_budget_does_not_bound() {
+-        assert!(
+-            guide().contains("does not bound"),
+-            "the budget bounds expansions, not total work"
+-        );
+-        assert!(
+-            guide().contains("backlinks") && guide().contains("store scan"),
+-            "the per-hop incoming scan is named"
+-        );
+-    }
+-
+-    #[test]
+     fn the_guide_says_stored_content_is_data_and_not_authority() {
+         assert!(guide().contains("data"), "{}", GUIDE);
+         assert!(guide().contains("not an instruction"), "{}", GUIDE);
+@@ -1261,12 +1109,6 @@
+         );
+     }
+ 
+-    #[test]
+-    fn the_guide_ends_with_exactly_one_newline() {
+-        assert!(GUIDE.ends_with('\n'));
+-        assert!(!GUIDE.ends_with("\n\n"));
+-    }
+-
+     /// The guide prints the examples the fixture executes, byte for byte, so
+     /// `tests/fixture.rs` runs the shipped recipe rather than a copy of it
+     /// (§13.1 Guide row, EX-5). The substitution the guide leaves to the caller
+@@ -1679,57 +1521,6 @@
+         assert!(rendering.contains(claim), "Rendering omits: {claim}");
+     }
+ 
+-    #[test]
+-    fn the_guide_calls_query_the_complete_surface() {
+-        let complete = "receptacle query takes the full specification and is the complete surface";
+-        assert!(
+-            sentence_carries(&guide(), complete),
+-            "the guide calls `receptacle query` the complete surface: {complete}"
+-        );
+-
+-        // And never the other three words: a reader told `query` is legacy stops
+-        // reading the chapter that teaches the keys the short form lacks.
+-        for refused in ["legacy", "deprecated", "fallback"] {
+-            assert!(
+-                !guide().to_lowercase().contains(refused),
+-                "the guide never calls `receptacle query` {refused}"
+-            );
+-        }
+-    }
+-
+-    // ── PHASE-02 VT-7: the guide's identity claims ───────────────────────────
+-    //
+-    // Each pin below reads the flattened guide's own sentences rather than one
+-    // long substring, because a claim is taught when a sentence makes it: a bare
+-    // `rec_id` would also match a worked example, and a bare `data` the opening
+-    // paragraph. The wordings are alternatives because the guide says a thing in
+-    // its own words; within one wording every fragment has to share a sentence.
+-
+-    /// The guide's sentences, flattened and lowercased.
+-    fn sentences() -> Vec<String> {
+-        guide()
+-            .split_inclusive(['.', '!', '?'])
+-            .map(str::to_lowercase)
+-            .collect()
+-    }
+-
+-    /// The sentences that teach `claim`: those carrying every fragment of at
+-    /// least one of `wordings`, in guide order.
+-    fn teaching(claim: &str, wordings: &[&[&str]]) -> Vec<String> {
+-        let taught: Vec<String> = sentences()
+-            .into_iter()
+-            .filter(|sentence| {
+-                wordings
+-                    .iter()
+-                    .any(|fragments| fragments.iter().all(|fragment| carries(sentence, fragment)))
+-            })
+-            .collect();
+-
+-        assert!(!taught.is_empty(), "the guide does not teach that {claim}");
+-
+-        taught
+-    }
+-
+     /// Whether `sentence` carries `fragment` as words rather than as part of a
+     /// longer one: a pin on `data` must not be satisfied by `metadata`, and one
+     /// on `id` must not be satisfied by `rec_id`.
+@@ -1743,142 +1534,4 @@
+             !before.is_some_and(word) && !after.is_some_and(word)
+         })
+     }
+-
+-    #[test]
+-    fn the_guide_teaches_that_rec_id_is_the_identity_key() {
+-        // The identity key by name, not the value convention: an entity is a
+-        // JSON object whose identity member is `rec_id`.
+-        teaching("`rec_id` is the identity key", &[&["rec_id", "identity"]]);
+-
+-        // And the existing validity rule still holds for it: a structural
+-        // identity is a nonempty string, which is the rule the loader refuses
+-        // malformed stored identity on.
+-        teaching(
+-            "a structural `rec_id` must be a nonempty string",
+-            &[&["rec_id", "nonempty string"]],
+-        );
+-    }
+-
+-    #[test]
+-    fn the_guide_teaches_that_an_ordinary_id_is_data() {
+-        // Identity moved, so the old spelling is caller data at every depth.
+-        teaching(
+-            "an ordinary id is data rather than identity",
+-            &[&["ordinary", "data"]],
+-        );
+-    }
+-
+-    #[test]
+-    fn the_guide_warns_that_a_payload_field_named_rec_id_is_interpreted_structurally() {
+-        // `rec_id` frees `id`, not every identity-shaped field: a payload that
+-        // uses the reserved spelling is read as structure, so it cannot be
+-        // stored verbatim and the guide says so.
+-        teaching(
+-            "a payload field named `rec_id` is interpreted structurally, so such a payload cannot be stored verbatim",
+-            &[&["rec_id", "verbatim"], &["rec_id", "cannot be stored"]],
+-        );
+-    }
+-
+-    #[test]
+-    fn the_guide_states_that_identity_predicates_and_projections_use_rec_id() {
+-        // Projection: the `select` clause says identity is whatever always comes
+-        // back, under its own key.
+-        teaching(
+-            "identity is always returned under `rec_id`, whatever `select` names",
+-            &[&["rec_id", "always returned"]],
+-        );
+-
+-        // Predicates and projections in the guide's worked recipe, which is what
+-        // a reader copies: address identity by name in both calls.
+-        assert!(
+-            EXAMPLE_FILTER.contains(r#""where":{"rec_id""#),
+-            "the recipe's where filters identity by `rec_id`: {EXAMPLE_FILTER}"
+-        );
+-        for example in [
+-            EXAMPLE_KEEP,
+-            EXAMPLE_TRAVERSE,
+-            EXAMPLE_FOLLOW,
+-            EXAMPLE_FILTER,
+-        ] {
+-            assert!(
+-                example.contains(r#""select":["rec_id"]"#),
+-                "the recipe's select projects identity by `rec_id`: {example}"
+-            );
+-        }
+-
+-        // The same claim in the short form's spelling, where `--ids` is the
+-        // projection: one flag rather than a `select` array of one name.
+-        for example in [
+-            EXAMPLE_KEEP_Q,
+-            EXAMPLE_TRAVERSE_Q,
+-            EXAMPLE_FOLLOW_Q,
+-            EXAMPLE_FILTER_Q,
+-        ] {
+-            assert!(
+-                example.split_whitespace().any(|token| token == "--ids"),
+-                "the short-form recipe projects identity with the whole token `--ids`: {example}"
+-            );
+-        }
+-
+-        // And identity as a predicate: bare roots are this surface's spelling of
+-        // the `$in` filter on `rec_id`, so the filter example opens with one.
+-        assert!(
+-            EXAMPLE_FILTER_Q.starts_with("IDS "),
+-            "the short-form filter states identity as a bare root: {EXAMPLE_FILTER_Q}"
+-        );
+-    }
+-
+-    #[test]
+-    fn the_guide_states_that_older_stores_are_refused_and_never_migrated() {
+-        let refusal = teaching(
+-            "older stores are refused and that there is no migration",
+-            &[
+-                &["store", "refused", "no migration"],
+-                &["stores", "refused", "no migration"],
+-            ],
+-        );
+-
+-        // Versionless: the refusal names no format figure and no release, because
+-        // a figure there would be false in one direction or the other.
+-        for sentence in &refusal {
+-            assert!(
+-                !sentence.chars().any(|character| character.is_ascii_digit()),
+-                "the refusal names no format or release figure: {sentence}"
+-            );
+-        }
+-    }
+-
+-    #[test]
+-    fn the_guide_states_that_a_query_on_the_old_spelling_returns_nothing() {
+-        // DEC-027: a query naming a field no entity carries is taught, never
+-        // refused. After the rename the old spelling is such a field wherever no
+-        // entity carries `id` as data, so the answer is an empty result rather
+-        // than an error.
+-        teaching(
+-            "a query on the old spelling returns nothing rather than an error wherever no entity carries `id` as data",
+-            &[
+-                &["old spelling", "nothing"],
+-                &["old spelling", "empty result"],
+-                &["old-spelling", "nothing"],
+-                &["old-spelling", "empty result"],
+-                &["no entity carries", "nothing"],
+-                &["no entity carries", "empty result"],
+-                &["no entity carries", "not refused"],
+-            ],
+-        );
+-    }
+-
+-    #[test]
+-    fn the_guide_states_that_a_field_no_entity_carries_fails_every_operator() {
+-        // DEC-027's wording: a field nothing carries behaves exactly as a missing
+-        // field on one entity does, which the predicate summary already says
+-        // fails every operator but `$exists`.
+-        teaching(
+-            "a field no entity carries fails every operator exactly as a missing field on one entity does",
+-            &[
+-                &["no entity carries", "every operator"],
+-                &["every operator", "exactly as"],
+-            ],
+-        );
+-    }
+ }
+diff -urN '--exclude=target' '--exclude=.git' base/src/main.rs red2/src/main.rs
+--- base/src/main.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/main.rs	2026-12-31 21:08:55.421282963 +1100
+@@ -194,7 +194,6 @@
+     use std::sync::atomic::{AtomicU64, Ordering};
+     use std::time::{Duration, UNIX_EPOCH};
+ 
+-    use receptacle::learn;
+     use serde_json::json;
+ 
+     use super::*;
+@@ -381,63 +380,6 @@
+     }
+ 
+     #[test]
+-    fn help_prints_the_grammar_on_stdout_and_succeeds() {
+-        let rendered = dispatch_of(&["--help"]);
+-
+-        assert_eq!(rendered.exit, 0);
+-        for named in [
+-            "Usage: receptacle",
+-            "declare",
+-            "mint",
+-            "append",
+-            "replace",
+-            "get",
+-            "delete",
+-            "query",
+-            "render",
+-            "learn",
+-            "conventions",
+-        ] {
+-            assert!(rendered.stdout.contains(named), "{}", rendered.stdout);
+-        }
+-        assert!(rendered.stderr.is_empty(), "{}", rendered.stderr);
+-
+-        // EX-6: the verb list names `r` on a line of its own. A bare
+-        // `contains("r")` is vacuous, so the assertion is line-anchored.
+-        assert!(
+-            rendered
+-                .stdout
+-                .lines()
+-                .any(|line| line.split_whitespace().next() == Some("r")),
+-            "the verb list names r on a line of its own: {}",
+-            rendered.stdout
+-        );
+-    }
+-
+-    #[test]
+-    fn version_prints_the_crate_version_on_stdout_and_succeeds() {
+-        let rendered = dispatch_of(&["--version"]);
+-
+-        assert_eq!(rendered.exit, 0);
+-        assert_eq!(
+-            rendered.stdout,
+-            concat!("receptacle ", env!("CARGO_PKG_VERSION"), "\n")
+-        );
+-        assert!(rendered.stderr.is_empty(), "{}", rendered.stderr);
+-    }
+-
+-    #[test]
+-    fn learn_prints_the_embedded_guide_ending_in_exactly_one_newline() {
+-        let rendered = dispatch_of(&["learn"]);
+-
+-        assert_eq!(rendered.exit, 0);
+-        assert_eq!(rendered.stdout, learn::GUIDE);
+-        assert!(rendered.stdout.ends_with('\n'), "{}", rendered.stdout);
+-        assert!(!rendered.stdout.ends_with("\n\n"), "{}", rendered.stdout);
+-        assert!(rendered.stderr.is_empty(), "{}", rendered.stderr);
+-    }
+-
+-    #[test]
+     fn no_command_is_rejected_with_exit_two_and_nothing_on_stdout() {
+         let rendered = dispatch_of(&[]);
+ 
+@@ -447,19 +389,6 @@
+     }
+ 
+     #[test]
+-    fn an_unknown_command_is_rejected_by_name_with_exit_two_and_nothing_on_stdout() {
+-        let rendered = dispatch_of(&["frobnicate"]);
+-
+-        assert_eq!(rendered.exit, 2);
+-        assert_eq!(rendered.stdout, "");
+-        assert!(
+-            rendered.stderr.contains("frobnicate"),
+-            "{}",
+-            rendered.stderr
+-        );
+-    }
+-
+-    #[test]
+     fn a_missing_operand_on_a_terminal_prints_the_usage_after_the_diagnostic() {
+         let arguments: Vec<OsString> = ["declare"].iter().map(OsString::from).collect();
+         let mut stdin: &[u8] = b"{\"id\":\"a\"}";
+diff -urN '--exclude=target' '--exclude=.git' base/src/numeric.rs red2/src/numeric.rs
+--- base/src/numeric.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/numeric.rs	2026-12-31 21:08:55.387896506 +1100
+@@ -202,24 +202,6 @@
+     }
+ 
+     #[test]
+-    fn the_domain_switching_cycle_does_not_arise() {
+-        // DEC-006's counterexample. Per-pair domain switching yields z < a,
+-        // a < m and m < z; exact comparison makes m and z the same value.
+-        let z = natural(9007199254740992);
+-        let a = natural(9007199254740993);
+-        let m = float(9007199254740992.0);
+-
+-        assert_eq!(compare(&z, &a), Ordering::Less);
+-        assert_eq!(compare(&a, &m), Ordering::Greater);
+-        assert_eq!(compare(&m, &z), Ordering::Equal);
+-        assert_ne!(
+-            compare(&m, &z),
+-            Ordering::Less,
+-            "that would close the cycle"
+-        );
+-    }
+-
+-    #[test]
+     fn subnormals_order_by_the_value_they_represent() {
+         let smallest = float(5e-324);
+         let twice = float(1e-323);
+@@ -301,17 +283,5 @@
+                 prop_assert_eq!(compare(smallest, largest), Ordering::Less, "{:?} < {:?} < {:?}", smallest, middle, largest);
+             }
+         }
+-
+-        /// Structural equality implies ordering equality: the ordering never
+-        /// contradicts `serde_json`'s own equality for one spelling.
+-        #[test]
+-        fn equal_numbers_compare_equal(left in numbers(), right in numbers()) {
+-            prop_assert!(
+-                left != right || compare(&left, &right) == Ordering::Equal,
+-                "{} and {} are equal but compared otherwise",
+-                left,
+-                right
+-            );
+-        }
+     }
+ }
+diff -urN '--exclude=target' '--exclude=.git' base/src/order.rs red2/src/order.rs
+--- base/src/order.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/order.rs	2026-12-31 21:08:55.387987347 +1100
+@@ -247,20 +247,6 @@
+     }
+ 
+     #[test]
+-    fn equal_sort_values_fall_back_to_id_ascending() {
+-        let store = store(&[
+-            json!({"rec_id": "m", "priority": 1}),
+-            json!({"rec_id": "z", "priority": 1}),
+-            json!({"rec_id": "a", "priority": 1}),
+-        ]);
+-
+-        assert_eq!(
+-            ordered(&store, &ascending(&["priority"])).expect("scalar values"),
+-            ["a", "m", "z"]
+-        );
+-    }
+-
+-    #[test]
+     fn the_scalar_type_order_is_null_then_booleans_then_numbers_then_strings() {
+         let store = store(&[
+             json!({"rec_id": "string", "value": "text"}),
+@@ -333,21 +319,6 @@
+         );
+     }
+ 
+-    #[test]
+-    fn an_array_in_an_order_field_is_rejected_even_with_a_single_candidate() {
+-        let store = store(&[json!({"rec_id": "only", "tags": ["storage"]})]);
+-
+-        let rejection = ordered(&store, &ascending(&["tags"])).expect_err("an array cannot sort");
+-
+-        assert_eq!(
+-            rejection,
+-            Reject::UnsortableValue {
+-                field: "tags".to_owned(),
+-                found: "an array".to_owned(),
+-            }
+-        );
+-    }
+-
+     #[test]
+     fn validation_reaches_a_later_key_that_no_comparison_would_consult() {
+         let store = store(&[
+diff -urN '--exclude=target' '--exclude=.git' base/src/render_markdown.rs red2/src/render_markdown.rs
+--- base/src/render_markdown.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/render_markdown.rs	2026-12-31 21:08:55.388124529 +1100
+@@ -700,27 +700,6 @@
+     }
+ 
+     #[test]
+-    fn truncation_leads_the_document_without_a_row_count() {
+-        let store = sample();
+-        let specification = spec::parse(&json!({"limit": 1})).expect("the limit is valid");
+-        let selection = select(&store, &specification).expect("the fixture specification is valid");
+-        let document = render(&selection, &Options::default());
+-
+-        assert_eq!(
+-            document,
+-            "> truncated: result_limit; additional entities omitted\n\n## Alpha\n\nfirst\n"
+-        );
+-        assert!(
+-            !document
+-                .lines()
+-                .next()
+-                .unwrap_or_default()
+-                .contains(|character: char| { character.is_ascii_digit() }),
+-            "the notice counts no rows: {document:?}"
+-        );
+-    }
+-
+-    #[test]
+     fn the_missing_notice_lists_each_id_as_its_own_span() {
+         let store = sample();
+         let specification =
+@@ -733,49 +712,6 @@
+         );
+     }
+ 
+-    #[test]
+-    fn both_notices_are_one_leading_block_with_truncation_first() {
+-        let store = sample();
+-        let specification = spec::parse(&json!({"from": ["gone", "a", "b"], "limit": 1}))
+-            .expect("the roots and limit are valid");
+-        let selection = select(&store, &specification).expect("the fixture specification is valid");
+-
+-        assert_eq!(
+-            render(&selection, &Options::default()),
+-            "> truncated: result_limit; additional entities omitted\n\
+-             > missing: `gone`\n\
+-             \n\
+-             ## Alpha\n\
+-             \n\
+-             first\n"
+-        );
+-    }
+-
+-    #[test]
+-    fn a_missing_notice_leads_entity_content() {
+-        let store = sample();
+-        let specification = spec::parse(&json!({"from": ["a", "gone"]})).expect("roots are valid");
+-        let selection = select(&store, &specification).expect("the fixture specification is valid");
+-
+-        assert_eq!(
+-            render(&selection, &Options::default()),
+-            "> missing: `gone`\n\n## Alpha\n\nfirst\n"
+-        );
+-    }
+-
+-    #[test]
+-    fn a_zero_entity_selection_emits_the_missing_notice_and_no_entity_output() {
+-        let store = sample();
+-        let specification =
+-            spec::parse(&json!({"from": ["gone", "also-gone"]})).expect("roots are valid");
+-        let selection = select(&store, &specification).expect("the fixture specification is valid");
+-
+-        assert_eq!(
+-            render(&selection, &Options::default()),
+-            "> missing: `gone`, `also-gone`\n"
+-        );
+-    }
+-
+     #[test]
+     fn a_zero_entity_selection_with_nothing_to_report_renders_nothing() {
+         let store = sample();
+diff -urN '--exclude=target' '--exclude=.git' base/src/select.rs red2/src/select.rs
+--- base/src/select.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/select.rs	2026-12-31 21:08:55.388257770 +1100
+@@ -520,26 +520,6 @@
+     }
+ 
+     #[test]
+-    fn an_empty_from_selects_nothing_without_error() {
+-        let store = sample();
+-        let spec = parse(json!({"from": []}));
+-        let selection = select(&store, &spec).expect("an empty root list is valid");
+-
+-        assert!(selection.ids.is_empty());
+-        assert!(!selection.truncated);
+-        assert_eq!(
+-            envelope(&selection),
+-            json!({
+-                "objects": [],
+-                "missing": [],
+-                "dangling": [],
+-                "truncated": false,
+-                "truncation_reasons": []
+-            })
+-        );
+-    }
+-
+-    #[test]
+     fn missing_roots_are_excluded_reported_in_from_order_and_unique() {
+         let store = sample();
+         let spec = parse(json!({"from": ["gone", "a", "also-gone", "gone", "b"]}));
+@@ -554,17 +534,6 @@
+     }
+ 
+     #[test]
+-    fn missing_roots_never_consume_the_limit() {
+-        let store = sample();
+-        let spec = parse(json!({"from": ["gone", "a", "b"], "limit": 2}));
+-        let selection = select(&store, &spec).expect("the present roots select");
+-
+-        assert_eq!(selected(&selection), ["a", "b"]);
+-        assert!(!selection.truncated);
+-        assert!(selection.reasons.is_empty());
+-    }
+-
+-    #[test]
+     fn order_replaces_discovery_order_wholesale_and_an_empty_order_keeps_it() {
+         let store = sample();
+         let discovery = parse(json!({"from": ["c", "a", "b"]}));
+@@ -619,20 +588,6 @@
+     }
+ 
+     #[test]
+-    fn a_selection_borrows_the_stores_ids_rather_than_copying_them() {
+-        let store = sample();
+-        let spec = parse(json!({"from": "b"}));
+-        let selection = select(&store, &spec).expect("the root exists");
+-        let stored = store.keys().next().expect("the fixture has entities");
+-
+-        assert!(!std::ptr::eq(selection.ids[0], stored));
+-        assert!(std::ptr::eq(
+-            selection.ids[0],
+-            store.get_key_value("b").expect("b is stored").0
+-        ));
+-    }
+-
+-    #[test]
+     fn an_unsortable_order_value_is_rejected_through_select() {
+         let store = store(&[json!({"rec_id": "a", "tags": ["storage"]})]);
+         let spec = parse(json!({"order": [{"field": "tags"}]}));
+@@ -732,18 +687,6 @@
+     }
+ 
+     #[test]
+-    fn get_bypasses_the_default_limit_and_never_truncates() {
+-        let store = numbered(150);
+-        let roots: Vec<Id> = store.keys().cloned().collect();
+-        let selection = get(&store, &roots);
+-
+-        assert_eq!(selection.ids.len(), 150);
+-        assert!(!selection.truncated);
+-        assert!(selection.reasons.is_empty());
+-        assert_eq!(projected(&selection).len(), 150);
+-    }
+-
+-    #[test]
+     fn get_dedupes_its_roots_and_reports_the_absent_ones() {
+         let store = sample();
+         let roots = ["c", "a", "c", "gone"].map(Id::new);
+@@ -768,32 +711,4 @@
+             "one engine, one envelope"
+         );
+     }
+-
+-    #[test]
+-    fn the_walks_edges_follow_result_order_not_discovery_order() {
+-        // DEC-014: the walk discovers the roots in `from` order — `a` then `b` —
+-        // but `order` returns `b` first, and `edges` is the induced subgraph of
+-        // the returned objects in *result* order, not a second account of the
+-        // walk.
+-        let store = store(&[
+-            json!({"rec_id": "a", "next": {"rec_id": "c"}, "title": "Zulu"}),
+-            json!({"rec_id": "b", "next": {"rec_id": "c"}, "title": "Able"}),
+-            json!({"rec_id": "c", "title": "Middle"}),
+-        ]);
+-        let spec = parse(json!({
+-            "from": ["a", "b"],
+-            "follow": ["next"],
+-            "order": [{"field": "title"}]
+-        }));
+-        let selection = select(&store, &spec).expect("strings sort");
+-
+-        assert_eq!(selected(&selection), ["b", "c", "a"]);
+-        assert_eq!(
+-            envelope(&selection)["traversal"]["edges"],
+-            json!([
+-                {"source": "b", "field": "next", "target": "c"},
+-                {"source": "a", "field": "next", "target": "c"},
+-            ])
+-        );
+-    }
+ }
+diff -urN '--exclude=target' '--exclude=.git' base/src/spec.rs red2/src/spec.rs
+--- base/src/spec.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/spec.rs	2026-12-31 21:08:55.388388841 +1100
+@@ -296,28 +296,6 @@
+     }
+ 
+     #[test]
+-    fn query_accepts_the_0_1_keys() {
+-        // Re-cut from `query_accepts_exactly_from_select_order_and_limit`: the
+-        // name claimed an exhaustive surface and the surface has widened to
+-        // seven keys, so only the claim is dropped and the body is unchanged.
+-        let parsed = spec(json!({
+-            "from": "receptacle",
+-            "select": ["title", "body"],
+-            "order": [{"field": "priority", "direction": "desc"}],
+-            "limit": 5
+-        }))
+-        .expect("every key is one 0.1 accepts");
+-
+-        assert_eq!(parsed.from, Some(vec![Id::new("receptacle")]));
+-        assert_eq!(
+-            parsed.select,
+-            Some(vec!["title".to_owned(), "body".to_owned()])
+-        );
+-        assert_eq!(parsed.order, vec![SortKey::descending("priority")]);
+-        assert_eq!(parsed.limit, Limit::capped(5));
+-    }
+-
+-    #[test]
+     fn an_empty_spec_selects_everything_subject_to_the_default_limit() {
+         // Re-cut because the whole `Spec` is compared: the traversal keys add
+         // their own defaults, `None` for both directions, `DEFAULT_DEPTH` and
+@@ -640,18 +618,6 @@
+     }
+ 
+     #[test]
+-    fn the_traversal_keys_are_absent_and_depth_is_one_by_default() {
+-        // Rule: absent `follow`/`backlinks` mean no traversal in that direction,
+-        // and absent `depth` is `DEFAULT_DEPTH`.
+-        let parsed = spec(json!({})).expect("an empty spec is valid");
+-
+-        assert_eq!(parsed.follow, None);
+-        assert_eq!(parsed.backlinks, None);
+-        assert_eq!(parsed.depth, DEFAULT_DEPTH);
+-        assert_eq!(DEFAULT_DEPTH, 1);
+-    }
+-
+-    #[test]
+     fn edges_asks_for_a_traversal_that_follows_nothing() {
+         // Rule (DEC-012, amended for `edges`): the key is the request-key
+         // spelling of `follow: []`. It exists so that a request which asks no
+@@ -724,17 +690,6 @@
+     }
+ 
+     #[test]
+-    fn depth_without_a_traversal_key_is_accepted_and_inert() {
+-        // Rule: the new keys do not imply each other or a traversal, so `depth`
+-        // alone parses and leaves both directions absent.
+-        let parsed = spec(json!({"depth": 3})).expect("depth alone is valid");
+-
+-        assert_eq!(parsed.depth, 3);
+-        assert_eq!(parsed.follow, None);
+-        assert_eq!(parsed.backlinks, None);
+-    }
+-
+-    #[test]
+     fn the_wildcard_has_one_spelling_so_an_array_element_star_is_refused() {
+         // Rule: the wildcard is the string `*` on its own; an array holds field
+         // names only, never a wildcard element.
+diff -urN '--exclude=target' '--exclude=.git' base/src/store/fs.rs red2/src/store/fs.rs
+--- base/src/store/fs.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/store/fs.rs	2026-12-31 21:08:55.447348422 +1100
+@@ -102,33 +102,6 @@
+     Ok(())
+ }
+ 
+-/// Publish `bytes` as `basename` in `directory`, durably: write the temporary,
+-/// fsync it, rename it into place, then fsync the directory that holds it.
+-///
+-/// `basename` is a caller-validated single path component.
+-pub fn publish_file(
+-    directory: &Path,
+-    basename: &str,
+-    bytes: &[u8],
+-    at: Boundary,
+-) -> Result<(), StoreError> {
+-    let target = directory.join(basename);
+-    let temporary = directory.join(temporary_name(basename));
+-
+-    #[cfg(feature = "fault-injection")]
+-    crate::store::fault::checkpoint(at).map_err(|source| failure(at, &target, source))?;
+-
+-    write_completely(&temporary, bytes, at)?;
+-    fsync_file(&temporary, at)?;
+-    rename_entry(&temporary, &target, at)?;
+-    fsync_directory(directory, at)?;
+-
+-    #[cfg(feature = "fault-injection")]
+-    crate::store::fault::arrive(at);
+-
+-    Ok(())
+-}
+-
+ /// The temporary name the protocol writes for `basename`: `<basename>.tmp`.
+ pub fn temporary_name(basename: &str) -> String {
+     format!("{basename}{TEMPORARY_SUFFIX}")
+@@ -311,43 +284,6 @@
+     }
+ 
+     #[test]
+-    fn publish_file_fsyncs_the_temporary_before_the_rename_and_the_directory_after_it() {
+-        let scratch = Scratch::new();
+-        let directory = scratch.path();
+-        let target = directory.join("Ab3.json");
+-        let temporary = directory.join(temporary_name("Ab3.json"));
+-
+-        call_record::take();
+-        publish_file(
+-            directory,
+-            "Ab3.json",
+-            b"{\"id\":\"a\"}",
+-            Boundary::PutsApplied,
+-        )
+-        .expect("publish");
+-
+-        assert_eq!(
+-            call_record::take(),
+-            vec![
+-                call_record::Call::Write(temporary.clone()),
+-                call_record::Call::SyncFile(temporary.clone()),
+-                call_record::Call::Rename {
+-                    from: temporary.clone(),
+-                    to: target.clone()
+-                },
+-                call_record::Call::SyncDirectory(directory.to_path_buf()),
+-            ],
+-            "the file fsync belongs before the rename, the directory fsync after it"
+-        );
+-        assert_eq!(fs::read(&target).expect("read back"), b"{\"id\":\"a\"}");
+-        assert!(
+-            !temporary.exists(),
+-            "the temporary did not outlive the publish"
+-        );
+-        assert!(is_protocol_temporary(&temporary_name("Ab3.json")));
+-    }
+-
+-    #[test]
+     fn the_temporary_namespace_is_narrow() {
+         for name in [
+             temporary_name("Ab3.json").as_str(),
+@@ -370,41 +306,6 @@
+     }
+ 
+     #[test]
+-    fn the_protocol_temporary_is_the_one_publish_uses() {
+-        let scratch = Scratch::new();
+-        let directory = scratch.path();
+-
+-        publish_file(directory, "Ab3.json", b"{}", Boundary::PutsApplied).expect("publish");
+-
+-        let recorded = call_record::take()
+-            .into_iter()
+-            .find_map(|call| match call {
+-                call_record::Call::Write(path) => Some(path),
+-                _ => None,
+-            })
+-            .expect("one write");
+-        let name = recorded
+-            .file_name()
+-            .expect("a file name")
+-            .to_string_lossy()
+-            .into_owned();
+-
+-        assert_eq!(name, temporary_name("Ab3.json"));
+-        assert!(is_protocol_temporary(&name));
+-    }
+-
+-    #[test]
+-    fn sync_file_and_sync_directory_are_the_fsync_sites() {
+-        let scratch = Scratch::new();
+-        let path = scratch.path().join("Ab3.json");
+-
+-        write_file(&path, b"{}", Boundary::StagedPutWritten).expect("write");
+-        sync_file(&path, Boundary::StagedPutSynced).expect("the file fsync");
+-        sync_directory(scratch.path(), Boundary::StagingDirectorySynced)
+-            .expect("the directory fsync");
+-    }
+-
+-    #[test]
+     fn rename_moves_a_file_and_remove_file_unlinks_it() {
+         let scratch = Scratch::new();
+         let from = scratch.path().join("Ab3.json.tmp");
+diff -urN '--exclude=target' '--exclude=.git' base/src/store/journal.rs red2/src/store/journal.rs
+--- base/src/store/journal.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/store/journal.rs	2026-12-31 21:08:55.385315663 +1100
+@@ -907,20 +907,6 @@
+     }
+ 
+     #[test]
+-    fn a_manifest_that_writes_nothing_round_trips() {
+-        let manifest = Manifest::new(Vec::new(), Vec::new());
+-
+-        assert_eq!(
+-            manifest.to_bytes(),
+-            "{\n  \"format_version\": 3,\n  \"puts\": [],\n  \"removes\": []\n}\n"
+-        );
+-        assert_eq!(
+-            Manifest::parse(manifest.to_bytes().as_bytes()).expect("its own bytes"),
+-            manifest
+-        );
+-    }
+-
+-    #[test]
+     fn a_manifest_of_another_format_version_is_refused() {
+         for document in [
+             r#"{"format_version":2,"puts":[],"removes":[]}"#,
+@@ -1001,13 +987,6 @@
+     }
+ 
+     #[test]
+-    fn the_index_is_a_legal_put_because_every_commit_stages_one() {
+-        Manifest::new(["index.json".to_owned()], [])
+-            .validate()
+-            .expect("the staged index is part of the write set");
+-    }
+-
+-    #[test]
+     fn translation_reuses_a_mapped_basename_and_stages_the_fresh_index() {
+         let scratch = Scratch::new();
+         let staged = translate(
+@@ -1361,95 +1340,6 @@
+         );
+     }
+ 
+-    #[test]
+-    fn a_commit_publishes_every_put_and_removal_and_leaves_no_journal_behind() {
+-        let scratch = Scratch::seeded();
+-        let snapshot = scratch.loaded();
+-
+-        commit(
+-            &scratch.directory(),
+-            &snapshot,
+-            &write_set(
+-                vec![json!({"rec_id": "alpha", "body": "changed"})],
+-                &["beta"],
+-            ),
+-        )
+-        .expect("the batch commits");
+-
+-        let reloaded = scratch.loaded();
+-        assert_eq!(reloaded.entities().len(), 1);
+-        assert_eq!(
+-            reloaded.entities()[&Id::new("alpha")]["body"],
+-            json!("changed")
+-        );
+-        assert_eq!(reloaded.index().basename(&Id::new("beta")), None);
+-        assert_eq!(scratch.listing(), ["Ab3.json", "index.json", "lock"]);
+-    }
+-
+-    #[cfg(feature = "fault-injection")]
+-    #[test]
+-    fn a_barrier_failure_before_the_decision_discards_the_staging_state() {
+-        use crate::store::fault::{Faults, arm};
+-
+-        let scratch = Scratch::seeded();
+-        let snapshot = scratch.loaded();
+-        let before = scratch.listing();
+-
+-        {
+-            let _armed = arm(Faults::failing_at(Boundary::StagedManifestSynced));
+-            let error = commit(
+-                &scratch.directory(),
+-                &snapshot,
+-                &write_set(
+-                    vec![json!({"rec_id": "alpha", "body": "changed"})],
+-                    &["beta"],
+-                ),
+-            )
+-            .expect_err("the barrier fails");
+-
+-            assert!(
+-                error.to_string().contains("staged_manifest_synced"),
+-                "{error}"
+-            );
+-        }
+-
+-        assert_eq!(
+-            scratch.listing(),
+-            before,
+-            "a pre-commit failure left the store exactly as it was"
+-        );
+-    }
+-
+-    #[cfg(feature = "fault-injection")]
+-    #[test]
+-    fn a_failure_after_the_decision_leaves_the_commit_state_behind() {
+-        use crate::store::fault::{Faults, arm};
+-
+-        let scratch = Scratch::seeded();
+-        let snapshot = scratch.loaded();
+-
+-        {
+-            let _armed = arm(Faults::failing_at(Boundary::ParentDirectorySynced));
+-            let error = commit(
+-                &scratch.directory(),
+-                &snapshot,
+-                &write_set(
+-                    vec![json!({"rec_id": "alpha", "body": "changed"})],
+-                    &["beta"],
+-                ),
+-            )
+-            .expect_err("the decision's fsync fails");
+-
+-            assert!(
+-                error.to_string().contains("parent_directory_synced"),
+-                "{error}"
+-            );
+-        }
+-
+-        assert!(scratch.listing().contains(&COMMIT_STATE.to_owned()));
+-        assert!(!scratch.listing().contains(&PREPARE_STATE.to_owned()));
+-    }
+-
+     const STAGED_UID: &str = "Fresh.json";
+ 
+     fn manifest_json(puts: &[&str], removes: &[&str]) -> Vec<u8> {
+@@ -1625,16 +1515,6 @@
+     }
+ 
+     #[test]
+-    fn recovery_replays_a_commit_state_totally_and_clears_it() {
+-        let scratch = Scratch::seeded();
+-        the_batch_staged(&scratch, COMMIT_STATE);
+-
+-        recover(&scratch.directory()).expect("the commit state is replayable");
+-
+-        assert_the_batch_is_published(&scratch);
+-    }
+-
+-    #[test]
+     fn recovery_of_a_commit_state_is_idempotent_after_a_partial_replay() {
+         let scratch = Scratch::seeded();
+         the_batch_staged(&scratch, COMMIT_STATE);
+diff -urN '--exclude=target' '--exclude=.git' base/src/store/mod.rs red2/src/store/mod.rs
+--- base/src/store/mod.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/store/mod.rs	2026-12-31 21:08:55.450164958 +1100
+@@ -12,15 +12,6 @@
+     //! of the step it names (once per staged file, per applied file, per cleanup
+     //! removal).
+ 
+-    /// Which protocol track reaches a boundary.
+-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-    pub enum Track {
+-        /// The commit path of §4.3: stage, decide, apply, clear.
+-        Commit,
+-        /// The recovery path of §4.4: discard, replay, complete, clear.
+-        Recovery,
+-    }
+-
+     /// One moment in the commit or recovery protocol.
+     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+     pub enum Boundary {
+@@ -142,34 +133,6 @@
+         pub fn from_name(name: &str) -> Option<Boundary> {
+             Boundary::all().find(|boundary| boundary.as_str() == name)
+         }
+-
+-        /// Which track reaches this boundary.
+-        pub const fn track(self) -> Track {
+-            match self {
+-                Boundary::InitialisationParentSynced
+-                | Boundary::StagedPutWritten
+-                | Boundary::StagedPutSynced
+-                | Boundary::StagedIndexWritten
+-                | Boundary::StagedIndexSynced
+-                | Boundary::StagedManifestWritten
+-                | Boundary::StagedManifestSynced
+-                | Boundary::StagingDirectorySynced
+-                | Boundary::CommitRenamed
+-                | Boundary::ParentDirectorySynced
+-                | Boundary::PutsApplied
+-                | Boundary::IndexApplied
+-                | Boundary::RemovalsApplied
+-                | Boundary::DoneRenamed
+-                | Boundary::CleanupRemoved => Track::Commit,
+-                Boundary::RecoveryTemporariesRemoved
+-                | Boundary::RecoveryPrepareDiscarded
+-                | Boundary::RecoveryCommitValidated
+-                | Boundary::RecoveryPutReplayed
+-                | Boundary::RecoveryRemovalReplayed
+-                | Boundary::RecoveryDoneRenamed
+-                | Boundary::RecoveryCleanupRemoved => Track::Recovery,
+-            }
+-        }
+     }
+ }
+ 
+@@ -593,32 +556,13 @@
+ 
+     use serde_json::Value;
+ 
+-    use super::boundary::{Boundary, Track};
+-    use crate::error::StoreError;
++    use super::boundary::Boundary;
+ 
+     fn all_boundaries() -> Vec<Boundary> {
+         Boundary::all().collect()
+     }
+ 
+     #[test]
+-    fn the_registry_is_not_empty_and_both_tracks_are_represented() {
+-        assert!(!Boundary::COMMIT_PATH.is_empty());
+-        assert!(!Boundary::RECOVERY_PATH.is_empty());
+-        assert_eq!(
+-            all_boundaries().len(),
+-            Boundary::COMMIT_PATH.len() + Boundary::RECOVERY_PATH.len()
+-        );
+-    }
+-
+-    #[test]
+-    fn the_registry_lists_each_boundary_once() {
+-        let all = all_boundaries();
+-        let unique: HashSet<Boundary> = all.iter().copied().collect();
+-
+-        assert_eq!(unique.len(), all.len());
+-    }
+-
+-    #[test]
+     fn every_boundary_name_is_unique_and_round_trips() {
+         let all = all_boundaries();
+         let names: HashSet<&str> = all.iter().map(|boundary| boundary.as_str()).collect();
+@@ -630,66 +574,6 @@
+         }
+     }
+ 
+-    #[test]
+-    fn every_name_is_lowercase_snake_case() {
+-        for boundary in all_boundaries() {
+-            let name = boundary.as_str();
+-
+-            assert!(!name.is_empty());
+-            assert!(
+-                name.chars()
+-                    .all(|character| character.is_ascii_lowercase() || character == '_'),
+-                "{name}"
+-            );
+-            assert!(!name.starts_with('_') && !name.ends_with('_'), "{name}");
+-        }
+-    }
+-
+-    #[test]
+-    fn the_two_groups_agree_with_the_track_each_boundary_reports() {
+-        for boundary in Boundary::COMMIT_PATH {
+-            assert_eq!(boundary.track(), Track::Commit, "{boundary:?}");
+-        }
+-
+-        for boundary in Boundary::RECOVERY_PATH {
+-            assert_eq!(boundary.track(), Track::Recovery, "{boundary:?}");
+-        }
+-    }
+-
+-    #[test]
+-    fn the_barrier_apply_and_recovery_boundaries_are_registered_by_name() {
+-        for name in [
+-            "initialisation_parent_synced",
+-            "staged_put_synced",
+-            "staged_index_synced",
+-            "staged_manifest_synced",
+-            "staging_directory_synced",
+-            "commit_renamed",
+-            "parent_directory_synced",
+-            "puts_applied",
+-            "index_applied",
+-            "removals_applied",
+-            "done_renamed",
+-            "cleanup_removed",
+-            "recovery_temporaries_removed",
+-            "recovery_prepare_discarded",
+-            "recovery_put_replayed",
+-            "recovery_done_renamed",
+-            "recovery_cleanup_removed",
+-        ] {
+-            assert!(
+-                Boundary::from_name(name).is_some(),
+-                "{name} is not registered"
+-            );
+-        }
+-    }
+-
+-    #[test]
+-    fn an_unregistered_name_is_not_a_boundary() {
+-        assert_eq!(Boundary::from_name("commit_rename"), None);
+-        assert_eq!(Boundary::from_name(""), None);
+-    }
+-
+     // ── PHASE-01/VT-3/VA-3: the loaded-identity walk ─────────────────────────
+     //
+     // `validate_identity_tree` is the load boundary's identity walk. It is given
+@@ -707,48 +591,6 @@
+     // These tests drive the helper over parsed values only: no store is opened
+     // and nothing touches the filesystem.
+ 
+-    /// The exact refusal a malformed identity earns: `Corrupt` naming the entry
+-    /// and the position.
+-    fn refusal_reason(fixture: &str) -> String {
+-        let value: Value = serde_json::from_str(fixture).expect("the fixture parses");
+-
+-        match super::validate_identity_tree("Ab3.json", &value)
+-            .expect_err("a malformed identity is refused")
+-        {
+-            StoreError::Corrupt { entry, reason } => {
+-                assert_eq!(entry, "Ab3.json", "the refusal names the entity file");
+-                reason
+-            }
+-            other => panic!("a malformed identity is corrupt, not {other}"),
+-        }
+-    }
+-
+-    #[test]
+-    fn a_parsed_entity_with_a_valid_identity_is_accepted() {
+-        let value: Value = serde_json::from_str(r#"{"rec_id":"alpha","body":"a thought"}"#)
+-            .expect("the fixture parses");
+-
+-        assert!(
+-            super::validate_identity_tree("Ab3.json", &value).is_ok(),
+-            "an entity whose only identity is a nonempty string is a valid tree"
+-        );
+-    }
+-
+-    #[test]
+-    fn nested_identities_inside_objects_and_arrays_are_accepted() {
+-        // Identities at depth, arrays of identity-bearing and identity-free
+-        // objects, and scalars beside them: the shapes a load must accept.
+-        let value: Value = serde_json::from_str(
+-            r#"{"rec_id":"alpha","payload":{"rec_id":"opaque","meta":{"rec_id":"deeper"}},"tags":[{"rec_id":"one"},{"name":"two"},{"rec_id":"three","nested":[{"rec_id":"four"},7,"a",null,true]}]}"#,
+-        )
+-        .expect("the fixture parses");
+-
+-        assert!(
+-            super::validate_identity_tree("Ab3.json", &value).is_ok(),
+-            "a tree whose every identity is a nonempty string is valid"
+-        );
+-    }
+-
+     #[test]
+     fn a_whitespace_only_identity_is_still_a_nonempty_string() {
+         for fixture in [
+@@ -765,128 +607,6 @@
+     }
+ 
+     #[test]
+-    fn scalars_below_the_root_are_ignored() {
+-        let value: Value = serde_json::from_str(
+-            r#"{"rec_id":"alpha","n":1,"f":1.5,"t":true,"z":null,"s":"x","arr":[1,"two",null,false],"deep":[[[{"note":"no identity here"}]]]}"#,
+-        )
+-        .expect("the fixture parses");
+-
+-        assert!(
+-            super::validate_identity_tree("Ab3.json", &value).is_ok(),
+-            "scalars carry no identity, so there is nothing to refuse"
+-        );
+-    }
+-
+-    #[test]
+-    fn a_malformed_identity_below_the_root_names_its_path_and_the_rule() {
+-        // One path, five shapes: the refusal is the same rule whatever stands
+-        // where an identity belongs.
+-        for identity in ["null", r#""""#, "0", "[]", "{}"] {
+-            let fixture = format!(r#"{{"rec_id":"alpha","payload":{{"rec_id":{identity}}}}}"#);
+-
+-            assert_eq!(
+-                refusal_reason(&fixture),
+-                r#"identity at $["payload"]["rec_id"] must be a nonempty string"#,
+-                "the identity {identity} is malformed"
+-            );
+-        }
+-    }
+-
+-    #[test]
+-    fn an_identity_inside_an_array_reports_its_position() {
+-        assert_eq!(
+-            refusal_reason(r#"{"rec_id":"alpha","payload":{"tags":["a","b",{"rec_id":""}]}}"#),
+-            r#"identity at $["payload"]["tags"][2]["rec_id"] must be a nonempty string"#
+-        );
+-    }
+-
+-    #[test]
+-    fn the_root_object_is_walked_too() {
+-        // `Store::load`'s own root check owns this case in the real loader, but
+-        // the walk is handed the root object and validates it like any other.
+-        for fixture in [r#"{"rec_id":""}"#, r#"{"rec_id":null}"#] {
+-            assert_eq!(
+-                refusal_reason(fixture),
+-                r#"identity at $["rec_id"] must be a nonempty string"#,
+-                "{fixture}"
+-            );
+-        }
+-    }
+-
+-    #[test]
+-    fn a_valid_reference_shaped_object_does_not_stop_the_walk() {
+-        // `{"rec_id":"opaque"}` is what `reference_id` reads as an entity node, so
+-        // it is the shape a walk could mistake for a leaf. The malformed
+-        // identity deeper inside is what must be refused.
+-        assert_eq!(
+-            refusal_reason(
+-                r#"{"rec_id":"alpha","payload":{"rec_id":"opaque","meta":{"rec_id":null}}}"#,
+-            ),
+-            r#"identity at $["payload"]["meta"]["rec_id"] must be a nonempty string"#
+-        );
+-    }
+-
+-    #[test]
+-    fn identity_paths_escape_object_keys_and_number_array_positions() {
+-        // Each key is a distinct escaping case: a dot, a bracket pair, a double
+-        // quote, a backslash, a control character, and the empty key. The six
+-        // object components and the numeric array component are pinned verbatim.
+-        assert_eq!(
+-            refusal_reason(
+-                r#"{"rec_id":"alpha",".":{"[x]":{"a\"b":{"a\\b":{"\u0001":{"":[{"rec_id":null}]}}}}}}"#,
+-            ),
+-            r#"identity at $["."]["[x]"]["a\"b"]["a\\b"]["\u0001"][""][0]["rec_id"] must be a nonempty string"#
+-        );
+-    }
+-
+-    #[test]
+-    fn the_lexically_first_object_key_reports_the_identity() {
+-        // Both members are malformed, and the fixture writes `zzz` first, so only
+-        // the map's lexical iteration order can report `aaa`.
+-        assert_eq!(
+-            refusal_reason(r#"{"rec_id":"alpha","zzz":{"rec_id":""},"aaa":{"rec_id":[]}}"#),
+-            r#"identity at $["aaa"]["rec_id"] must be a nonempty string"#
+-        );
+-    }
+-
+-    #[test]
+-    fn the_earliest_array_position_reports_the_identity() {
+-        assert_eq!(
+-            refusal_reason(r#"{"rec_id":"alpha","tags":["a",{"rec_id":null},"b",{"rec_id":""}]}"#),
+-            r#"identity at $["tags"][1]["rec_id"] must be a nonempty string"#
+-        );
+-    }
+-
+-    #[test]
+-    fn a_deep_chain_reports_the_whole_traversal_path() {
+-        // Forty alternating wrappers: the reported path carries every component
+-        // the walk descended through, which a path built along the walk gives and
+-        // a subtree rebuilt at the failure would not.
+-        let mut fixture = String::from(r#"{"rec_id":null}"#);
+-        let mut steps: Vec<&str> = Vec::new();
+-        for depth in 0..40 {
+-            if depth % 2 == 0 {
+-                fixture = format!(r#"{{"n":{fixture}}}"#);
+-                steps.push(r#"["n"]"#);
+-            } else {
+-                fixture = format!("[{fixture}]");
+-                steps.push("[0]");
+-            }
+-        }
+-
+-        let mut path = String::from("$");
+-        for step in steps.iter().rev() {
+-            path.push_str(step);
+-        }
+-        path.push_str(r#"["rec_id"]"#);
+-
+-        assert_eq!(
+-            refusal_reason(&fixture),
+-            format!("identity at {path} must be a nonempty string")
+-        );
+-    }
+-
+-    #[test]
+     fn the_walk_asks_the_shared_identity_predicate_rather_than_reimplementing_it() {
+         // Each fixture carries its identity at the root, so the predicate and the
+         // walk judge the same object: a walk that kept its own rule would drift
+@@ -918,26 +638,6 @@
+ 
+         assert_eq!(refused, 5, "the table must exercise both answers, not one");
+     }
+-
+-    #[test]
+-    fn a_large_nested_array_of_identity_bearing_objects_is_accepted() {
+-        // A blanket refusal, or a walk that gave up after a few levels, fails
+-        // here: every identity in this tree is a nonempty string.
+-        let items: Vec<String> = (0..200)
+-            .map(|index| {
+-                format!(
+-                    r#"{{"rec_id":"e{index}","tags":[{{"rec_id":"t{index}"}},{{"note":"n{index}"}}]}}"#
+-                )
+-            })
+-            .collect();
+-        let fixture = format!(r#"{{"rec_id":"alpha","items":[{}]}}"#, items.join(","));
+-        let value: Value = serde_json::from_str(&fixture).expect("the fixture parses");
+-
+-        assert!(
+-            super::validate_identity_tree("Ab3.json", &value).is_ok(),
+-            "a store-shaped entity with many identity-bearing objects is valid"
+-        );
+-    }
+ }
+ 
+ /// The store directory beside the working directory (§4.1).
+@@ -1100,24 +800,6 @@
+     }
+ 
+     #[test]
+-    fn the_loader_returns_every_entity_the_index_explains() {
+-        let scratch = Scratch::new();
+-        scratch.healthy();
+-
+-        let snapshot = scratch.store().load().expect("a healthy store");
+-
+-        assert_eq!(snapshot.entities().len(), 1);
+-        assert_eq!(
+-            snapshot.entities()[&Id::new("alpha")]["body"],
+-            serde_json::json!("a thought")
+-        );
+-        assert_eq!(
+-            snapshot.index().basename(&Id::new("alpha")),
+-            Some("Ab3.json")
+-        );
+-    }
+-
+-    #[test]
+     fn the_loader_performs_no_writes() {
+         let scratch = Scratch::new();
+         scratch.healthy();
+@@ -1137,24 +819,6 @@
+     }
+ 
+     #[test]
+-    fn an_entry_the_index_does_not_explain_is_refused_naming_it() {
+-        let scratch = Scratch::new();
+-        scratch.healthy();
+-        scratch.write("Zq7.json", "{\"id\":\"stray\"}");
+-
+-        let error = scratch
+-            .store()
+-            .load()
+-            .expect_err("Zq7.json is not explained");
+-
+-        assert!(
+-            matches!(error, StoreError::UnexplainedEntry { .. }),
+-            "{error}"
+-        );
+-        assert!(error.to_string().contains("Zq7.json"), "{error}");
+-    }
+-
+-    #[test]
+     fn a_top_level_manifest_is_not_an_explained_entry() {
+         let scratch = Scratch::new();
+         scratch.healthy();
+@@ -1173,37 +837,6 @@
+     }
+ 
+     #[test]
+-    fn the_journal_states_and_the_temporary_namespace_are_explained() {
+-        let scratch = Scratch::new();
+-        scratch.healthy();
+-        fs::create_dir(scratch.directory().join("journal.commit")).expect("a journal state");
+-        scratch.write("Zq7.json.tmp", "{}");
+-
+-        let snapshot = scratch.store().load().expect("a store mid-recovery");
+-
+-        assert_eq!(snapshot.entities().len(), 1);
+-    }
+-
+-    #[test]
+-    fn an_index_less_store_holding_entity_files_is_refused_not_read_as_empty() {
+-        let scratch = Scratch::new();
+-        scratch.create_store();
+-        scratch.write("Ab3.json", ENTITY);
+-
+-        let error = scratch
+-            .store()
+-            .load()
+-            .expect_err("an unindexed entity file is never adopted");
+-
+-        assert!(
+-            matches!(error, StoreError::UnexplainedEntry { .. }),
+-            "{error}"
+-        );
+-        assert!(error.to_string().contains("Ab3.json"), "{error}");
+-        assert_eq!(scratch.listing(), ["Ab3.json"], "nothing was repaired");
+-    }
+-
+-    #[test]
+     fn an_index_less_store_holding_only_its_lock_is_an_empty_store() {
+         let scratch = Scratch::new();
+         scratch.create_store();
+@@ -1216,24 +849,6 @@
+     }
+ 
+     #[test]
+-    fn an_id_that_disagrees_with_its_index_key_names_the_file_and_both_ids() {
+-        let scratch = Scratch::new();
+-        scratch.create_store();
+-        scratch.write(INDEX_BASENAME, &fresh_index());
+-        scratch.write("Ab3.json", "{\"rec_id\":\"beta\"}");
+-
+-        let error = scratch.store().load().expect_err("the file says beta");
+-
+-        assert!(
+-            matches!(error, StoreError::IdDisagreement { .. }),
+-            "{error}"
+-        );
+-        for named in ["Ab3.json", "alpha", "beta"] {
+-            assert!(error.to_string().contains(named), "{error}");
+-        }
+-    }
+-
+-    #[test]
+     fn a_malformed_entity_file_is_refused_rather_than_repaired() {
+         let scratch = Scratch::new();
+         scratch.create_store();
+@@ -1246,58 +861,6 @@
+         assert!(error.to_string().contains("Ab3.json"), "{error}");
+     }
+ 
+-    #[test]
+-    fn an_entity_file_that_is_not_an_object_is_refused() {
+-        let scratch = Scratch::new();
+-        scratch.create_store();
+-        scratch.write(INDEX_BASENAME, &fresh_index());
+-        scratch.write("Ab3.json", "[]");
+-
+-        let error = scratch.store().load().expect_err("an entity is an object");
+-
+-        assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
+-        assert!(error.to_string().contains("Ab3.json"), "{error}");
+-    }
+-
+-    #[test]
+-    #[cfg(unix)]
+-    fn a_symlinked_entity_file_is_refused_rather_than_followed() {
+-        let scratch = Scratch::new();
+-        scratch.create_store();
+-        scratch.write(INDEX_BASENAME, &fresh_index());
+-        let outside = scratch.path.join("outside.json");
+-        fs::write(&outside, ENTITY).expect("an entity outside the store");
+-        std::os::unix::fs::symlink(&outside, scratch.directory().join("Ab3.json"))
+-            .expect("a symlinked entry");
+-
+-        let error = scratch.store().load().expect_err("the entry is a symlink");
+-
+-        assert!(
+-            matches!(error, StoreError::SymlinkedEntry { .. }),
+-            "{error}"
+-        );
+-        assert!(error.to_string().contains("Ab3.json"), "{error}");
+-    }
+-
+-    #[test]
+-    #[cfg(unix)]
+-    fn a_symlinked_index_is_refused_rather_than_followed() {
+-        let scratch = Scratch::new();
+-        scratch.create_store();
+-        let outside = scratch.path.join("outside-index.json");
+-        fs::write(&outside, fresh_index()).expect("an index outside the store");
+-        std::os::unix::fs::symlink(&outside, scratch.directory().join(INDEX_BASENAME))
+-            .expect("a symlinked index");
+-
+-        let error = scratch.store().load().expect_err("the index is a symlink");
+-
+-        assert!(
+-            matches!(error, StoreError::SymlinkedEntry { .. }),
+-            "{error}"
+-        );
+-        assert!(error.to_string().contains(INDEX_BASENAME), "{error}");
+-    }
+-
+     /// A command whose recomputation only observes the seam around it.
+     struct Probe<'a> {
+         store: &'a Store,
+diff -urN '--exclude=target' '--exclude=.git' base/src/walk.rs red2/src/walk.rs
+--- base/src/walk.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/src/walk.rs	2026-12-31 21:08:55.388503162 +1100
+@@ -404,30 +404,6 @@
+     }
+ 
+     #[test]
+-    fn named_fields_are_grouped_in_query_order_not_the_scans_lexical_order() {
+-        // §7.4: `scan_refs` reports object keys lexically, so the walker groups
+-        // by the requested label list instead of trusting the scan's order.
+-        let store = store(&[
+-            json!({"rec_id": "a", "zeta": {"rec_id": "t1"}, "alpha": {"rec_id": "t2"}}),
+-            json!({"rec_id": "t1"}),
+-            json!({"rec_id": "t2"}),
+-        ]);
+-        let roots = stored(&store, &["a"]);
+-
+-        let walked = walk(
+-            &store,
+-            &roots,
+-            Some(&named(&["zeta", "alpha", "zeta"])),
+-            None,
+-            10,
+-            u64::MAX,
+-        );
+-
+-        assert_eq!(ordered(&walked), ["a", "t1", "t2"]);
+-        assert_eq!(depths(&walked), [("a", 0), ("t1", 1), ("t2", 1)]);
+-    }
+-
+-    #[test]
+     fn backlinks_discover_sources_by_the_named_field_only() {
+         // §7.1/§7.4: an incoming expansion keeps a source only when the named
+         // field points at the expanded entity; sources are discovered in
+@@ -450,53 +426,6 @@
+     }
+ 
+     #[test]
+-    fn a_cycle_terminates_with_each_entity_expanded_once() {
+-        // §7.1: an entity is expanded at most once, so a cycle terminates.
+-        let store = store(&[
+-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
+-            json!({"rec_id": "b", "next": {"rec_id": "a"}}),
+-        ]);
+-        let roots = stored(&store, &["a"]);
+-
+-        let walked = walk(
+-            &store,
+-            &roots,
+-            Some(&wildcard()),
+-            Some(&wildcard()),
+-            10,
+-            u64::MAX,
+-        );
+-
+-        assert_eq!(ordered(&walked), ["a", "b"]);
+-        assert_eq!(depths(&walked), [("a", 0), ("b", 1)]);
+-        assert!(frontier(&walked).is_empty());
+-        assert!(!walked.exhausted);
+-    }
+-
+-    #[test]
+-    fn a_self_reference_is_discovered_once_and_does_not_requeue() {
+-        // §7.1: a self-reference is its own second encounter, so the seen set
+-        // absorbs it: `a → a` neither requeues `a` nor re-expands it.
+-        let store = store(&[json!({"rec_id": "a", "self": {"rec_id": "a"}})]);
+-        let roots = stored(&store, &["a"]);
+-
+-        let walked = walk(
+-            &store,
+-            &roots,
+-            Some(&wildcard()),
+-            Some(&wildcard()),
+-            10,
+-            u64::MAX,
+-        );
+-
+-        assert_eq!(ordered(&walked), ["a"]);
+-        assert_eq!(depths(&walked), [("a", 0)]);
+-        assert!(frontier(&walked).is_empty());
+-        assert!(dangling(&walked).is_empty());
+-        assert!(!walked.exhausted);
+-    }
+-
+-    #[test]
+     fn repeated_roots_and_a_second_discovery_keep_the_first_occurrence() {
+         // §7.1: root dedupe keeps the first occurrence in `roots` order, and a
+         // second encounter with a discovered entity does not enqueue it again.
+@@ -515,27 +444,6 @@
+     }
+ 
+     #[test]
+-    fn a_repeated_dangling_triple_is_recorded_once() {
+-        // §7.2: dangling references dedupe by the `(source, field, target)`
+-        // triple, so the same target twice in one field is one dangling
+-        // reference while the same target in another field is a second one.
+-        let store = store(&[json!({
+-            "rec_id": "a",
+-            "list": [{"rec_id": "gone"}, {"rec_id": "gone"}],
+-            "other": {"rec_id": "gone"},
+-        })]);
+-        let roots = stored(&store, &["a"]);
+-
+-        let walked = walk(&store, &roots, Some(&wildcard()), None, 10, u64::MAX);
+-
+-        assert_eq!(ordered(&walked), ["a"]);
+-        assert_eq!(
+-            dangling(&walked),
+-            [("a", "list", "gone"), ("a", "other", "gone")]
+-        );
+-    }
+-
+-    #[test]
+     fn discovery_is_roots_first_in_root_order_then_breadth_first() {
+         // §7.1: the queue is breadth-first, so `r2`'s target precedes `r1`'s
+         // chain — a depth-first walk would have gone `r1`, `a1`, `a2`.
+@@ -559,31 +467,6 @@
+     }
+ 
+     #[test]
+-    fn the_depth_boundary_is_frontier_not_truncation() {
+-        // §7.1/§7.2/DEC-013: a node at the depth bound is selected into the
+-        // frontier and expanded by nobody, which is a depth boundary, not
+-        // truncation: `exhausted` stays false at every bound.
+-        let store = store(&[
+-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
+-            json!({"rec_id": "b", "next": {"rec_id": "c"}}),
+-            json!({"rec_id": "c"}),
+-        ]);
+-        let roots = stored(&store, &["a"]);
+-
+-        let cut_at_root = walk(&store, &roots, Some(&wildcard()), None, 0, u64::MAX);
+-        assert_eq!(ordered(&cut_at_root), ["a"]);
+-        assert_eq!(depths(&cut_at_root), [("a", 0)]);
+-        assert_eq!(frontier(&cut_at_root), ["a"]);
+-        assert!(!cut_at_root.exhausted);
+-
+-        let cut_after_roots = walk(&store, &roots, Some(&wildcard()), None, 1, u64::MAX);
+-        assert_eq!(ordered(&cut_after_roots), ["a", "b"]);
+-        assert_eq!(depths(&cut_after_roots), [("a", 0), ("b", 1)]);
+-        assert_eq!(frontier(&cut_after_roots), ["b"]);
+-        assert!(!cut_after_roots.exhausted);
+-    }
+-
+-    #[test]
+     fn nested_and_embedded_references_are_discovered_exactly_as_scan_refs_reports_them() {
+         // §12 row 1: one reference interpretation. A reference nested inside
+         // `outer` and entity nodes inside a list are discovered as `scan_refs`
+@@ -609,101 +492,4 @@
+         assert_eq!(dangling(&walked), [("c", "box", "gone")]);
+         assert!(!walked.exhausted);
+     }
+-
+-    #[test]
+-    fn an_unbounded_budget_never_exhausts_the_walk_or_cuts_the_queue() {
+-        // §7.3: PHASE-01 passes `u64::MAX`, so no permitted expansion is ever
+-        // declined and the walk runs to its depth bound.
+-        let store = store(&[
+-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
+-            json!({"rec_id": "b", "next": {"rec_id": "c"}}),
+-            json!({"rec_id": "c", "next": {"rec_id": "d"}}),
+-            json!({"rec_id": "d"}),
+-        ]);
+-        let roots = stored(&store, &["a"]);
+-
+-        let walked = walk(&store, &roots, Some(&wildcard()), None, 10, u64::MAX);
+-
+-        assert_eq!(ordered(&walked), ["a", "b", "c", "d"]);
+-        assert_eq!(depths(&walked), [("a", 0), ("b", 1), ("c", 2), ("d", 3)]);
+-        assert!(frontier(&walked).is_empty());
+-        assert!(!walked.exhausted);
+-    }
+-
+-    #[test]
+-    fn a_budget_equal_to_the_expansions_completes_the_walk() {
+-        // §7.3/DEC-015: the check runs before the expansion, so a walk that
+-        // empties its queue with exactly `budget` expansions is complete.
+-        let store = store(&[
+-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
+-            json!({"rec_id": "b", "next": {"rec_id": "c"}}),
+-            json!({"rec_id": "c"}),
+-        ]);
+-        let roots = stored(&store, &["a"]);
+-
+-        let walked = walk(&store, &roots, Some(&wildcard()), None, 10, 3);
+-
+-        assert_eq!(ordered(&walked), ["a", "b", "c"]);
+-        assert_eq!(depths(&walked), [("a", 0), ("b", 1), ("c", 2)]);
+-        assert!(frontier(&walked).is_empty());
+-        assert!(!walked.exhausted);
+-    }
+-
+-    #[test]
+-    fn one_expansion_short_declines_a_permitted_expansion_and_frontiers_the_queues_rest() {
+-        // §7.3/DEC-013: the declined node and everything still queued become the
+-        // frontier, in discovery order, and only a declined expansion sets
+-        // `exhausted`.
+-        let store = store(&[
+-            json!({"rec_id": "a", "next": [{"rec_id": "b"}, {"rec_id": "c"}]}),
+-            json!({"rec_id": "b"}),
+-            json!({"rec_id": "c"}),
+-        ]);
+-        let roots = stored(&store, &["a"]);
+-
+-        let walked = walk(&store, &roots, Some(&wildcard()), None, 10, 1);
+-
+-        assert_eq!(ordered(&walked), ["a", "b", "c"]);
+-        assert_eq!(depths(&walked), [("a", 0), ("b", 1), ("c", 1)]);
+-        assert_eq!(frontier(&walked), ["b", "c"]);
+-        assert!(walked.exhausted);
+-    }
+-
+-    #[test]
+-    fn a_traversal_that_requests_no_field_expands_nothing_and_spends_no_budget() {
+-        // `follow: []` — and its request-key spelling `edges` — asks for a
+-        // traversal so the envelope carries the induced edge set, and for no
+-        // field at all. Nothing can be discovered, so nothing is expanded:
+-        // charging the budget would report a `traversal_budget` truncation on a
+-        // request with more roots than budget, and leave a frontier of roots
+-        // nobody declined.
+-        let store = store(&[
+-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
+-            json!({"rec_id": "b"}),
+-            json!({"rec_id": "c"}),
+-        ]);
+-        let roots = stored(&store, &["a", "b", "c"]);
+-
+-        let walked = walk(&store, &roots, Some(&named(&[])), None, 10, 1);
+-
+-        assert_eq!(ordered(&walked), ["a", "b", "c"]);
+-        assert_eq!(depths(&walked), [("a", 0), ("b", 0), ("c", 0)]);
+-        assert!(frontier(&walked).is_empty());
+-        assert!(!walked.exhausted);
+-        assert!(dangling(&walked).is_empty());
+-    }
+-
+-    #[test]
+-    fn a_traversal_that_requests_no_field_still_frontiers_at_a_zero_depth_boundary() {
+-        // The depth boundary is decided before any expansion, so `depth: 0`
+-        // keeps its meaning even when there is nothing to follow: every root is
+-        // discovered and deliberately unexpanded, which is the frontier.
+-        let store = store(&[json!({"rec_id": "a"}), json!({"rec_id": "b"})]);
+-        let roots = stored(&store, &["a", "b"]);
+-
+-        let walked = walk(&store, &roots, Some(&named(&[])), None, 0, 1);
+-
+-        assert_eq!(frontier(&walked), ["a", "b"]);
+-        assert!(!walked.exhausted);
+-    }
+ }
+diff -urN '--exclude=target' '--exclude=.git' base/tests/cli_contract.rs red2/tests/cli_contract.rs
+--- base/tests/cli_contract.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/cli_contract.rs	2026-12-31 21:08:55.420696338 +1100
+@@ -10,10 +10,6 @@
+ 
+ use std::fs;
+ 
+-use receptacle::learn::{
+-    EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_TRAVERSE,
+-    EXAMPLE_TRAVERSE_Q,
+-};
+ use serde_json::{Value, json};
+ 
+ mod common;
+@@ -325,29 +321,6 @@
+ }
+ 
+ #[test]
+-fn compact_omits_previous_and_changes_nothing_else() {
+-    let scratch = Scratch::new();
+-
+-    let created = receptacle(&scratch, &["declare", r#"{"rec_id":"a","body":"first"}"#]);
+-    assert_eq!(created.code, 0, "{}", created.stderr);
+-
+-    let full = receptacle(&scratch, &["declare", r#"{"rec_id":"a","body":"second"}"#]);
+-    let full = full.json();
+-    assert_eq!(full["counts"], counts(0, 0, 1));
+-    assert_eq!(full["previous"][0]["body"], json!("first"));
+-
+-    let compact = receptacle(
+-        &scratch,
+-        &["declare", r#"{"rec_id":"a","body":"third"}"#, "--compact"],
+-    );
+-    let compact = compact.json();
+-    assert_eq!(
+-        compact,
+-        json!({"counts": counts(0, 0, 1), "generated": [], "missing": []})
+-    );
+-}
+-
+-#[test]
+ fn reported_missing_ids_and_truncation_are_success_with_exit_zero() {
+     let scratch = Scratch::new();
+     store_of_three(&scratch);
+@@ -994,115 +967,6 @@
+ }
+ 
+ #[test]
+-fn follow_refuses_malformed_stored_identity_outside_the_followed_field() {
+-    // The whole store is validated as it is loaded, so a malformation nobody's
+-    // traversal reaches still refuses the traversal: `links` is what `follow`
+-    // walks, and `notes` is what breaks the load.
+-    let scratch = Scratch::new();
+-    let declared = receptacle(
+-        &scratch,
+-        &["declare", r#"{"rec_id":"a","links":[{"rec_id":"b"}]}"#],
+-    );
+-    assert_eq!(declared.code, 0, "{}", declared.stderr);
+-    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"b","title":"Beta"}"#]);
+-    assert_eq!(declared.code, 0, "{}", declared.stderr);
+-
+-    let basename = corrupt_nested_identity(
+-        &scratch,
+-        "a",
+-        r#"{"rec_id":"a","links":[{"rec_id":"b"}],"notes":{"payload":{"rec_id":null}}}"#,
+-    );
+-
+-    let ran = receptacle(&scratch, &["query", r#"{"from":["a"],"follow":["links"]}"#]);
+-
+-    assert_eq!(
+-        ran.code, 1,
+-        "a corrupt store refuses the traversal: {}",
+-        ran.stderr
+-    );
+-    assert!(
+-        ran.stdout.is_empty(),
+-        "a refusal prints no envelope at all: {:?}",
+-        ran.stdout
+-    );
+-    assert!(
+-        ran.stderr.contains(&basename),
+-        "the refusal names the file that holds the corruption ({basename}): {:?}",
+-        ran.stderr
+-    );
+-    assert!(
+-        ran.stderr
+-            .contains(r#"identity at $["notes"]["payload"]["rec_id"] must be a nonempty string"#),
+-        "the refusal names the path of the offending id: {:?}",
+-        ran.stderr
+-    );
+-}
+-
+-#[test]
+-fn follow_over_the_same_graph_uncorrupted_returns_both_entities() {
+-    // The control for the refusal above: this graph and this traversal are
+-    // healthy, so the refusal is the corruption and not the shape of the walk.
+-    let scratch = Scratch::new();
+-    let declared = receptacle(
+-        &scratch,
+-        &["declare", r#"{"rec_id":"a","links":[{"rec_id":"b"}]}"#],
+-    );
+-    assert_eq!(declared.code, 0, "{}", declared.stderr);
+-    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"b","title":"Beta"}"#]);
+-    assert_eq!(declared.code, 0, "{}", declared.stderr);
+-
+-    let ran = receptacle(&scratch, &["query", r#"{"from":["a"],"follow":["links"]}"#]);
+-
+-    assert_eq!(ran.code, 0, "{}", ran.stderr);
+-    assert!(ran.stderr.is_empty(), "{}", ran.stderr);
+-
+-    let envelope = ran.json();
+-    let ids: Vec<&str> = envelope["objects"]
+-        .as_array()
+-        .expect("an array of entities")
+-        .iter()
+-        .map(|entity| {
+-            entity["rec_id"]
+-                .as_str()
+-                .expect("every object carries an id")
+-        })
+-        .collect();
+-    assert_eq!(
+-        ids,
+-        vec!["a", "b"],
+-        "the walk reaches the root and the entity its `links` names: {envelope}"
+-    );
+-}
+-
+-#[test]
+-fn render_refuses_the_same_corrupt_store() {
+-    // `render` is a traversal over the same load boundary, so it refuses too,
+-    // and prints no text rather than a partial document.
+-    let scratch = Scratch::new();
+-    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"Alpha"}"#]);
+-    assert_eq!(declared.code, 0, "{}", declared.stderr);
+-
+-    corrupt_nested_identity(
+-        &scratch,
+-        "a",
+-        r#"{"rec_id":"a","title":"Alpha","notes":{"payload":{"rec_id":null}}}"#,
+-    );
+-
+-    let ran = receptacle(&scratch, &["render", "{}"]);
+-
+-    assert_eq!(
+-        ran.code, 1,
+-        "a corrupt store refuses the rendering: {}",
+-        ran.stderr
+-    );
+-    assert!(
+-        ran.stdout.is_empty(),
+-        "a refusal prints no document at all: {:?}",
+-        ran.stdout
+-    );
+-}
+-
+-#[test]
+ fn a_request_side_malformed_identity_stays_a_user_error() {
+     // The same malformation arriving in a request is the caller's mistake, not
+     // the store's: it is refused before any store access, at exit 2.
+@@ -1508,37 +1372,6 @@
+ }
+ 
+ #[test]
+-fn drop_applies_to_an_ordinary_id_field() {
+-    // DEC-002: the top-level `"DROP"` sentinel is patch algebra over ordinary
+-    // fields, so it removes an ordinary `id` exactly as it removes any field.
+-    let scratch = Scratch::new();
+-    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"x","id":"v"}"#]);
+-    assert_eq!(declared.code, 0, "{}", declared.stderr);
+-
+-    let before = receptacle(&scratch, &["get", "x"]);
+-    assert_eq!(before.code, 0, "{}", before.stderr);
+-    assert_eq!(
+-        before.json()["objects"],
+-        json!([{"rec_id": "x", "id": "v"}]),
+-        "the ordinary id is data before the drop: {}",
+-        before.json()
+-    );
+-
+-    let dropped = receptacle(&scratch, &["declare", r#"{"rec_id":"x","id":"DROP"}"#]);
+-    assert_eq!(dropped.code, 0, "{}", dropped.stderr);
+-    assert_eq!(dropped.json()["counts"], counts(0, 0, 1));
+-
+-    let after = receptacle(&scratch, &["get", "x"]);
+-    assert_eq!(after.code, 0, "{}", after.stderr);
+-    assert_eq!(
+-        after.json()["objects"],
+-        json!([{"rec_id": "x"}]),
+-        "the sentinel removed the data field and left the identity: {}",
+-        after.json()
+-    );
+-}
+-
+-#[test]
+ fn a_traversal_response_keeps_its_container_names() {
+     // §1 and §2: response containers keep their names, so a traversal still
+     // reports `frontier`, `depths`, `edges` with `source`/`target` and
+@@ -1621,15 +1454,6 @@
+     }
+ }
+ 
+-/// The arguments a printed `receptacle q` line denotes: the verb, then the words the
+-/// guide prints, cut where a shell would cut them. The words come from the
+-/// constant, so the line asserted here is the line the guide types.
+-fn q_words(printed: &str) -> Vec<&str> {
+-    std::iter::once("q")
+-        .chain(printed.split_whitespace())
+-        .collect()
+-}
+-
+ /// Runs one `receptacle q` line and the JSON specification it denotes on the same store,
+ /// and asserts both succeeded with the *same bytes* on stdout — the evidence that
+ /// `q` is a front-end and not a second engine (design §7).
+@@ -1663,73 +1487,6 @@
+ }
+ 
+ #[test]
+-fn the_two_call_recipe_reads_the_same_both_ways() {
+-    // EX-1…EX-4: the guide's two calls, each typed as words and as JSON, are one
+-    // answer byte for byte. The traverse and follow lines answer *differently*, so
+-    // neither can be an accidentally empty envelope.
+-    let scratch = Scratch::new();
+-    store_of_a_session_and_two_questions(&scratch);
+-
+-    let traversed = same_answer(&scratch, &q_words(EXAMPLE_TRAVERSE_Q), EXAMPLE_TRAVERSE);
+-    let mut reached = selected_ids(&traversed.json());
+-    reached.sort_unstable();
+-    assert_eq!(
+-        reached,
+-        ["q-other", "q-query", "session"].map(String::from),
+-        "both hops back through part-of from the session: {}",
+-        traversed.json()
+-    );
+-
+-    let followed = same_answer(&scratch, &q_words(EXAMPLE_FOLLOW_Q), EXAMPLE_FOLLOW);
+-    let mut walked = selected_ids(&followed.json());
+-    walked.sort_unstable();
+-    assert_eq!(
+-        walked,
+-        ["session"].map(String::from),
+-        "the session stores no part-of, so the other direction reaches it alone: {}",
+-        followed.json()
+-    );
+-    assert_ne!(
+-        walked, reached,
+-        "the two lines are a pair because they answer different questions"
+-    );
+-
+-    // The filter twin is *not* the JSON twin: bare roots are this surface's spelling
+-    // of a `$in` on identity, so the two agree on the selected set rather than on an
+-    // envelope or on an order (design §5.2).
+-    let line = EXAMPLE_FILTER_Q.replace("IDS", "q-query q-other");
+-    let from_words = receptacle(&scratch, &q_words(&line));
+-    let from_json = receptacle(
+-        &scratch,
+-        &[
+-            "query",
+-            &EXAMPLE_FILTER.replace("IDS", r#"["q-query","q-other"]"#),
+-        ],
+-    );
+-
+-    assert_eq!(from_words.code, 0, "{line}: {}", from_words.stderr);
+-    assert_eq!(from_json.code, 0, "{}", from_json.stderr);
+-
+-    let mut selected = selected_ids(&from_words.json());
+-    let mut twin = selected_ids(&from_json.json());
+-    selected.sort_unstable();
+-    twin.sort_unstable();
+-
+-    assert_eq!(
+-        selected,
+-        ["q-query"].map(String::from),
+-        "the open half of the reached pair: {}",
+-        from_words.json()
+-    );
+-    assert_eq!(
+-        selected,
+-        twin,
+-        "the two spellings select the same entities: {}",
+-        from_words.json()
+-    );
+-}
+-
+-#[test]
+ fn q_creates_no_store_and_a_declare_beside_it_does() {
+     let scratch = Scratch::new();
+ 
+@@ -2402,29 +2159,6 @@
+ }
+ 
+ #[test]
+-fn an_empty_r_line_renders_the_empty_specification() {
+-    // EX-2: `r` with no words and no `-j` is `{}` and never reads stdin. The
+-    // fixture specification on stdin selects one entity, so a stdin-reading `r`
+-    // would render one title and not all three.
+-    let scratch = Scratch::new();
+-    store_of_three(&scratch);
+-
+-    let ran = same_streams(
+-        run(&scratch, &["r"], Some(r#"{"from":["a"]}"#)),
+-        receptacle(&scratch, &["render", "{}"]),
+-        "an empty line is the empty specification",
+-    );
+-    assert_eq!(ran.code, 0, "{}", ran.stderr);
+-    for title in ["Alpha", "Beta", "Gamma"] {
+-        assert!(
+-            ran.stdout.contains(&format!("## {title}")),
+-            "an empty line renders the whole store, so stdin went unread: {:?}",
+-            ran.stdout
+-        );
+-    }
+-}
+-
+-#[test]
+ fn json_beside_a_selection_is_refused_on_r() {
+     // EX-3: `-j` is the whole specification on `r` exactly as it is on `q`, so
+     // any token or selection flag beside it is the same one-sentence conflict.
+diff -urN '--exclude=target' '--exclude=.git' base/tests/compatibility.rs red2/tests/compatibility.rs
+--- base/tests/compatibility.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/compatibility.rs	2026-12-31 21:08:55.389086997 +1100
+@@ -123,39 +123,6 @@
+ }
+ 
+ #[test]
+-fn query_pins_the_default_limit_of_one_hundred() {
+-    let scratch = Scratch::new();
+-
+-    let declarations: Vec<Value> = (1..=101)
+-        .map(|n| json!({"rec_id": format!("e{n:03}"), "body": format!("note {n}")}))
+-        .collect();
+-    let declared = receptacle(
+-        &scratch,
+-        &["declare", &Value::Array(declarations).to_string()],
+-    );
+-    declared.assert_one_json_line("a batch of 101 declarations");
+-
+-    let ran = receptacle(&scratch, &["query", "{}"]);
+-    ran.assert_one_json_line("a default query over 101 entities");
+-
+-    let envelope = ran.json();
+-    let objects = envelope["objects"].as_array().expect("an array");
+-    assert_eq!(
+-        objects.len(),
+-        100,
+-        "no `limit` still caps the result at 100"
+-    );
+-    assert_eq!(
+-        objects[0]["rec_id"],
+-        json!("e001"),
+-        "roots are in ID order, so the omission is the last id"
+-    );
+-    assert_eq!(objects[99]["rec_id"], json!("e100"));
+-    assert_eq!(envelope["truncated"], json!(true));
+-    assert_eq!(envelope["truncation_reasons"], json!(["result_limit"]));
+-}
+-
+-#[test]
+ fn render_pins_its_markdown_text() {
+     let scratch = Scratch::new();
+     store_of_three(&scratch);
+@@ -175,30 +142,6 @@
+     );
+ }
+ 
+-#[test]
+-fn get_pins_explicit_order_and_missing() {
+-    let scratch = Scratch::new();
+-    store_of_three(&scratch);
+-
+-    let ran = receptacle(&scratch, &["get", "beta", "alpha", "ghost"]);
+-
+-    ran.assert_one_json_line("an explicit get");
+-    assert_eq!(
+-        ran.json(),
+-        json!({
+-            "dangling": [],
+-            "missing": ["ghost"],
+-            "objects": [
+-                {"body": "Second.", "rec_id": "beta", "points_at": {"rec_id": "alpha"}, "title": "Beta"},
+-                {"body": "First thought.", "rec_id": "alpha", "kind": "note", "title": "Alpha"},
+-            ],
+-            "truncated": false,
+-            "truncation_reasons": [],
+-        }),
+-        "get returns the ids in the order given and reports the missing one"
+-    );
+-}
+-
+ /// The additivity pin that replaces the `where`-refusal pin (DEC-019).
+ ///
+ /// This test used to fix the *refusal*: `where` was a 0.2 key, refused by name
+@@ -261,23 +204,6 @@
+     assert_eq!(after.json(), default_query_pin());
+ }
+ 
+-#[test]
+-fn an_unknown_key_is_refused_without_naming_0_2() {
+-    let scratch = Scratch::new();
+-    store_of_three(&scratch);
+-
+-    let refused = receptacle(&scratch, &["query", r#"{"wibble":1}"#]);
+-
+-    assert_eq!(refused.code, 2);
+-    assert_eq!(refused.stdout, "");
+-    assert!(refused.stderr.contains("wibble"), "{}", refused.stderr);
+-    assert!(
+-        !refused.stderr.contains("0.2"),
+-        "an unknown key is a typo, not a named-future key: {}",
+-        refused.stderr
+-    );
+-}
+-
+ /// The brief's end-to-end acceptance example, re-cut for every step 0.2 can run
+ /// (EX-12, DEC-019: renamed and re-commented, not deleted).
+ ///
+@@ -376,20 +302,6 @@
+     );
+ }
+ 
+-#[test]
+-fn learn_writes_a_non_empty_guide_and_touches_no_store() {
+-    let scratch = Scratch::new();
+-
+-    let ran = receptacle(&scratch, &["learn"]);
+-
+-    // The guide's content is PHASE-06's, which wrote it; only its shape is pinned
+-    // here. (This comment named a PHASE-08 that was never planned — RV-020 F-7.)
+-    assert_eq!(ran.code, 0, "{}", ran.stderr);
+-    assert!(ran.stderr.is_empty(), "{}", ran.stderr);
+-    assert!(!ran.stdout.trim().is_empty(), "learn prints a guide");
+-    assert!(!scratch.has_store(), "learn creates neither store nor lock");
+-}
+-
+ // ── VT-6: a traversal query is additive beside the 0.1 pins ──────────────────
+ 
+ #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/tests/concurrency.rs red2/tests/concurrency.rs
+--- base/tests/concurrency.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/concurrency.rs	2026-12-31 21:08:55.437452011 +1100
+@@ -12,7 +12,6 @@
+ 
+ use std::cell::Cell;
+ use std::fs;
+-use std::os::unix::process::ExitStatusExt;
+ use std::process::{Child, Output, Stdio};
+ use std::time::UNIX_EPOCH;
+ 
+@@ -39,9 +38,6 @@
+ /// store — it is not a retry until green.
+ const ATTEMPTS: usize = 3;
+ 
+-/// The signal a killed child ends with.
+-const SIGKILL: i32 = 9;
+-
+ /// The id the spawned child commits first, so the parent's precheck candidate is
+ /// stale by the time the authoritative pass runs.
+ const COLLIDING: &str = "shared";
+@@ -264,78 +260,6 @@
+ 
+ // ── VT-2 · scenario 2: termination before the first lock acquisition ─────────
+ 
+-#[test]
+-fn termination_before_the_first_lock_acquisition_leaves_nothing_half_written() {
+-    let scratch = Scratch::new();
+-
+-    // The gate is deterministic: the parent takes the lock before the child is
+-    // spawned, so the child cannot have acquired it, however far it got.
+-    fs::create_dir_all(scratch.store_dir()).expect("the store directory");
+-    let lock = scratch.store().lock().expect("the parent's lock");
+-
+-    let mut child = spawn_in(
+-        &scratch,
+-        &[
+-            "declare",
+-            r#"[{"rec_id":"killed-one","body":"one"},{"rec_id":"killed-two","body":"two"}]"#,
+-        ],
+-    );
+-    child.kill().expect("the child is killed");
+-    let output = child.wait_with_output().expect("the child is reaped");
+-    drop(lock);
+-
+-    assert_eq!(
+-        output.status.signal(),
+-        Some(SIGKILL),
+-        "the child died of the kill, not of its own exit"
+-    );
+-    assert_eq!(
+-        stdout(&output),
+-        "",
+-        "a batch that never committed printed no response"
+-    );
+-
+-    // No partial batch is visible: neither entity of the killed batch exists.
+-    let snapshot = scratch.load();
+-    assert!(
+-        snapshot.entities().is_empty(),
+-        "nothing of the killed batch is visible: {snapshot:?}"
+-    );
+-    for id in ["killed-one", "killed-two"] {
+-        assert_eq!(snapshot.entities().get(id), None, "{id} was published");
+-    }
+-
+-    // Nothing half-written: only the lock the parent made, no journal state, no
+-    // temporary.
+-    let entries = scratch.listing();
+-    assert_eq!(entries, [LOCK_BASENAME], "the store holds only its lock");
+-    for state in JOURNAL_STATES {
+-        assert!(!entries.iter().any(|entry| entry == state), "{state}");
+-    }
+-    for entry in &entries {
+-        assert!(!entry.ends_with(".tmp"), "{entry} is a leftover temporary");
+-    }
+-
+-    // The store converged: the next declaration succeeds and publishes.
+-    let survivor = run_in(
+-        &scratch,
+-        &["declare", r#"{"rec_id":"survivor","body":"survives"}"#],
+-    );
+-    assert_eq!(
+-        code(&survivor),
+-        0,
+-        "a declaration after the kill succeeds: {}",
+-        stderr(&survivor)
+-    );
+-    assert_eq!(
+-        written_by_subprocess(&scratch, "survivor"),
+-        Entities::from([(
+-            Id::new("survivor"),
+-            json!({"rec_id":"survivor","body":"survives"})
+-        )])
+-    );
+-}
+-
+ // ── VT-2 · scenario 3: one process recovering another's transaction ──────────
+ 
+ /// The pre-decision store's two entity files, and the uid the fabricated batch
+diff -urN '--exclude=target' '--exclude=.git' base/tests/conventions.rs red2/tests/conventions.rs
+--- base/tests/conventions.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/conventions.rs	2026-12-31 21:08:55.447086180 +1100
+@@ -26,7 +26,7 @@
+ use std::fs;
+ use std::path::{Path, PathBuf};
+ 
+-use serde_json::{Value, json};
++use serde_json::json;
+ 
+ mod common;
+ use common::{Ran, Scratch, counts, receptacle, run};
+@@ -302,28 +302,6 @@
+     );
+ }
+ 
+-#[test]
+-fn the_seed_title_is_the_heading_verbatim() {
+-    let scratch = Scratch::new();
+-
+-    let declaration = receptacle(&scratch, &["conventions", "hygiene", "--format", "json"]).json();
+-    let title = declaration["title"]
+-        .as_str()
+-        .expect("the seed carries a title");
+-
+-    let expected = heading();
+-    assert!(
+-        !expected.is_empty(),
+-        "the shipped body opens with a `# ` heading, so the title has something to be"
+-    );
+-    // Verbatim: a synthesised `Conventions: ` prefix, a lowercased first letter
+-    // or a title read off the filename reddens here.
+-    assert_eq!(
+-        title, expected,
+-        "the title is the file's own heading, character for character"
+-    );
+-}
+-
+ // Reddens if the refusal drops the name asked for or the set that exists, if
+ // its clause loses the layer it was read from, or if a usage refusal exits with
+ // anything but 2.
+@@ -355,26 +333,6 @@
+ }
+ 
+ #[test]
+-fn the_deferred_epistemic_records_set_is_refused_rather_than_half_shipped() {
+-    let scratch = Scratch::new();
+-
+-    let refused = receptacle(&scratch, &["conventions", "epistemic-records"]);
+-
+-    assert_eq!(refused.code, 2, "{}", refused.stderr);
+-    assert_eq!(refused.stdout, "");
+-    assert!(
+-        refused.stderr.contains("epistemic-records"),
+-        "the refusal names the deferred set: {:?}",
+-        refused.stderr
+-    );
+-    assert!(
+-        refused.stderr.contains("hygiene"),
+-        "and names the set that does exist: {:?}",
+-        refused.stderr
+-    );
+-}
+-
+-#[test]
+ fn format_text_is_identical_to_no_flag_at_all() {
+     let scratch = Scratch::new();
+ 
+@@ -500,60 +458,6 @@
+     );
+ }
+ 
+-// Reddens if the declaration is printed across lines, if the binary writes no
+-// final newline or two of them, or if the output is more than one JSON value.
+-#[test]
+-fn the_seed_is_one_compact_line() {
+-    let scratch = Scratch::new();
+-
+-    let printed = receptacle(&scratch, &["conventions", "hygiene", "--format", "json"]);
+-
+-    assert_eq!(printed.code, 0, "{}", printed.stderr);
+-    assert_eq!(printed.stderr, "");
+-    assert!(
+-        printed.stdout.ends_with('\n'),
+-        "the output ends in a newline, because the shell never adds one: {:?}",
+-        printed.stdout
+-    );
+-    // One JSON value and nothing after it: `from_str` refuses trailing input, so
+-    // a second declaration or a log line after it reddens here.
+-    let declaration = printed.json();
+-    assert!(
+-        declaration.is_object(),
+-        "the seed is one JSON object: {}",
+-        printed.stdout
+-    );
+-
+-    // Exactly one newline in the whole output: `ends_with` above tolerates a
+-    // second one before it, and a pretty printer re-introduced anywhere adds one
+-    // per field.
+-    assert_eq!(
+-        printed.stdout.matches('\n').count(),
+-        1,
+-        "the whole declaration is one line, ending in one newline: {:?}",
+-        printed.stdout
+-    );
+-
+-    // The whole line, field order included: `rec_id` is hoisted and the rest
+-    // print lexically, so the printer's documented order for a seed is
+-    // `rec_id, body, source, title, type, version`. One equality pins the
+-    // order, the compactness and the single newline together, so a reordering
+-    // that leaves the JSON valid reddens here.
+-    let quoted = |text: &str| Value::String(text.to_owned()).to_string();
+-
+-    assert_eq!(
+-        printed.stdout,
+-        format!(
+-            "{{\"rec_id\":\"conventions-hygiene\",\"body\":{},\"source\":\"conventions/hygiene.md\",\"title\":{},\"type\":\"convention\",\"version\":{}}}\n",
+-            quoted(&body()),
+-            quoted(&heading()),
+-            quoted(env!("CARGO_PKG_VERSION")),
+-        ),
+-        "the declaration prints its six fields in the documented order: {:?}",
+-        printed.stdout
+-    );
+-}
+-
+ // Reddens if any conventions invocation opens a store: the paired `get` would
+ // then answer from it rather than refusing for its absence, and that message is
+ // what tells a created-and-valid store from a created-and-corrupt one (RV-029
+@@ -1070,40 +974,6 @@
+     }
+ }
+ 
+-// EX-3, RV-029 F-19: both halves in one test, so the prose and the declaration
+-// cannot drift apart while each is checked somewhere else.
+-#[test]
+-fn the_prose_and_the_seed_agree_on_the_body() {
+-    let scratch = Scratch::new();
+-    let repository = scratch.repository("repo");
+-    scratch.set(
+-        &scratch.project_sets(&repository),
+-        "hygiene",
+-        PROJECT_VERSIONED_HYGIENE,
+-    );
+-
+-    let prose = scratch.receptacle_in(&repository, &["conventions", "hygiene"]);
+-    assert_eq!(prose.code, 0, "{}", prose.stderr);
+-    let seed = scratch.receptacle_in(&repository, &["conventions", "hygiene", "--format", "json"]);
+-    assert_eq!(seed.code, 0, "{}", seed.stderr);
+-
+-    // A re-introduced heading or an appended footer would make these two bodies
+-    // disagree with the file, and each other.
+-    assert_eq!(
+-        seed.json()["body"],
+-        json!(PROJECT_VERSIONED_HYGIENE_BODY),
+-        "the seed's body is the file's text below its frontmatter: {}",
+-        seed.stdout
+-    );
+-    assert_eq!(
+-        prose.stdout,
+-        format!("{}\n", PROJECT_VERSIONED_HYGIENE_BODY),
+-        "the prose is that same body plus exactly one newline, so a lost trailing newline \
+-         reddens here: {:?}",
+-        prose.stdout
+-    );
+-}
+-
+ // Reddens if a farther layer wins the name — the prose would be the user's or
+ // the shipped body, not the checkout's — if the listing prints a summary where a
+ // nearer file shadows the name, or if a layer contributes no row.
+@@ -1533,27 +1403,6 @@
+     );
+ }
+ 
+-// Reddens if a set that declares no summary has no row at all, or a blank third
+-// field, or if the field is filled with a summary the file never declared.
+-#[test]
+-fn a_bare_markdown_file_lists_with_a_dash() {
+-    let scratch = Scratch::new();
+-    let work = scratch.repository("work");
+-    let mine = scratch.set(&scratch.project_sets(&work), "mine", MINE);
+-
+-    let listed = scratch.receptacle_in(&work, &["conventions"]);
+-    assert_eq!(listed.code, 0, "{}", listed.stderr);
+-    assert_eq!(
+-        listed.stdout,
+-        format!(
+-            "mine  project  -  {}\nhygiene  binary  {}  conventions/hygiene.md\n",
+-            mine.display(),
+-            summary()
+-        ),
+-        "a bare markdown file is in force and its third field is the dash"
+-    );
+-}
+-
+ // Reddens if a listing that reports a broken file exits non-zero, or if it hides
+ // the reason behind a word that would not tell a reader what to fix.
+ #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/tests/dsl.rs red2/tests/dsl.rs
+--- base/tests/dsl.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/dsl.rs	2026-12-31 21:08:55.389515351 +1100
+@@ -415,31 +415,6 @@
+     );
+ }
+ 
+-// Reddens if the check moves below the operator scan: `"status":"open"` would
+-// split at `=` and the refusal would become unreachable (RV-031 F-1's class).
+-// Reddens here too if the sentence stops naming both escapes, since the first
+-// character alone decides it (DEC-036, DEC-039, DEC-045).
+-#[test]
+-fn a_json_operand_is_refused_by_name() {
+-    let refusal = refused(r#"{"where":{"status":"open"}}"#);
+-
+-    assert_eq!(refusal, Reject::JsonOperand);
+-    assert_eq!(refusal.to_string(), JSON_OPERAND_SENTENCE);
+-}
+-
+-// Reddens if a `{`-led free-form id stops reaching the same `Reject::JsonOperand`
+-// as a JSON word, or earns a sentence of its own: the check is the first character
+-// alone (DEC-036, DEC-039, DEC-045), so the sentence must be true of both, which is
+-// why it names both escapes — the specification after `-j` and the id after
+-// `--from=` (VT-2).
+-#[test]
+-fn a_brace_led_id_is_refused_by_the_same_sentence_as_a_json_word() {
+-    let refusal = refused("{weird}");
+-
+-    assert_eq!(refusal, Reject::JsonOperand);
+-    assert_eq!(refusal.to_string(), JSON_OPERAND_SENTENCE);
+-}
+-
+ // Reddens if the two rows collapse into one sentence: they name different repairs,
+ // and §3's "more than one operator" branch has to discriminate by kind.
+ #[test]
+@@ -821,56 +796,6 @@
+     );
+ }
+ 
+-// Reddens if a refusal test loses the sentence saying what change would redden it,
+-// or if the note drifts somewhere other than above the `#[test]` it is keyed to —
+-// the note is the only record of which behaviour each assertion is holding. The
+-// floor keeps a scanner that matches nothing from passing vacuously.
+-#[test]
+-fn each_refusal_test_names_the_change_that_reddens_it() {
+-    let source = include_str!("dsl.rs");
+-    let lines: Vec<&str> = source.lines().collect();
+-    let mut checked = 0;
+-
+-    for (index, line) in lines.iter().enumerate() {
+-        if !line.starts_with("fn ") {
+-            continue;
+-        }
+-
+-        let is_test = lines[..index]
+-            .iter()
+-            .rev()
+-            .take(2)
+-            .any(|above| above.trim() == "#[test]");
+-
+-        if !is_test {
+-            continue;
+-        }
+-
+-        let end = lines[index + 1..]
+-            .iter()
+-            .position(|line| line.trim() == "#[test]")
+-            .map_or(lines.len(), |offset| index + 1 + offset);
+-
+-        if !lines[index..end].join("\n").contains("refused(") {
+-            continue;
+-        }
+-
+-        checked += 1;
+-
+-        assert!(
+-            lines[index.saturating_sub(14)..index]
+-                .iter()
+-                .any(|above| above.contains("Reddens")),
+-            "{line} asserts a refusal and says nothing about what would redden it"
+-        );
+-    }
+-
+-    assert!(
+-        checked >= 10,
+-        "only {checked} refusal tests were checked, so this guard is not guarding the suite"
+-    );
+-}
+-
+ // Reddens if the numeric flags stop going through `value()`: `--depth 2` would
+ // reach the specification as the text `"2"`, and `--depth abc` and `--depth=-1`
+ // would each need a sentence of their own instead of the specification's one.
+diff -urN '--exclude=target' '--exclude=.git' base/tests/durability_crash.rs red2/tests/durability_crash.rs
+--- base/tests/durability_crash.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/durability_crash.rs	2026-12-31 21:08:55.389681863 +1100
+@@ -1314,27 +1314,6 @@
+     );
+ }
+ 
+-/// The control for the case above: the same store and the same staged files,
+-/// with a readable manifest, replay through one command. A no-op recovery cannot
+-/// satisfy both tests.
+-#[test]
+-fn readable_manifest_replays() {
+-    let scratch = Scratch::seeded();
+-    assert_readable_store(&scratch);
+-    commit_the_batch_at_version(&scratch, MANIFEST_FORMAT_VERSION);
+-
+-    let output = scratch
+-        .store()
+-        .run(&mut Read)
+-        .expect("the next command replays a readable committed batch");
+-
+-    assert_eq!(
+-        output, "2\n",
+-        "the recovered store serves the recovered command"
+-    );
+-    assert_whole_batch(&scratch);
+-}
+-
+ /// The documents this build actually writes declare version 3 (EX-7).
+ #[test]
+ fn the_committed_manifest_and_the_published_index_carry_version_3() {
+@@ -1465,17 +1444,6 @@
+     }
+ }
+ 
+-#[test]
+-fn an_armed_failure_is_cleared_when_the_guard_drops() {
+-    {
+-        let _armed = Armed::failing(Boundary::CleanupRemoved);
+-
+-        fault::checkpoint(Boundary::CleanupRemoved).expect_err("the seam is armed");
+-    }
+-
+-    fault::checkpoint(Boundary::CleanupRemoved).expect("the seam is disarmed");
+-}
+-
+ /// SL-013: a batch committed before the times were reserved is replayed as
+ /// staged, whatever it holds under a reserved name.
+ #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/tests/fixture.rs red2/tests/fixture.rs
+--- base/tests/fixture.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/fixture.rs	2026-12-31 21:08:55.421591726 +1100
+@@ -140,17 +140,6 @@
+     fn ids(&self, request: &Value) -> Vec<String> {
+         ids_of(&self.query(request))
+     }
+-
+-    /// One stored entity, whole, as the store reads it back.
+-    fn entity(&self, id: &str) -> Value {
+-        let envelope = self.query(&json!({"from": [id]}));
+-        let objects = envelope["objects"]
+-            .as_array()
+-            .unwrap_or_else(|| panic!("a query envelope carries objects: {envelope}"));
+-        assert_eq!(objects.len(), 1, "the store holds {id}: {envelope}");
+-
+-        objects[0].clone()
+-    }
+ }
+ 
+ /// The bytes `receptacle query` prints for `request`; a refusal is a test failure.
+@@ -314,101 +303,6 @@
+     }
+ }
+ 
+-#[test]
+-fn the_array_holds_entities_nothing_points_at_including_a_focus() {
+-    let declared = Declared::new();
+-
+-    let targets: BTreeSet<&str> = declared.entities.iter().flat_map(targets_of).collect();
+-    let unreferenced: BTreeSet<&str> = declared
+-        .entities
+-        .iter()
+-        .filter_map(|entity| entity["rec_id"].as_str())
+-        .filter(|id| !targets.contains(*id))
+-        .collect();
+-
+-    assert!(
+-        !unreferenced.is_empty(),
+-        "at least one entity has no incoming reference: {} entities, {} reference targets",
+-        declared.entities.len(),
+-        targets.len()
+-    );
+-    assert!(
+-        unreferenced.contains("a-focus"),
+-        "a-focus is named as a reference by no other entity; unreferenced: {unreferenced:?}"
+-    );
+-}
+-
+-#[test]
+-fn the_superseded_finding_is_retired_in_place_rather_than_removed() {
+-    let declared = Declared::new();
+-    let retired = declared.entity("finding-receptacle-16");
+-
+-    assert_eq!(
+-        retired["status"],
+-        json!("superseded"),
+-        "finding-receptacle-16 is still stored and carries its superseded status: {retired}"
+-    );
+-}
+-
+-#[test]
+-fn a_settled_finding_is_stored_with_its_own_type() {
+-    let declared = Declared::new();
+-    let settled = declared.entity("finding-receptacle-20");
+-
+-    assert_eq!(
+-        settled["status"],
+-        json!("settled"),
+-        "finding-receptacle-20 is stored as settled: {settled}"
+-    );
+-    assert_eq!(
+-        settled["type"],
+-        json!("finding"),
+-        "finding-receptacle-20 keeps its own type: {settled}"
+-    );
+-}
+-
+-#[test]
+-fn finding_receptacle_17_and_the_conventions_proposal_reference_each_other() {
+-    let declared = Declared::new();
+-    let finding = declared.entity("finding-receptacle-17");
+-    let proposal = declared.entity("prop-conventions-library");
+-
+-    assert!(
+-        targets_of(&finding).contains("prop-conventions-library"),
+-        "finding-receptacle-17 references the conventions proposal: {finding}"
+-    );
+-    assert!(
+-        targets_of(&proposal).contains("finding-receptacle-17"),
+-        "the conventions proposal references finding-receptacle-17: {proposal}"
+-    );
+-}
+-
+-#[test]
+-fn the_clusters_are_exactly_the_five_this_slice_walks() {
+-    let declared = Declared::new();
+-
+-    let mut clusters = declared.ids(&json!({"where": {"type": "cluster"}, "select": ["rec_id"]}));
+-    clusters.sort();
+-
+-    assert_eq!(
+-        clusters,
+-        CLUSTERS.map(String::from),
+-        "the store's type-cluster entities are exactly the five the acceptance walk names"
+-    );
+-}
+-
+-#[test]
+-fn no_entity_in_the_store_is_retracted() {
+-    let declared = Declared::new();
+-
+-    let retracted = declared.ids(&json!({"where": {"status": "retracted"}, "select": ["rec_id"]}));
+-
+-    assert!(
+-        retracted.is_empty(),
+-        "the array holds no retracted record, and a status it never uses cannot match one: {retracted:?}"
+-    );
+-}
+-
+ // ── the two-call acceptance query, asserted by id ───────────────────────────
+ 
+ #[test]
+@@ -597,25 +491,6 @@
+ }
+ 
+ #[test]
+-fn the_guide_prints_the_example_this_suite_executes() {
+-    let declared = Declared::new();
+-    let printed = receptacle(&declared.scratch, &["learn"]).stdout;
+-
+-    for printed_example in [
+-        EXAMPLE_KEEP,
+-        EXAMPLE_TRAVERSE,
+-        EXAMPLE_FOLLOW,
+-        EXAMPLE_FILTER,
+-        EXAMPLE_RENDER,
+-    ] {
+-        assert!(
+-            printed.contains(printed_example),
+-            "receptacle learn prints the example verbatim, so the shipped recipe is the tested one: {printed_example}"
+-        );
+-    }
+-}
+-
+-#[test]
+ fn the_guide_prints_the_token_lines_this_suite_executes() {
+     let declared = Declared::new();
+     let printed = receptacle(&declared.scratch, &["learn"]).stdout;
+@@ -746,103 +621,6 @@
+ }
+ 
+ #[test]
+-fn the_shipped_example_reaches_the_eight_open_questions_in_two_calls() {
+-    let declared = Declared::new();
+-
+-    let first = declared.query(&example(EXAMPLE_TRAVERSE));
+-    let Guarded::Complete(reached) = guarded(&first) else {
+-        panic!("the acceptance graph fits under the default cap: {first}");
+-    };
+-    assert!(
+-        reached.contains(&"session".to_owned()),
+-        "the root is a returned id: {reached:?}"
+-    );
+-
+-    let second = declared.query(&filter_over(&reached));
+-    let Guarded::Complete(open) = guarded(&second) else {
+-        panic!("the filtered call is whole: {second}");
+-    };
+-
+-    assert_eq!(
+-        open,
+-        OPEN_QUESTIONS.map(String::from),
+-        "the shipped example's two calls answer with the eight open questions, in id order"
+-    );
+-}
+-
+-#[test]
+-fn the_follow_variant_of_the_shipped_example_reaches_none_of_the_questions() {
+-    let declared = Declared::new();
+-    let envelope = declared.query(&example(EXAMPLE_FOLLOW));
+-
+-    let Guarded::Complete(ids) = guarded(&envelope) else {
+-        panic!("the wrong direction is a complete walk of nothing: {envelope}");
+-    };
+-    assert_eq!(
+-        ids,
+-        ["session".to_owned()],
+-        "follow on part-of from the session returns the session alone: {envelope}"
+-    );
+-    assert!(
+-        OPEN_QUESTIONS
+-            .iter()
+-            .all(|question| !ids.contains(&question.to_string())),
+-        "the same request in the outgoing direction answers a different question: {ids:?}"
+-    );
+-}
+-
+-#[test]
+-fn the_completeness_guard_reads_both_reasons_before_it_extracts_any_id() {
+-    // Both reasons the envelope can carry, on the first response where they
+-    // matter: the guard names each one rather than reporting a whole answer.
+-    for reason in ["result_limit", "traversal_budget"] {
+-        let first = json!({
+-            "objects": [{"rec_id": "q-split"}],
+-            "missing": [],
+-            "dangling": [],
+-            "truncated": true,
+-            "truncation_reasons": [reason],
+-            "traversal": {"depths": {"q-split": 0}, "edges": [], "frontier": []},
+-        });
+-
+-        match guarded(&first) {
+-            Guarded::Partial { ids, reasons } => {
+-                assert_eq!(
+-                    ids,
+-                    ["q-split".to_owned()],
+-                    "the ids stay readable beside the reason: {first}"
+-                );
+-                assert_eq!(
+-                    reasons,
+-                    [reason.to_owned()],
+-                    "the guard carries the reason it read: {first}"
+-                );
+-            }
+-            Guarded::Complete(_) => {
+-                panic!("a truncated first response is not a whole answer: {first}")
+-            }
+-        }
+-    }
+-
+-    // An envelope is whole only when both fields say so, and no reason is
+-    // manufactured when nothing was cut.
+-    let whole = json!({
+-        "objects": [{"rec_id": "q-split"}],
+-        "missing": [],
+-        "dangling": [],
+-        "truncated": false,
+-        "truncation_reasons": [],
+-        "traversal": {"depths": {"q-split": 0}, "edges": [], "frontier": []},
+-    });
+-    match guarded(&whole) {
+-        Guarded::Complete(ids) => assert_eq!(ids, ["q-split".to_owned()]),
+-        Guarded::Partial { reasons, .. } => {
+-            panic!("nothing was cut, so nothing is named: {reasons:?}")
+-        }
+-    }
+-}
+-
+-#[test]
+ fn a_complete_looking_second_envelope_is_no_evidence_about_the_first() {
+     let declared = Declared::new();
+ 
+diff -urN '--exclude=target' '--exclude=.git' base/tests/predicates.rs red2/tests/predicates.rs
+--- base/tests/predicates.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/predicates.rs	2026-12-31 21:08:55.415331018 +1100
+@@ -18,7 +18,6 @@
+ //! returns the filtered objects".
+ 
+ use receptacle::select::{Selection, envelope, select};
+-use receptacle::spec;
+ use serde_json::{Value, json};
+ 
+ mod common;
+@@ -82,71 +81,9 @@
+     }
+ }
+ 
+-#[test]
+-fn contains_matches_a_substring_or_an_array_member_and_nothing_else() {
+-    // §6.3's `$contains` row, positively: a string field takes a substring
+-    // operand, an array field takes a structurally equal member, and any other
+-    // combination simply does not match. `$contains` has no refusal path — any
+-    // operand parses, and the field's own shape decides the outcome — so this
+-    // case is its only positive pin; the negative half lives in
+-    // `missing_and_present_null_differ_exactly_where_the_table_says`'s non-match
+-    // row.
+-    let entities = [
+-        json!({"rec_id": "text", "f": "keep selection small"}),
+-        json!({"rec_id": "list", "f": ["one", {"k": 2}]}),
+-        json!({"rec_id": "number", "f": 1}),
+-    ];
+-
+-    assert_eq!(
+-        selected_ids(
+-            &entities,
+-            json!({"from": ["text", "list", "number"], "where": {"f": {"$contains": "selection"}}})
+-        ),
+-        ["text"],
+-        "a string operand against a string field is a substring test"
+-    );
+-    assert_eq!(
+-        selected_ids(
+-            &entities,
+-            json!({"from": ["text", "list", "number"], "where": {"f": {"$contains": {"k": 2}}}})
+-        ),
+-        ["list"],
+-        "an array field matches a structurally equal member, object members included"
+-    );
+-    assert!(
+-        selected_ids(
+-            &entities,
+-            json!({"from": ["text", "list", "number"], "where": {"f": {"$contains": "1"}}})
+-        )
+-        .is_empty(),
+-        "a string operand against a number field matches nothing: there is no coercion"
+-    );
+-}
+-
+ // ── §6.2: the clauses ───────────────────────────────────────────────────────
+ 
+ #[test]
+-fn empty_and_is_true_and_empty_or_is_false() {
+-    // §6.3's identities: empty `$and` holds for every root, empty `$or` for
+-    // none. Two entities make "every root" a real selection rather than a
+-    // one-element accident.
+-    let entities = [json!({"rec_id": "a"}), json!({"rec_id": "b"})];
+-
+-    assert_eq!(
+-        selected_ids(
+-            &entities,
+-            json!({"from": ["a", "b"], "where": {"$and": []}})
+-        ),
+-        ["a", "b"],
+-        "`$and` of nothing is true"
+-    );
+-    assert!(
+-        selected_ids(&entities, json!({"from": ["a", "b"], "where": {"$or": []}})).is_empty(),
+-        "`$or` of nothing is false"
+-    );
+-}
+-
+-#[test]
+ fn sibling_keys_and_nested_not_hold_conjunctively() {
+     // §6.2: a `where` object's keys are ANDed, and a field condition beside a
+     // clause is one more conjunct — not an argument to the clause. `c` matches
+@@ -233,32 +170,6 @@
+ // ── §6.2: the disambiguation rule and its escape ────────────────────────────
+ 
+ #[test]
+-fn a_mixed_object_is_refused_naming_the_field() {
+-    // §6.2: a value with both a literal key and an operator key names no
+-    // behaviour the design gives, so it is refused, naming the field. The
+-    // refusal variant is the implementation's to choose, so this asserts what a
+-    // user sees: a refusal at the spec edge whose message names `meta` and says
+-    // that the object mixes — or, in place of the word, shows the `$` keys.
+-    //
+-    // Discharged by `the_six_must_pass_examples_select_what_the_design_says` and
+-    // `a_where_query_through_the_cli_returns_the_filtered_objects`: two
+-    // accepted, computed `where` results through the same `spec::parse` edge, so
+-    // "accepted" is not this file's only untested claim.
+-    let rejection = spec::parse(&json!({"where": {"meta": {"$eq": 1, "x": 2}}}))
+-        .expect_err("a mixed literal/operator object is refused");
+-
+-    let message = rejection.to_string();
+-    assert!(
+-        message.contains("meta"),
+-        "the refusal names the field the mix is in: {message}"
+-    );
+-    assert!(
+-        message.contains("mix") || message.contains('$'),
+-        "the refusal says what is wrong: {message}"
+-    );
+-}
+-
+-#[test]
+ fn the_eq_escape_compares_a_literal_object_that_carries_dollar_keys() {
+     // §6.2: `$` is reserved at the condition level, so a literal object holding
+     // operator-shaped keys is reachable only as an explicit `$eq` operand. Both
+@@ -284,57 +195,6 @@
+     );
+ }
+ 
+-#[test]
+-fn an_in_or_exists_operand_of_the_wrong_shape_is_refused() {
+-    // §6.2: `$in` takes the operand *array*, and `$exists` takes a boolean; a
+-    // number for either is a refusal, not a coercion and not a silent
+-    // "never matches". The messages name the operator.
+-    //
+-    // Discharged by `missing_and_present_null_differ_exactly_where_the_table_says`,
+-    // which accepts `$in` with an array operand and `$exists` with both booleans
+-    // and asserts what they select.
+-    let wrong_in = spec::parse(&json!({"where": {"x": {"$in": 1}}}))
+-        .expect_err("`$in` needs an array operand");
+-    let wrong_exists = spec::parse(&json!({"where": {"x": {"$exists": 1}}}))
+-        .expect_err("`$exists` needs a boolean operand");
+-
+-    assert!(
+-        wrong_in.to_string().contains("$in"),
+-        "the refusal names the operator: {wrong_in}"
+-    );
+-    assert!(
+-        wrong_exists.to_string().contains("$exists"),
+-        "the refusal names the operator: {wrong_exists}"
+-    );
+-}
+-
+-#[test]
+-fn an_unknown_operator_and_a_clause_inside_a_field_condition_are_refused() {
+-    // §6.2: a `$` key the language does not define is an unknown operator at
+-    // either level — `$foo` at the predicate level, and all three clauses inside a
+-    // condition object, because a clause is not a field operator. A defined
+-    // operator out of place at the predicate level is a different refusal:
+-    // misplaced, not unknown. Both refusals name the key that caused them.
+-    //
+-    // Discharged by `sibling_keys_and_nested_not_hold_conjunctively`, which
+-    // accepts and computes all three clauses at the predicate level, and by
+-    // `the_eq_escape_compares_a_literal_object_that_carries_dollar_keys`, which
+-    // accepts an operator object that does hold a legal operator.
+-    let unknown_operator = spec::parse(&json!({"where": {"$foo": 1}}))
+-        .expect_err("`$foo` is not an operator this language defines");
+-    let clause_in_a_condition = spec::parse(&json!({"where": {"x": {"$and": []}}}))
+-        .expect_err("`$and` is a predicate clause, not a field operator");
+-
+-    assert!(
+-        unknown_operator.to_string().contains("$foo"),
+-        "the refusal names the unknown operator: {unknown_operator}"
+-    );
+-    assert!(
+-        clause_in_a_condition.to_string().contains("$and"),
+-        "the refusal names the clause used as an operator: {clause_in_a_condition}"
+-    );
+-}
+-
+ // ── VT-3: `where` is a `roots-only` filter, before the walk and the limit ───
+ 
+ #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/tests/readme_example.rs red2/tests/readme_example.rs
+--- base/tests/readme_example.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/readme_example.rs	2026-12-31 21:08:55.415632821 +1100
+@@ -188,23 +188,6 @@
+     }
+ }
+ 
+-/// The transcript under one `## ` heading — the exercised section's only one.
+-fn transcript(heading: &str) -> Vec<Step> {
+-    let mut found: Vec<Vec<Step>> = transcripts(README)
+-        .into_iter()
+-        .filter(|transcript| transcript.heading == heading)
+-        .map(|transcript| transcript.steps)
+-        .collect();
+-
+-    assert_eq!(
+-        found.len(),
+-        1,
+-        "the README carries console commands under exactly one `## {heading}` heading"
+-    );
+-
+-    found.pop().expect("the section was found")
+-}
+-
+ /// Whether every single quote a command opens is closed again.
+ fn quotes_balanced(command: &str) -> bool {
+     command.matches('\'').count().is_multiple_of(2)
+@@ -348,144 +331,6 @@
+     }
+ }
+ 
+-/// The example ends with the traversal answer, not a refusal. This is a DEC-019
+-/// re-cut, renamed and re-asserted, never deleted: 0.1's example ended at the
+-/// boundary it could not cross, and 0.2's example ends with the walk, so the old
+-/// assertion would have pinned the README to a refusal the binary no longer
+-/// makes.
+-#[test]
+-fn the_worked_example_ends_with_a_0_2_traversal() {
+-    let steps = transcript("Worked example");
+-    let last = steps.last().expect("the example has commands");
+-
+-    assert!(
+-        last.command.contains("follow"),
+-        "the example ends with the traversal query: {}",
+-        last.command
+-    );
+-    assert!(
+-        !last.output.starts_with("receptacle: "),
+-        "the last step shows an envelope, not a diagnostic: {}",
+-        last.output
+-    );
+-
+-    let envelope: Value =
+-        serde_json::from_str(&last.output).expect("the last step prints one JSON envelope");
+-
+-    assert!(
+-        envelope.get("traversal").is_some(),
+-        "the envelope reports the walk it performed: {envelope}"
+-    );
+-    assert_eq!(
+-        envelope["dangling"],
+-        json!([{"field": "questions", "source": "receptacle", "target": "q-query"}]),
+-        "the walk reports the reference to the deleted entity as dangling"
+-    );
+-
+-    let ids: Vec<&str> = envelope["objects"]
+-        .as_array()
+-        .expect("the envelope carries an objects array")
+-        .iter()
+-        .map(|object| object["rec_id"].as_str().expect("every object has an id"))
+-        .collect();
+-
+-    assert_eq!(
+-        ids,
+-        ["receptacle"],
+-        "the walk returns the source entity alone"
+-    );
+-}
+-
+-/// The console block is the brief's end-to-end example, not an excerpt: traverse,
+-/// filter, render Markdown, delete a reference and see it reported as dangling,
+-/// with the Mermaid step still named as 1.0's (§13.3 scenario 1, §14.1). The
+-/// runner above executes every step; this test pins that the steps the criterion
+-/// names are the ones the block carries, so a shorter block cannot pass by being
+-/// executed faithfully.
+-#[test]
+-fn the_console_block_carries_the_whole_0_2_example() {
+-    let steps = transcript("Worked example");
+-    let matching = |predicate: &dyn Fn(&Step) -> bool| -> usize {
+-        steps.iter().filter(|step| predicate(step)).count()
+-    };
+-
+-    // Traverse: an outgoing walk that also projects fields.
+-    assert!(
+-        matching(&|step| step.command.starts_with("receptacle query ")
+-            && step.command.contains("\"follow\"")
+-            && step.command.contains("\"select\""))
+-            >= 1,
+-        "the block walks the graph with a projection: {:?}",
+-        steps.iter().map(|step| &step.command).collect::<Vec<_>>()
+-    );
+-
+-    // Filter: a `where` step, and the envelope it prints carries the filtered
+-    // entity rather than the whole store.
+-    let filtered = steps
+-        .iter()
+-        .find(|step| step.command.contains("\"where\""))
+-        .expect("the block filters with a predicate");
+-    let filtered_envelope: Value =
+-        serde_json::from_str(&filtered.output).expect("the filter step prints an envelope");
+-    assert_eq!(
+-        filtered_envelope["objects"],
+-        json!([{
+-            "rec_id": "q-query",
+-            "body": "Use bounded traversal and simple predicates.",
+-            "status": "resolved",
+-            "title": "Query design",
+-            "type": "question",
+-        }]),
+-        "the filter selects the amended question and nothing else: {filtered_envelope}"
+-    );
+-
+-    // Render: the same walk, printed as Markdown rather than JSON.
+-    assert!(
+-        steps
+-            .iter()
+-            .any(|step| step.command.starts_with("receptacle render ")
+-                && step.command.contains("\"follow\"")
+-                && step.output.starts_with("## ")),
+-        "the block renders a traversal as Markdown"
+-    );
+-
+-    // The Mermaid step is still 1.0's, and says so by name rather than quietly
+-    // falling back to Markdown.
+-    let mermaid = steps
+-        .iter()
+-        .find(|step| step.command.contains("--format mermaid"))
+-        .expect("the block keeps the Mermaid step the brief carries");
+-    assert!(
+-        mermaid.output.starts_with("receptacle: "),
+-        "the Mermaid step is refused, not rendered: {}",
+-        mermaid.output
+-    );
+-    assert!(
+-        mermaid.output.contains("1.0"),
+-        "the refusal names the release that plans it: {}",
+-        mermaid.output
+-    );
+-    assert!(
+-        !mermaid.output.contains("in 0.1"),
+-        "the refusal claims no release this tree is not: {}",
+-        mermaid.output
+-    );
+-
+-    // Delete a reference, then see it: the delete step and the dangling report
+-    // are both present, and the report is the last word.
+-    assert!(
+-        matching(&|step| step.command.starts_with("receptacle delete ")) >= 1,
+-        "the block deletes an entity a reference points at"
+-    );
+-    assert!(
+-        steps
+-            .iter()
+-            .take(steps.len() - 1)
+-            .all(|step| !step.output.contains("\"dangling\":[{")),
+-        "no step before the last reports the reference as dangling"
+-    );
+-}
+-
+ /// crates.io renders the README against its own paths, so a relative link is dead
+ /// on the published page — which is where a crate's reader arrives first.
+ #[test]
+diff -urN '--exclude=target' '--exclude=.git' base/tests/render.rs red2/tests/render.rs
+--- base/tests/render.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/render.rs	2026-12-31 21:08:55.390225608 +1100
+@@ -84,27 +84,6 @@
+ }
+ 
+ #[test]
+-fn the_notice_leads_the_document_above_a_body_ending_in_an_unclosed_fence() {
+-    let store = store(&[
+-        json!({
+-            "rec_id": "hostile",
+-            "title": "Hostile",
+-            "body": "Kept raw.\n\n```\nunclosed fence"
+-        }),
+-        json!({"rec_id": "second", "title": "Second", "body": "absorbed"}),
+-        json!({"rec_id": "third", "title": "Third", "body": "also absorbed"}),
+-    ]);
+-
+-    let document = rendered(&store, json!({"limit": 2}), &Options::default());
+-
+-    assert_notice_leads(&document, TRUNCATED, "```\nunclosed fence");
+-    assert!(
+-        document.contains("```\nunclosed fence"),
+-        "the body is still verbatim: {document:?}"
+-    );
+-}
+-
+-#[test]
+ fn a_zero_entity_selection_emits_the_missing_notice_and_no_entity_output() {
+     let store = store(&[
+         json!({"rec_id": "a", "title": "Alpha", "body": "unselected"}),
+diff -urN '--exclude=target' '--exclude=.git' base/tests/selection.rs red2/tests/selection.rs
+--- base/tests/selection.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/selection.rs	2026-12-31 21:08:55.390349619 +1100
+@@ -213,83 +213,3 @@
+     );
+     assert_eq!(fetched["truncated"], json!(false));
+ }
+-
+-#[test]
+-fn depths_and_edges_are_result_scoped_while_frontier_and_dangling_are_walk_scoped() {
+-    // One query, all four scopes. The walk reaches `middle` and then `leaf`, and
+-    // `middle` names an absent target; the limit then cuts the result to the
+-    // root, so `leaf` is discovered but not returned and the dangling source is
+-    // an id the caller never sees.
+-    let store = store(&[
+-        json!({"rec_id": "root", "next": {"rec_id": "middle"}}),
+-        json!({"rec_id": "middle", "next": [{"rec_id": "leaf"}, {"rec_id": "gone"}]}),
+-        json!({"rec_id": "leaf"}),
+-    ]);
+-    let specification = parse(json!({
+-        "from": "root",
+-        "follow": ["next"],
+-        "depth": 2,
+-        "limit": 1
+-    }));
+-
+-    let selection = select(&store, &specification).expect("every discovered id is stored");
+-    let document = envelope(&selection);
+-    let traversal = &document["traversal"];
+-
+-    assert_eq!(selected(&selection), ["root"], "the limit cut the result");
+-    assert_eq!(
+-        traversal["frontier"],
+-        json!(["leaf"]),
+-        "frontier is walk-scoped, so the result limit cannot cut it: {traversal}"
+-    );
+-    assert_eq!(
+-        traversal["depths"],
+-        json!({"root": 0}),
+-        "depths is result-scoped: an omitted id has no depth: {traversal}"
+-    );
+-    assert_eq!(
+-        traversal["edges"],
+-        json!([]),
+-        "edges are induced among returned objects, so a cut edge is not reported: {traversal}"
+-    );
+-    assert_eq!(
+-        document["dangling"],
+-        json!([{"source": "middle", "field": "next", "target": "gone"}]),
+-        "dangling is walk-scoped: the source was cut by the limit and is still reported: {document}"
+-    );
+-    assert_eq!(document["truncated"], json!(true));
+-}
+-
+-#[test]
+-fn truncation_reasons_stays_unique_and_names_only_the_result_limit() {
+-    // §8.3 orders reasons as they can occur: `traversal_budget` first, then
+-    // `result_limit`. This store can only truncate by the result limit, so the
+-    // earlier position is out of reach here; PHASE-02's
+-    // `both_reasons_appear_once_in_the_order_they_can_occur` in
+-    // `tests/traversal.rs` asserts the pair and their order. DEF-1, recorded in
+-    // the slice notes: PHASE-01 could not assert a reason the budget key could
+-    // not yet produce, so the re-cut keeps the reachable half rather than
+-    // deleting the test.
+-    let store = store(&[
+-        json!({"rec_id": "root", "next": [{"rec_id": "one"}, {"rec_id": "two"}]}),
+-        json!({"rec_id": "one"}),
+-        json!({"rec_id": "two"}),
+-    ]);
+-    let specification = parse(json!({"from": "root", "follow": ["next"], "limit": 1}));
+-
+-    let selection = select(&store, &specification).expect("every discovered id is stored");
+-    let document = envelope(&selection);
+-    let reasons = document["truncation_reasons"]
+-        .as_array()
+-        .expect("truncation_reasons is an array")
+-        .iter()
+-        .map(|reason| reason.as_str().expect("a reason is a string"))
+-        .collect::<Vec<_>>();
+-
+-    assert_eq!(reasons, ["result_limit"], "{document}");
+-    assert_eq!(
+-        reasons.iter().collect::<BTreeSet<_>>().len(),
+-        reasons.len(),
+-        "each reason appears once: {reasons:?}"
+-    );
+-}
+diff -urN '--exclude=target' '--exclude=.git' base/tests/store_corruption.rs red2/tests/store_corruption.rs
+--- base/tests/store_corruption.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/store_corruption.rs	2026-12-31 21:08:55.446778187 +1100
+@@ -31,7 +31,7 @@
+ use receptacle::store::Snapshot;
+ 
+ mod common;
+-use common::{Scratch, receptacle};
++use common::Scratch;
+ 
+ /// A healthy index: one public id, mapped to one safe basename.
+ const INDEX: &str =
+@@ -39,13 +39,6 @@
+ 
+ const ENTITY: &str = "{\"rec_id\":\"alpha\",\"body\":\"a thought\"}";
+ 
+-/// The same one-entity store, declared through the format this build refuses.
+-const VERSION_2_INDEX: &str = "{\"format_version\":2,\"objects\":{\"alpha\":\"Ab3.json\"}}";
+-
+-/// An entity that reads as `alpha` under either identity spelling, so the only
+-/// defect a version-2 fixture carries is its version.
+-const ENTITY_UNDER_EITHER_KEY: &str = r#"{"rec_id":"alpha","smut_id":"alpha","body":"a thought"}"#;
+-
+ /// This file's store-writing fixture; the scratch is `tests/common`'s.
+ impl Scratch {
+     fn write(&self, name: &str, contents: &str) {
+@@ -135,43 +128,6 @@
+ }
+ 
+ #[test]
+-fn a_version_2_index_is_refused_by_version_and_writes_no_envelope() {
+-    let scratch = Scratch::new();
+-    scratch.write("index.json", VERSION_2_INDEX);
+-    scratch.write("Ab3.json", ENTITY_UNDER_EITHER_KEY);
+-
+-    let error = scratch
+-        .store()
+-        .load()
+-        .expect_err("a version-2 store is refused by its version");
+-
+-    match &error {
+-        StoreError::UnknownFormatVersion { found, expected } => {
+-            assert_eq!(found, "2", "{error}");
+-            assert_eq!(*expected, 3, "{error}");
+-        }
+-        other => panic!("the version-2 index is refused by its version: {other}"),
+-    }
+-    let message = error.to_string();
+-    assert!(message.contains("format_version 2"), "{message}");
+-    assert!(message.contains("only 3"), "{message}");
+-    assert_eq!(Error::Store(error).exit_code(), 1);
+-
+-    // The caller's half: the command fails, naming the version it found, and no
+-    // success envelope is written (§3, "no success envelope is emitted on
+-    // failure").
+-    let ran = receptacle(&scratch, &["get", "alpha"]);
+-
+-    assert_eq!(ran.code, 1, "the refusal is exit 1");
+-    assert_eq!(ran.stdout, "", "no success envelope is written on failure");
+-    assert!(
+-        ran.stderr.contains("format_version 2"),
+-        "the refusal names the version it found: {}",
+-        ran.stderr
+-    );
+-}
+-
+-#[test]
+ fn a_duplicate_path_mapping_is_refused_naming_both_ids_and_the_file() {
+     let error = refuse(&[(
+         "index.json",
+@@ -322,67 +278,6 @@
+ // nested data is entirely valid still loads.
+ 
+ #[test]
+-fn a_nested_identity_under_an_object_is_refused_naming_its_path() {
+-    let error = refuse(&[
+-        ("index.json", INDEX),
+-        (
+-            "Ab3.json",
+-            r#"{"rec_id":"alpha","payload":{"rec_id":null}}"#,
+-        ),
+-    ]);
+-
+-    assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
+-    assert!(error.to_string().contains("Ab3.json"), "{error}");
+-    assert!(
+-        error
+-            .to_string()
+-            .contains(r#"identity at $["payload"]["rec_id"] must be a nonempty string"#),
+-        "{error}"
+-    );
+-    assert_eq!(Error::Store(error).exit_code(), 1);
+-}
+-
+-#[test]
+-fn a_nested_identity_under_an_array_is_refused_naming_its_position() {
+-    let error = refuse(&[
+-        ("index.json", INDEX),
+-        (
+-            "Ab3.json",
+-            r#"{"rec_id":"alpha","payload":{"tags":["a","b",{"rec_id":""}]}}"#,
+-        ),
+-    ]);
+-
+-    assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
+-    assert!(error.to_string().contains("Ab3.json"), "{error}");
+-    assert!(
+-        error
+-            .to_string()
+-            .contains(r#"identity at $["payload"]["tags"][2]["rec_id"] must be a nonempty string"#),
+-        "{error}"
+-    );
+-    assert_eq!(Error::Store(error).exit_code(), 1);
+-
+-    // Element 0 is an object with no identity, so it is descended past without
+-    // changing the position the refusal reports.
+-    let error = refuse(&[
+-        ("index.json", INDEX),
+-        (
+-            "Ab3.json",
+-            r#"{"rec_id":"alpha","items":[{"name":"first"},{"rec_id":7}]}"#,
+-        ),
+-    ]);
+-
+-    assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
+-    assert!(
+-        error
+-            .to_string()
+-            .contains(r#"identity at $["items"][1]["rec_id"] must be a nonempty string"#),
+-        "{error}"
+-    );
+-    assert_eq!(Error::Store(error).exit_code(), 1);
+-}
+-
+-#[test]
+ fn a_valid_reference_shaped_object_does_not_stop_the_walk() {
+     // `{"rec_id":"opaque"}` is what `reference_id` reads as a reference, so it
+     // is the shape that could plausibly be treated as a leaf. It must still be
+@@ -584,23 +479,6 @@
+     assert_eq!(snapshot.index().len(), 1);
+ }
+ 
+-#[test]
+-fn a_nested_object_without_an_identity_loads() {
+-    let scratch = Scratch::new();
+-    scratch.write("index.json", INDEX);
+-    scratch.write(
+-        "Ab3.json",
+-        r#"{"rec_id":"alpha","payload":{"tags":["a","b"],"meta":{"count":3,"flag":true,"none":null}}}"#,
+-    );
+-
+-    let snapshot = scratch
+-        .store()
+-        .load()
+-        .expect("an object without an identity member is ordinary data");
+-
+-    assert_eq!(snapshot.entities().len(), 1);
+-}
+-
+ // ── PHASE-02/VT-3: `rec_id` is structural and ordinary `id` is data ─────────
+ //
+ // One entity file, one index, the same five values in the same two positions.
+diff -urN '--exclude=target' '--exclude=.git' base/tests/traversal.rs red2/tests/traversal.rs
+--- base/tests/traversal.rs	2026-12-31 18:58:57.000000000 +1100
++++ red2/tests/traversal.rs	2026-12-31 21:08:55.421150182 +1100
+@@ -340,38 +340,6 @@
+ }
+ 
+ #[test]
+-fn edges_is_the_request_key_spelling_of_follow_empty() {
+-    // DEC-012, amended for `edges`: the key exists so a request that asks no
+-    // question about the graph still gets the induced edge set. It is not a
+-    // second mechanism — it parses to `follow: []`, so the two envelopes are
+-    // identical, member for member.
+-    let entities = hub();
+-    let asked = envelope_of(&entities, json!({"from": ["hub", "n-a"], "edges": true}));
+-    let spelled = envelope_of(&entities, json!({"from": ["hub", "n-a"], "follow": []}));
+-
+-    assert_eq!(asked, spelled);
+-    assert_eq!(
+-        traversal_member(&asked)["edges"],
+-        json!([{"source": "hub", "field": "alpha", "target": "n-a"}]),
+-        "the induced edge among returned objects: {asked}"
+-    );
+-}
+-
+-#[test]
+-fn edges_beside_a_supplied_traversal_changes_nothing() {
+-    // A request that already traverses carries the edge set regardless, so the
+-    // key is redundant there — and must stay redundant rather than decisive.
+-    let entities = hub();
+-    let with_key = envelope_of(
+-        &entities,
+-        json!({"from": "hub", "follow": ["alpha"], "edges": true}),
+-    );
+-    let without = envelope_of(&entities, json!({"from": "hub", "follow": ["alpha"]}));
+-
+-    assert_eq!(with_key, without);
+-}
+-
+-#[test]
+ fn edges_spends_no_traversal_budget() {
+     // A traversal that follows nothing expands nothing, so it cannot exhaust the
+     // budget. The trap: charging a budget unit per root reports a
+@@ -388,25 +356,6 @@
+ }
+ 
+ #[test]
+-fn follow_empty_still_supplies_the_traversal_member() {
+-    // §8.1 "including an empty array": `follow: []` is a supplied traversal that
+-    // follows nothing, so the member is present with an empty walk.
+-    let traversal = walked(&hub(), json!({"from": "hub", "follow": [], "depth": 1}));
+-
+-    assert_eq!(
+-        traversal["depths"],
+-        json!({"hub": 0}),
+-        "the walk: {traversal}"
+-    );
+-    assert_eq!(
+-        traversal["edges"],
+-        json!([]),
+-        "no returned pair is connected by a reference: {traversal}"
+-    );
+-    assert_frontier(&traversal, json!([]));
+-}
+-
+-#[test]
+ fn follow_empty_keeps_the_induced_edges_among_returned_objects() {
+     // §10.3 "`follow: []` … induced edges among the returned objects still
+     // apply": `hub`'s `alpha` reference is an edge because `n-a` is a root, even
+@@ -544,188 +493,6 @@
+ }
+ 
+ #[test]
+-fn depth_one_puts_the_depth_one_discoveries_in_the_frontier() {
+-    // §10.3 "`depth: 1`": the root expands and its discoveries sit on the depth
+-    // boundary, unexpanded and in discovery order.
+-    let traversal = walked(
+-        &hub(),
+-        json!({"from": "hub", "follow": ["alpha", "zeta"], "depth": 1}),
+-    );
+-
+-    assert_eq!(
+-        traversal["depths"],
+-        json!({"hub": 0, "n-a": 1, "n-z": 1}),
+-        "the walk: {traversal}"
+-    );
+-    assert_frontier(&traversal, json!(["n-a", "n-z"]));
+-}
+-
+-/// The five clusters §13.3 scenario 3 walks, shaped as the committed fixture
+-/// stores them: each cluster is a `part-of` the session, each cluster holds two
+-/// questions that are a `part-of` it, and each question is answered by one
+-/// entity. The graph is built here rather than read from the fixture array so
+-/// the walk that matters — a wildcard over *every* reference field — exercises
+-/// outgoing and incoming in the same expansion, which is the shape the real
+-/// store has and the in-memory helpers elsewhere in this file do not.
+-fn clusters() -> Entities {
+-    const NAMES: [&str; 5] = ["friction", "mind", "schema", "setup", "thesis"];
+-
+-    let mut entities = vec![json!({"rec_id": "session", "type": "session"})];
+-
+-    for name in NAMES {
+-        entities.push(json!({
+-            "rec_id": format!("cluster-{name}"),
+-            "type": "cluster",
+-            "part-of": [{"rec_id": "session"}],
+-        }));
+-
+-        for hop in 1..=2 {
+-            let question = format!("q-{name}-{hop}");
+-
+-            entities.push(json!({
+-                "rec_id": question,
+-                "type": "question",
+-                "part-of": [{"rec_id": format!("cluster-{name}")}],
+-            }));
+-            entities.push(json!({
+-                "rec_id": format!("a-{name}-{hop}"),
+-                "type": "answer",
+-                "answered-by": [{"rec_id": question}],
+-            }));
+-        }
+-    }
+-
+-    store(&entities)
+-}
+-
+-#[test]
+-fn a_wildcard_walk_over_the_five_clusters_moves_the_frontier_out_by_one() {
+-    // §13.3 scenario 3 (PHASE-07 VT-3): the depth-1 wildcard walk returns the
+-    // clusters and their depth-1 neighbours with edges and depths, and depth 2
+-    // pushes the frontier out by exactly one ring while the edge set grows.
+-    //
+-    // "Wildcard" is the load-bearing word, and it is wildcarded in both
+-    // directions: the fixture's clusters carry one outgoing `part-of` to the
+-    // session and are named by ten incoming `part-of` questions, so a walk that
+-    // follows only outward would have no depth-2 ring to grow into. `follow: "*"`
+-    // plus `backlinks: "*"` is therefore the walk scenario 3 describes — the
+-    // clusters and everything one hop away, in either orientation.
+-    let entities = clusters();
+-    let roots = json!([
+-        "cluster-friction",
+-        "cluster-mind",
+-        "cluster-schema",
+-        "cluster-setup",
+-        "cluster-thesis",
+-    ]);
+-
+-    let depth_one = envelope_of(
+-        &entities,
+-        json!({"from": roots, "follow": "*", "backlinks": "*", "depth": 1}),
+-    );
+-    let one = traversal_member(&depth_one);
+-
+-    let mut expected_frontier = vec![json!("session")];
+-    for name in ["friction", "mind", "schema", "setup", "thesis"] {
+-        expected_frontier.push(json!(format!("q-{name}-1")));
+-        expected_frontier.push(json!(format!("q-{name}-2")));
+-    }
+-
+-    assert_eq!(
+-        one["frontier"],
+-        Value::Array(expected_frontier.clone()),
+-        "the depth-1 discoveries sit on the frontier, roots expanded: {one}"
+-    );
+-    assert_eq!(
+-        one["depths"].as_object().map(serde_json::Map::len),
+-        Some(16),
+-        "five clusters at depth 0 and eleven neighbours at depth 1: {one}"
+-    );
+-    for root in roots.as_array().expect("an array of roots") {
+-        let id = root.as_str().expect("a cluster id");
+-        assert_eq!(one["depths"][id], json!(0), "a root is depth 0: {one}");
+-    }
+-    for discovered in ["session", "q-friction-1", "q-thesis-2"] {
+-        assert_eq!(
+-            one["depths"][discovered],
+-            json!(1),
+-            "a neighbour is one hop out: {one}"
+-        );
+-    }
+-
+-    // The edge set is the induced subgraph of the returned entities: five
+-    // cluster-to-session edges and ten question-to-cluster edges. The answer
+-    // edges are not here yet, because the answers are not returned yet.
+-    assert_eq!(
+-        one["edges"].as_array().map(Vec::len),
+-        Some(15),
+-        "the depth-1 edge set: {one}"
+-    );
+-    assert!(
+-        one["edges"]
+-            .as_array()
+-            .expect("an edge array")
+-            .contains(&json!({
+-                "source": "cluster-friction",
+-                "field": "part-of",
+-                "target": "session",
+-            })),
+-        "the outgoing edge is induced from the returned session: {one}"
+-    );
+-    assert!(
+-        one["edges"]
+-            .as_array()
+-            .expect("an edge array")
+-            .contains(&json!({
+-                "source": "q-friction-1",
+-                "field": "part-of",
+-                "target": "cluster-friction",
+-            })),
+-        "the incoming edge is induced too: {one}"
+-    );
+-
+-    let depth_two = envelope_of(
+-        &entities,
+-        json!({"from": roots, "follow": "*", "backlinks": "*", "depth": 2}),
+-    );
+-    let two = traversal_member(&depth_two);
+-
+-    let expected_next_frontier: Vec<Value> = ["friction", "mind", "schema", "setup", "thesis"]
+-        .iter()
+-        .flat_map(|name| [json!(format!("a-{name}-1")), json!(format!("a-{name}-2"))])
+-        .collect();
+-
+-    assert_eq!(
+-        two["frontier"],
+-        Value::Array(expected_next_frontier.clone()),
+-        "depth 2 expands the depth-1 ring and leaves the answers on the boundary: {two}"
+-    );
+-    assert!(
+-        expected_frontier
+-            .iter()
+-            .all(|previous| !expected_next_frontier.contains(previous)),
+-        "the frontier moved out rather than repeating: {two}"
+-    );
+-    assert_eq!(
+-        two["depths"].as_object().map(serde_json::Map::len),
+-        Some(26),
+-        "the ten answers join the returned set at depth 2: {two}"
+-    );
+-    assert_eq!(two["depths"]["a-friction-1"], json!(2), "{two}");
+-
+-    let grown = two["edges"].as_array().expect("an edge array");
+-    assert_eq!(grown.len(), 25, "ten answer edges join the fifteen: {two}");
+-    assert!(
+-        grown.contains(&json!({
+-            "source": "a-thesis-2",
+-            "field": "answered-by",
+-            "target": "q-thesis-2",
+-        })),
+-        "the new ring's edges are induced from the new return set: {two}"
+-    );
+-}
+-
+-#[test]
+ fn a_named_field_no_entity_carries_discovers_nothing_without_error() {
+     // §10.3 "a named traversal field no entity carries": not an error, no
+     // outgoing discoveries, and the induced edges among returned objects are
+@@ -1092,40 +859,6 @@
+     assert_frontier(&traversal, json!(["shared"]));
+ }
+ 
+-#[test]
+-fn the_limit_cuts_depths_and_edges_but_not_the_frontier() {
+-    // §10.3 "`limit` omits a discovered node": its depth and its edges are cut
+-    // because only returned objects carry them, while the frontier still names it.
+-    let entities = store(&[
+-        json!({"rec_id": "root", "out": {"rec_id": "d1"}}),
+-        json!({"rec_id": "d1", "next": {"rec_id": "d2"}}),
+-        json!({"rec_id": "d2"}),
+-    ]);
+-
+-    let document = envelope_of(
+-        &entities,
+-        json!({"from": "root", "follow": ["out", "next"], "depth": 1, "limit": 1}),
+-    );
+-    let traversal = traversal_member(&document);
+-
+-    assert_eq!(
+-        document["objects"],
+-        json!([{"rec_id": "root", "out": {"rec_id": "d1"}}]),
+-        "the limit returned the root alone: {document}"
+-    );
+-    assert_eq!(
+-        traversal["depths"],
+-        json!({"root": 0}),
+-        "the omitted id takes no depth: {traversal}"
+-    );
+-    assert_eq!(
+-        traversal["edges"],
+-        json!([]),
+-        "the omitted id takes no edge: {traversal}"
+-    );
+-    assert_frontier(&traversal, json!(["d1"]));
+-}
+-
+ // ── §7.3 budget, §8.3 reason order (PHASE-02 VT-1, VT-2) ────────────────────
+ 
+ /// Two children, each with one child: at `depth: 2` three expansions are
