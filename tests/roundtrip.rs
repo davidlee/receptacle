@@ -429,3 +429,50 @@ fn an_id_declared_again_after_deletion_starts_a_new_pair() {
         json!({"rec_id":"a","body":"b","rec_created":LAST.1,"rec_updated":LAST.1})
     );
 }
+
+// ── numbers survive storage (RV-040 F-1) ─────────────────────────────────────
+
+/// Floats that need all 17 significant digits, and the ends of the range: the
+/// values an approximate parser moves to a neighbour.
+const HARD_FLOATS: [f64; 7] = [
+    6.322718212380518e-10,
+    110.64344537514893,
+    0.1 + 0.2,
+    -2.2250738585072014e-308,
+    5e-324,
+    f64::MAX,
+    f64::MIN,
+];
+
+#[test]
+fn roundtrip_a_float_is_stored_as_declared_and_an_edit_elsewhere_leaves_it_alone() {
+    let scratch = Scratch::new();
+    let declaration = json!({"rec_id":"m","values":HARD_FLOATS,"title":"0"}).to_string();
+    // Compared as `f64`s: the literals above never pass through the JSON parser.
+    let stored = || -> Vec<f64> {
+        let snapshot = scratch.reload();
+        snapshot.entities()["m"]["values"]
+            .as_array()
+            .expect("the declared array")
+            .iter()
+            .map(|value| value.as_f64().expect("a float"))
+            .collect()
+    };
+
+    run_json(&scratch, &["declare", &declaration]);
+    assert_eq!(stored(), HARD_FLOATS);
+
+    // Every write re-parses the whole entity, so an inexact parser drifts.
+    for title in ["1", "2", "3"] {
+        let edit = json!({"rec_id":"m","title":title}).to_string();
+        run_json(&scratch, &["declare", &edit]);
+    }
+    assert_eq!(stored(), HARD_FLOATS);
+
+    let again = json!({"rec_id":"m","values":HARD_FLOATS}).to_string();
+    assert_eq!(
+        run_json(&scratch, &["declare", &again])["counts"],
+        counts(0, 1, 0),
+        "the same numbers are no change"
+    );
+}

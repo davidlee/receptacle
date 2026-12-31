@@ -71,6 +71,8 @@ the next release: about 1 in 9 full-precision floats changes when stored. The re
 
 The review recommends yes to each.
 
+The user accepted all six as recommended on 2026-12-31 ("I'll take all 6 as recommended").
+
 **Not examined:** real power loss, macOS and case-insensitive file systems, a full disk, performance on large stores.
 
 **Haiku**

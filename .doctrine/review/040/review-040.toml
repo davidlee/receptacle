@@ -22,7 +22,7 @@ ref   = "CHR-008"
 
 [[finding]]
 id = "F-1"
-status = "open"
+status = "answered"
 severity = "major"
 title = "A stored number should read back as declared; about 1 in 9 full-precision floats is changed"
 detail = """
@@ -59,10 +59,22 @@ detail = """
   - **Cost:** loading one million full-precision floats took 80 to 104 ms against 58 ms. A store of 1000 notes showed no
     clear difference (about 10 ms). Not a reason to hesitate.
 - Status: verified by execution, repair included"""
+disposition = "fix-now"
+response = """
+Fixed as proposed: serde_json `float_roundtrip` in Cargo.toml. tests/roundtrip.rs declares 17-digit and extreme floats, edits another field three times, and compares bit-for-bit values; it failed before the change on both F-1 literals. docs/store-format.md, Canonical bytes, now states how floats are written and read (STD-001). No version bump (STD-002, reasoning in the finding). `just check` green: 905 default, 968 fault-injection.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+Fixed as proposed: serde_json `float_roundtrip` in Cargo.toml. tests/roundtrip.rs declares 17-digit and extreme floats, edits another field three times, and compares bit-for-bit values; it failed before the change on both F-1 literals. docs/store-format.md, Canonical bytes, now states how floats are written and read (STD-001). No version bump (STD-002, reasoning in the finding). `just check` green: 905 default, 968 fault-injection.
+"""
 
 [[finding]]
 id = "F-2"

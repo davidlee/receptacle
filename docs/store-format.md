@@ -201,6 +201,10 @@ Array order is data and is preserved everywhere. Object key order is not data:
 it is fixed by the rule above so that the same store always serialises to the
 same bytes.
 
+A float is written in the shortest decimal form that identifies its 64-bit
+value, and read as the 64-bit value nearest to its text, so rewriting a file
+never changes a number in it. A reader must round correctly too.
+
 ## The commit protocol
 
 **The state is a directory name.** Under the lock at most one of the three
