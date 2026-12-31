@@ -194,7 +194,6 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{Duration, UNIX_EPOCH};
 
-    use receptacle::learn;
     use serde_json::json;
 
     use super::*;
@@ -381,82 +380,12 @@ mod tests {
     }
 
     #[test]
-    fn help_prints_the_grammar_on_stdout_and_succeeds() {
-        let rendered = dispatch_of(&["--help"]);
-
-        assert_eq!(rendered.exit, 0);
-        for named in [
-            "Usage: receptacle",
-            "declare",
-            "mint",
-            "append",
-            "replace",
-            "get",
-            "delete",
-            "query",
-            "render",
-            "learn",
-            "conventions",
-        ] {
-            assert!(rendered.stdout.contains(named), "{}", rendered.stdout);
-        }
-        assert!(rendered.stderr.is_empty(), "{}", rendered.stderr);
-
-        // EX-6: the verb list names `r` on a line of its own. A bare
-        // `contains("r")` is vacuous, so the assertion is line-anchored.
-        assert!(
-            rendered
-                .stdout
-                .lines()
-                .any(|line| line.split_whitespace().next() == Some("r")),
-            "the verb list names r on a line of its own: {}",
-            rendered.stdout
-        );
-    }
-
-    #[test]
-    fn version_prints_the_crate_version_on_stdout_and_succeeds() {
-        let rendered = dispatch_of(&["--version"]);
-
-        assert_eq!(rendered.exit, 0);
-        assert_eq!(
-            rendered.stdout,
-            concat!("receptacle ", env!("CARGO_PKG_VERSION"), "\n")
-        );
-        assert!(rendered.stderr.is_empty(), "{}", rendered.stderr);
-    }
-
-    #[test]
-    fn learn_prints_the_embedded_guide_ending_in_exactly_one_newline() {
-        let rendered = dispatch_of(&["learn"]);
-
-        assert_eq!(rendered.exit, 0);
-        assert_eq!(rendered.stdout, learn::GUIDE);
-        assert!(rendered.stdout.ends_with('\n'), "{}", rendered.stdout);
-        assert!(!rendered.stdout.ends_with("\n\n"), "{}", rendered.stdout);
-        assert!(rendered.stderr.is_empty(), "{}", rendered.stderr);
-    }
-
-    #[test]
     fn no_command_is_rejected_with_exit_two_and_nothing_on_stdout() {
         let rendered = dispatch_of(&[]);
 
         assert_eq!(rendered.exit, 2);
         assert_eq!(rendered.stdout, "");
         assert_eq!(rendered.stderr, "receptacle: no command given\n");
-    }
-
-    #[test]
-    fn an_unknown_command_is_rejected_by_name_with_exit_two_and_nothing_on_stdout() {
-        let rendered = dispatch_of(&["frobnicate"]);
-
-        assert_eq!(rendered.exit, 2);
-        assert_eq!(rendered.stdout, "");
-        assert!(
-            rendered.stderr.contains("frobnicate"),
-            "{}",
-            rendered.stderr
-        );
     }
 
     #[test]

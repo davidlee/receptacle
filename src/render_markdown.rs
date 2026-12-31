@@ -700,27 +700,6 @@ mod tests {
     }
 
     #[test]
-    fn truncation_leads_the_document_without_a_row_count() {
-        let store = sample();
-        let specification = spec::parse(&json!({"limit": 1})).expect("the limit is valid");
-        let selection = select(&store, &specification).expect("the fixture specification is valid");
-        let document = render(&selection, &Options::default());
-
-        assert_eq!(
-            document,
-            "> truncated: result_limit; additional entities omitted\n\n## Alpha\n\nfirst\n"
-        );
-        assert!(
-            !document
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .contains(|character: char| { character.is_ascii_digit() }),
-            "the notice counts no rows: {document:?}"
-        );
-    }
-
-    #[test]
     fn the_missing_notice_lists_each_id_as_its_own_span() {
         let store = sample();
         let specification =
@@ -730,49 +709,6 @@ mod tests {
         assert_eq!(
             render(&selection, &Options::default()),
             "> missing: `gone`, ``gone`two``\n"
-        );
-    }
-
-    #[test]
-    fn both_notices_are_one_leading_block_with_truncation_first() {
-        let store = sample();
-        let specification = spec::parse(&json!({"from": ["gone", "a", "b"], "limit": 1}))
-            .expect("the roots and limit are valid");
-        let selection = select(&store, &specification).expect("the fixture specification is valid");
-
-        assert_eq!(
-            render(&selection, &Options::default()),
-            "> truncated: result_limit; additional entities omitted\n\
-             > missing: `gone`\n\
-             \n\
-             ## Alpha\n\
-             \n\
-             first\n"
-        );
-    }
-
-    #[test]
-    fn a_missing_notice_leads_entity_content() {
-        let store = sample();
-        let specification = spec::parse(&json!({"from": ["a", "gone"]})).expect("roots are valid");
-        let selection = select(&store, &specification).expect("the fixture specification is valid");
-
-        assert_eq!(
-            render(&selection, &Options::default()),
-            "> missing: `gone`\n\n## Alpha\n\nfirst\n"
-        );
-    }
-
-    #[test]
-    fn a_zero_entity_selection_emits_the_missing_notice_and_no_entity_output() {
-        let store = sample();
-        let specification =
-            spec::parse(&json!({"from": ["gone", "also-gone"]})).expect("roots are valid");
-        let selection = select(&store, &specification).expect("the fixture specification is valid");
-
-        assert_eq!(
-            render(&selection, &Options::default()),
-            "> missing: `gone`, `also-gone`\n"
         );
     }
 

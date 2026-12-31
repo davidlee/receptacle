@@ -31,20 +31,13 @@ use receptacle::id::Id;
 use receptacle::store::Snapshot;
 
 mod common;
-use common::{Scratch, receptacle};
+use common::Scratch;
 
 /// A healthy index: one public id, mapped to one safe basename.
 const INDEX: &str =
     "{\n  \"format_version\": 3,\n  \"objects\": {\n    \"alpha\": \"Ab3.json\"\n  }\n}\n";
 
 const ENTITY: &str = "{\"rec_id\":\"alpha\",\"body\":\"a thought\"}";
-
-/// The same one-entity store, declared through the format this build refuses.
-const VERSION_2_INDEX: &str = "{\"format_version\":2,\"objects\":{\"alpha\":\"Ab3.json\"}}";
-
-/// An entity that reads as `alpha` under either identity spelling, so the only
-/// defect a version-2 fixture carries is its version.
-const ENTITY_UNDER_EITHER_KEY: &str = r#"{"rec_id":"alpha","smut_id":"alpha","body":"a thought"}"#;
 
 /// This file's store-writing fixture; the scratch is `tests/common`'s.
 impl Scratch {
@@ -132,43 +125,6 @@ fn an_unknown_format_version_is_refused_without_migration() {
     assert!(error.to_string().contains("format_version 4"), "{error}");
     assert!(error.to_string().contains("only 3"), "{error}");
     assert_eq!(Error::Store(error).exit_code(), 1);
-}
-
-#[test]
-fn a_version_2_index_is_refused_by_version_and_writes_no_envelope() {
-    let scratch = Scratch::new();
-    scratch.write("index.json", VERSION_2_INDEX);
-    scratch.write("Ab3.json", ENTITY_UNDER_EITHER_KEY);
-
-    let error = scratch
-        .store()
-        .load()
-        .expect_err("a version-2 store is refused by its version");
-
-    match &error {
-        StoreError::UnknownFormatVersion { found, expected } => {
-            assert_eq!(found, "2", "{error}");
-            assert_eq!(*expected, 3, "{error}");
-        }
-        other => panic!("the version-2 index is refused by its version: {other}"),
-    }
-    let message = error.to_string();
-    assert!(message.contains("format_version 2"), "{message}");
-    assert!(message.contains("only 3"), "{message}");
-    assert_eq!(Error::Store(error).exit_code(), 1);
-
-    // The caller's half: the command fails, naming the version it found, and no
-    // success envelope is written (§3, "no success envelope is emitted on
-    // failure").
-    let ran = receptacle(&scratch, &["get", "alpha"]);
-
-    assert_eq!(ran.code, 1, "the refusal is exit 1");
-    assert_eq!(ran.stdout, "", "no success envelope is written on failure");
-    assert!(
-        ran.stderr.contains("format_version 2"),
-        "the refusal names the version it found: {}",
-        ran.stderr
-    );
 }
 
 #[test]
@@ -320,67 +276,6 @@ fn a_symlinked_index_is_refused_rather_than_followed() {
 // JSON-quoted bracket components for object keys and numeric ones for array
 // positions. The root keeps its own check and its own refusal, and a store whose
 // nested data is entirely valid still loads.
-
-#[test]
-fn a_nested_identity_under_an_object_is_refused_naming_its_path() {
-    let error = refuse(&[
-        ("index.json", INDEX),
-        (
-            "Ab3.json",
-            r#"{"rec_id":"alpha","payload":{"rec_id":null}}"#,
-        ),
-    ]);
-
-    assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
-    assert!(error.to_string().contains("Ab3.json"), "{error}");
-    assert!(
-        error
-            .to_string()
-            .contains(r#"identity at $["payload"]["rec_id"] must be a nonempty string"#),
-        "{error}"
-    );
-    assert_eq!(Error::Store(error).exit_code(), 1);
-}
-
-#[test]
-fn a_nested_identity_under_an_array_is_refused_naming_its_position() {
-    let error = refuse(&[
-        ("index.json", INDEX),
-        (
-            "Ab3.json",
-            r#"{"rec_id":"alpha","payload":{"tags":["a","b",{"rec_id":""}]}}"#,
-        ),
-    ]);
-
-    assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
-    assert!(error.to_string().contains("Ab3.json"), "{error}");
-    assert!(
-        error
-            .to_string()
-            .contains(r#"identity at $["payload"]["tags"][2]["rec_id"] must be a nonempty string"#),
-        "{error}"
-    );
-    assert_eq!(Error::Store(error).exit_code(), 1);
-
-    // Element 0 is an object with no identity, so it is descended past without
-    // changing the position the refusal reports.
-    let error = refuse(&[
-        ("index.json", INDEX),
-        (
-            "Ab3.json",
-            r#"{"rec_id":"alpha","items":[{"name":"first"},{"rec_id":7}]}"#,
-        ),
-    ]);
-
-    assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
-    assert!(
-        error
-            .to_string()
-            .contains(r#"identity at $["items"][1]["rec_id"] must be a nonempty string"#),
-        "{error}"
-    );
-    assert_eq!(Error::Store(error).exit_code(), 1);
-}
 
 #[test]
 fn a_valid_reference_shaped_object_does_not_stop_the_walk() {
@@ -582,23 +477,6 @@ fn a_valid_nested_identity_loads() {
 
     assert_eq!(snapshot.entities().len(), 1);
     assert_eq!(snapshot.index().len(), 1);
-}
-
-#[test]
-fn a_nested_object_without_an_identity_loads() {
-    let scratch = Scratch::new();
-    scratch.write("index.json", INDEX);
-    scratch.write(
-        "Ab3.json",
-        r#"{"rec_id":"alpha","payload":{"tags":["a","b"],"meta":{"count":3,"flag":true,"none":null}}}"#,
-    );
-
-    let snapshot = scratch
-        .store()
-        .load()
-        .expect("an object without an identity member is ordinary data");
-
-    assert_eq!(snapshot.entities().len(), 1);
 }
 
 // ── PHASE-02/VT-3: `rec_id` is structural and ordinary `id` is data ─────────

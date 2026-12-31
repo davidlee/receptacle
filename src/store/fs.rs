@@ -102,33 +102,6 @@ pub fn remove_directory(path: &Path, at: Boundary) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Publish `bytes` as `basename` in `directory`, durably: write the temporary,
-/// fsync it, rename it into place, then fsync the directory that holds it.
-///
-/// `basename` is a caller-validated single path component.
-pub fn publish_file(
-    directory: &Path,
-    basename: &str,
-    bytes: &[u8],
-    at: Boundary,
-) -> Result<(), StoreError> {
-    let target = directory.join(basename);
-    let temporary = directory.join(temporary_name(basename));
-
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::checkpoint(at).map_err(|source| failure(at, &target, source))?;
-
-    write_completely(&temporary, bytes, at)?;
-    fsync_file(&temporary, at)?;
-    rename_entry(&temporary, &target, at)?;
-    fsync_directory(directory, at)?;
-
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::arrive(at);
-
-    Ok(())
-}
-
 /// The temporary name the protocol writes for `basename`: `<basename>.tmp`.
 pub fn temporary_name(basename: &str) -> String {
     format!("{basename}{TEMPORARY_SUFFIX}")
@@ -246,6 +219,8 @@ pub(crate) mod call_record {
         Rename { from: PathBuf, to: PathBuf },
         Remove(PathBuf),
         RemoveDirectory(PathBuf),
+        Lock,
+        Unlock,
     }
 
     thread_local! {
@@ -311,43 +286,6 @@ mod tests {
     }
 
     #[test]
-    fn publish_file_fsyncs_the_temporary_before_the_rename_and_the_directory_after_it() {
-        let scratch = Scratch::new();
-        let directory = scratch.path();
-        let target = directory.join("Ab3.json");
-        let temporary = directory.join(temporary_name("Ab3.json"));
-
-        call_record::take();
-        publish_file(
-            directory,
-            "Ab3.json",
-            b"{\"id\":\"a\"}",
-            Boundary::PutsApplied,
-        )
-        .expect("publish");
-
-        assert_eq!(
-            call_record::take(),
-            vec![
-                call_record::Call::Write(temporary.clone()),
-                call_record::Call::SyncFile(temporary.clone()),
-                call_record::Call::Rename {
-                    from: temporary.clone(),
-                    to: target.clone()
-                },
-                call_record::Call::SyncDirectory(directory.to_path_buf()),
-            ],
-            "the file fsync belongs before the rename, the directory fsync after it"
-        );
-        assert_eq!(fs::read(&target).expect("read back"), b"{\"id\":\"a\"}");
-        assert!(
-            !temporary.exists(),
-            "the temporary did not outlive the publish"
-        );
-        assert!(is_protocol_temporary(&temporary_name("Ab3.json")));
-    }
-
-    #[test]
     fn the_temporary_namespace_is_narrow() {
         for name in [
             temporary_name("Ab3.json").as_str(),
@@ -367,41 +305,6 @@ mod tests {
         ] {
             assert!(!is_protocol_temporary(name), "{name} is not protocol-owned");
         }
-    }
-
-    #[test]
-    fn the_protocol_temporary_is_the_one_publish_uses() {
-        let scratch = Scratch::new();
-        let directory = scratch.path();
-
-        publish_file(directory, "Ab3.json", b"{}", Boundary::PutsApplied).expect("publish");
-
-        let recorded = call_record::take()
-            .into_iter()
-            .find_map(|call| match call {
-                call_record::Call::Write(path) => Some(path),
-                _ => None,
-            })
-            .expect("one write");
-        let name = recorded
-            .file_name()
-            .expect("a file name")
-            .to_string_lossy()
-            .into_owned();
-
-        assert_eq!(name, temporary_name("Ab3.json"));
-        assert!(is_protocol_temporary(&name));
-    }
-
-    #[test]
-    fn sync_file_and_sync_directory_are_the_fsync_sites() {
-        let scratch = Scratch::new();
-        let path = scratch.path().join("Ab3.json");
-
-        write_file(&path, b"{}", Boundary::StagedPutWritten).expect("write");
-        sync_file(&path, Boundary::StagedPutSynced).expect("the file fsync");
-        sync_directory(scratch.path(), Boundary::StagingDirectorySynced)
-            .expect("the directory fsync");
     }
 
     #[test]

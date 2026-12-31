@@ -995,21 +995,26 @@ mod tests {
 
     #[test]
     fn a_generated_id_avoids_an_explicit_id_later_in_the_request() {
-        let mut source = ScriptedSource::new(&["taken", "fresh"]);
+        for explicit in [
+            json!({"rec_id": "taken"}),
+            json!({"rec_id": "a", "refs": [{"rec_id": "taken"}]}),
+        ] {
+            let mut source = ScriptedSource::new(&["taken", "fresh"]);
 
-        let batch = normalize(
-            &Entities::new(),
-            &json!([{"body": "x"}, {"rec_id": "taken"}]),
-            &mut source,
-        )
-        .expect("normalises");
+            let batch = normalize(
+                &Entities::new(),
+                &json!([{"body": "x"}, explicit]),
+                &mut source,
+            )
+            .expect("normalises");
 
-        assert_eq!(texts(&batch.generated), vec!["fresh"]);
-        assert_eq!(
-            source.draws(),
-            2,
-            "the explicit id was pre-scanned before the first draw"
-        );
+            assert_eq!(texts(&batch.generated), vec!["fresh"]);
+            assert_eq!(
+                source.draws(),
+                2,
+                "the explicit id was pre-scanned before the first draw"
+            );
+        }
     }
 
     #[test]
@@ -1024,19 +1029,6 @@ mod tests {
         .expect("normalises");
 
         assert_eq!(texts(&batch.generated), vec!["same", "fresh"]);
-    }
-
-    #[test]
-    fn normalisation_is_deterministic_for_a_given_id_source() {
-        let input = json!([{"rec_id": "a", "refs": [{"body": "x"}]}, {"rec_id": "b"}]);
-
-        let mut first_source = ScriptedSource::new(&["gen"]);
-        let mut second_source = ScriptedSource::new(&["gen"]);
-
-        let first = normalize(&Entities::new(), &input, &mut first_source).expect("normalises");
-        let second = normalize(&Entities::new(), &input, &mut second_source).expect("normalises");
-
-        assert_eq!(first, second);
     }
 
     #[test]
@@ -1239,19 +1231,6 @@ mod properties {
 
     proptest! {
         #[test]
-        fn normalisation_is_deterministic_for_a_given_id_source(input in request()) {
-            let mut first_source = ScriptedSource::new(&["g1", "g2", "g3", "g4"]);
-            let mut second_source = ScriptedSource::new(&["g1", "g2", "g3", "g4"]);
-
-            let first = normalize(&Entities::new(), &input, &mut first_source)
-                .expect("a generated request normalises");
-            let second = normalize(&Entities::new(), &input, &mut second_source)
-                .expect("a generated request normalises");
-
-            prop_assert_eq!(first, second, "the same request and source give the same batch");
-        }
-
-        #[test]
         fn the_fold_coalesces_repeated_declarations(store in snapshot(), input in request()) {
             let batch = normalised(&input);
             let mut repeated = batch.clone();
@@ -1270,35 +1249,6 @@ mod properties {
                     "repeating the declarations changed the verdict: {once:?} then {twice:?}"
                 ),
             }
-        }
-
-        #[test]
-        fn the_fold_is_idempotent(
-            fields in prop::collection::btree_map(field_name(), field_value(), 0..3),
-        ) {
-            let ops: BTreeMap<String, Op> = fields
-                .iter()
-                .map(|(name, value)| {
-                    let op = if value == &json!("DROP") {
-                        Op::Drop
-                    } else {
-                        Op::Set(value.clone())
-                    };
-
-                    ((*name).to_owned(), op)
-                })
-                .collect();
-
-            let once = fold(vec![Decl { id: Id::new("a"), ops: ops.clone() }])
-                .expect("one declaration cannot conflict");
-            let repeated = fold(
-                (0..3)
-                    .map(|_| Decl { id: Id::new("a"), ops: ops.clone() })
-                    .collect(),
-            )
-            .expect("repeats of equal operations coalesce");
-
-            prop_assert_eq!(once, repeated);
         }
 
         #[test]

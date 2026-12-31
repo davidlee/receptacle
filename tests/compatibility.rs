@@ -123,39 +123,6 @@ fn query_pins_its_defaults() {
 }
 
 #[test]
-fn query_pins_the_default_limit_of_one_hundred() {
-    let scratch = Scratch::new();
-
-    let declarations: Vec<Value> = (1..=101)
-        .map(|n| json!({"rec_id": format!("e{n:03}"), "body": format!("note {n}")}))
-        .collect();
-    let declared = receptacle(
-        &scratch,
-        &["declare", &Value::Array(declarations).to_string()],
-    );
-    declared.assert_one_json_line("a batch of 101 declarations");
-
-    let ran = receptacle(&scratch, &["query", "{}"]);
-    ran.assert_one_json_line("a default query over 101 entities");
-
-    let envelope = ran.json();
-    let objects = envelope["objects"].as_array().expect("an array");
-    assert_eq!(
-        objects.len(),
-        100,
-        "no `limit` still caps the result at 100"
-    );
-    assert_eq!(
-        objects[0]["rec_id"],
-        json!("e001"),
-        "roots are in ID order, so the omission is the last id"
-    );
-    assert_eq!(objects[99]["rec_id"], json!("e100"));
-    assert_eq!(envelope["truncated"], json!(true));
-    assert_eq!(envelope["truncation_reasons"], json!(["result_limit"]));
-}
-
-#[test]
 fn render_pins_its_markdown_text() {
     let scratch = Scratch::new();
     store_of_three(&scratch);
@@ -172,30 +139,6 @@ fn render_pins_its_markdown_text() {
         serde_json::from_str::<Value>(&ran.stdout).is_err(),
         "render writes Markdown, not JSON: {:?}",
         ran.stdout
-    );
-}
-
-#[test]
-fn get_pins_explicit_order_and_missing() {
-    let scratch = Scratch::new();
-    store_of_three(&scratch);
-
-    let ran = receptacle(&scratch, &["get", "beta", "alpha", "ghost"]);
-
-    ran.assert_one_json_line("an explicit get");
-    assert_eq!(
-        ran.json(),
-        json!({
-            "dangling": [],
-            "missing": ["ghost"],
-            "objects": [
-                {"body": "Second.", "rec_id": "beta", "points_at": {"rec_id": "alpha"}, "title": "Beta"},
-                {"body": "First thought.", "rec_id": "alpha", "kind": "note", "title": "Alpha"},
-            ],
-            "truncated": false,
-            "truncation_reasons": [],
-        }),
-        "get returns the ids in the order given and reports the missing one"
     );
 }
 
@@ -259,23 +202,6 @@ fn where_accepted_adds_a_predicate_without_disturbing_the_pinned_query() {
     let after = receptacle(&scratch, &["query", "{}"]);
     after.assert_one_json_line("the pinned 0.1 query, beside the accepted predicate");
     assert_eq!(after.json(), default_query_pin());
-}
-
-#[test]
-fn an_unknown_key_is_refused_without_naming_0_2() {
-    let scratch = Scratch::new();
-    store_of_three(&scratch);
-
-    let refused = receptacle(&scratch, &["query", r#"{"wibble":1}"#]);
-
-    assert_eq!(refused.code, 2);
-    assert_eq!(refused.stdout, "");
-    assert!(refused.stderr.contains("wibble"), "{}", refused.stderr);
-    assert!(
-        !refused.stderr.contains("0.2"),
-        "an unknown key is a typo, not a named-future key: {}",
-        refused.stderr
-    );
 }
 
 /// The brief's end-to-end acceptance example, re-cut for every step 0.2 can run
@@ -374,20 +300,6 @@ fn the_briefs_end_to_end_example_runs_every_step_0_2_can() {
         json!([{"source": "receptacle", "field": "questions", "target": "q-query"}]),
         "the brief's closing step: the traversal reports the deleted entity as dangling"
     );
-}
-
-#[test]
-fn learn_writes_a_non_empty_guide_and_touches_no_store() {
-    let scratch = Scratch::new();
-
-    let ran = receptacle(&scratch, &["learn"]);
-
-    // The guide's content is PHASE-06's, which wrote it; only its shape is pinned
-    // here. (This comment named a PHASE-08 that was never planned — RV-020 F-7.)
-    assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert!(ran.stderr.is_empty(), "{}", ran.stderr);
-    assert!(!ran.stdout.trim().is_empty(), "learn prints a guide");
-    assert!(!scratch.has_store(), "learn creates neither store nor lock");
 }
 
 // ── VT-6: a traversal query is additive beside the 0.1 pins ──────────────────

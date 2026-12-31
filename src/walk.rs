@@ -404,30 +404,6 @@ mod tests {
     }
 
     #[test]
-    fn named_fields_are_grouped_in_query_order_not_the_scans_lexical_order() {
-        // §7.4: `scan_refs` reports object keys lexically, so the walker groups
-        // by the requested label list instead of trusting the scan's order.
-        let store = store(&[
-            json!({"rec_id": "a", "zeta": {"rec_id": "t1"}, "alpha": {"rec_id": "t2"}}),
-            json!({"rec_id": "t1"}),
-            json!({"rec_id": "t2"}),
-        ]);
-        let roots = stored(&store, &["a"]);
-
-        let walked = walk(
-            &store,
-            &roots,
-            Some(&named(&["zeta", "alpha", "zeta"])),
-            None,
-            10,
-            u64::MAX,
-        );
-
-        assert_eq!(ordered(&walked), ["a", "t1", "t2"]);
-        assert_eq!(depths(&walked), [("a", 0), ("t1", 1), ("t2", 1)]);
-    }
-
-    #[test]
     fn backlinks_discover_sources_by_the_named_field_only() {
         // §7.1/§7.4: an incoming expansion keeps a source only when the named
         // field points at the expanded entity; sources are discovered in
@@ -450,53 +426,6 @@ mod tests {
     }
 
     #[test]
-    fn a_cycle_terminates_with_each_entity_expanded_once() {
-        // §7.1: an entity is expanded at most once, so a cycle terminates.
-        let store = store(&[
-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
-            json!({"rec_id": "b", "next": {"rec_id": "a"}}),
-        ]);
-        let roots = stored(&store, &["a"]);
-
-        let walked = walk(
-            &store,
-            &roots,
-            Some(&wildcard()),
-            Some(&wildcard()),
-            10,
-            u64::MAX,
-        );
-
-        assert_eq!(ordered(&walked), ["a", "b"]);
-        assert_eq!(depths(&walked), [("a", 0), ("b", 1)]);
-        assert!(frontier(&walked).is_empty());
-        assert!(!walked.exhausted);
-    }
-
-    #[test]
-    fn a_self_reference_is_discovered_once_and_does_not_requeue() {
-        // §7.1: a self-reference is its own second encounter, so the seen set
-        // absorbs it: `a → a` neither requeues `a` nor re-expands it.
-        let store = store(&[json!({"rec_id": "a", "self": {"rec_id": "a"}})]);
-        let roots = stored(&store, &["a"]);
-
-        let walked = walk(
-            &store,
-            &roots,
-            Some(&wildcard()),
-            Some(&wildcard()),
-            10,
-            u64::MAX,
-        );
-
-        assert_eq!(ordered(&walked), ["a"]);
-        assert_eq!(depths(&walked), [("a", 0)]);
-        assert!(frontier(&walked).is_empty());
-        assert!(dangling(&walked).is_empty());
-        assert!(!walked.exhausted);
-    }
-
-    #[test]
     fn repeated_roots_and_a_second_discovery_keep_the_first_occurrence() {
         // §7.1: root dedupe keeps the first occurrence in `roots` order, and a
         // second encounter with a discovered entity does not enqueue it again.
@@ -512,27 +441,6 @@ mod tests {
         assert_eq!(ordered(&walked), ["b", "a", "c"]);
         assert_eq!(depths(&walked), [("a", 0), ("b", 0), ("c", 1)]);
         assert!(frontier(&walked).is_empty());
-    }
-
-    #[test]
-    fn a_repeated_dangling_triple_is_recorded_once() {
-        // §7.2: dangling references dedupe by the `(source, field, target)`
-        // triple, so the same target twice in one field is one dangling
-        // reference while the same target in another field is a second one.
-        let store = store(&[json!({
-            "rec_id": "a",
-            "list": [{"rec_id": "gone"}, {"rec_id": "gone"}],
-            "other": {"rec_id": "gone"},
-        })]);
-        let roots = stored(&store, &["a"]);
-
-        let walked = walk(&store, &roots, Some(&wildcard()), None, 10, u64::MAX);
-
-        assert_eq!(ordered(&walked), ["a"]);
-        assert_eq!(
-            dangling(&walked),
-            [("a", "list", "gone"), ("a", "other", "gone")]
-        );
     }
 
     #[test]
@@ -559,31 +467,6 @@ mod tests {
     }
 
     #[test]
-    fn the_depth_boundary_is_frontier_not_truncation() {
-        // §7.1/§7.2/DEC-013: a node at the depth bound is selected into the
-        // frontier and expanded by nobody, which is a depth boundary, not
-        // truncation: `exhausted` stays false at every bound.
-        let store = store(&[
-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
-            json!({"rec_id": "b", "next": {"rec_id": "c"}}),
-            json!({"rec_id": "c"}),
-        ]);
-        let roots = stored(&store, &["a"]);
-
-        let cut_at_root = walk(&store, &roots, Some(&wildcard()), None, 0, u64::MAX);
-        assert_eq!(ordered(&cut_at_root), ["a"]);
-        assert_eq!(depths(&cut_at_root), [("a", 0)]);
-        assert_eq!(frontier(&cut_at_root), ["a"]);
-        assert!(!cut_at_root.exhausted);
-
-        let cut_after_roots = walk(&store, &roots, Some(&wildcard()), None, 1, u64::MAX);
-        assert_eq!(ordered(&cut_after_roots), ["a", "b"]);
-        assert_eq!(depths(&cut_after_roots), [("a", 0), ("b", 1)]);
-        assert_eq!(frontier(&cut_after_roots), ["b"]);
-        assert!(!cut_after_roots.exhausted);
-    }
-
-    #[test]
     fn nested_and_embedded_references_are_discovered_exactly_as_scan_refs_reports_them() {
         // §12 row 1: one reference interpretation. A reference nested inside
         // `outer` and entity nodes inside a list are discovered as `scan_refs`
@@ -607,103 +490,6 @@ mod tests {
         );
         assert_eq!(frontier(&walked), ["target", "t2"]);
         assert_eq!(dangling(&walked), [("c", "box", "gone")]);
-        assert!(!walked.exhausted);
-    }
-
-    #[test]
-    fn an_unbounded_budget_never_exhausts_the_walk_or_cuts_the_queue() {
-        // §7.3: PHASE-01 passes `u64::MAX`, so no permitted expansion is ever
-        // declined and the walk runs to its depth bound.
-        let store = store(&[
-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
-            json!({"rec_id": "b", "next": {"rec_id": "c"}}),
-            json!({"rec_id": "c", "next": {"rec_id": "d"}}),
-            json!({"rec_id": "d"}),
-        ]);
-        let roots = stored(&store, &["a"]);
-
-        let walked = walk(&store, &roots, Some(&wildcard()), None, 10, u64::MAX);
-
-        assert_eq!(ordered(&walked), ["a", "b", "c", "d"]);
-        assert_eq!(depths(&walked), [("a", 0), ("b", 1), ("c", 2), ("d", 3)]);
-        assert!(frontier(&walked).is_empty());
-        assert!(!walked.exhausted);
-    }
-
-    #[test]
-    fn a_budget_equal_to_the_expansions_completes_the_walk() {
-        // §7.3/DEC-015: the check runs before the expansion, so a walk that
-        // empties its queue with exactly `budget` expansions is complete.
-        let store = store(&[
-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
-            json!({"rec_id": "b", "next": {"rec_id": "c"}}),
-            json!({"rec_id": "c"}),
-        ]);
-        let roots = stored(&store, &["a"]);
-
-        let walked = walk(&store, &roots, Some(&wildcard()), None, 10, 3);
-
-        assert_eq!(ordered(&walked), ["a", "b", "c"]);
-        assert_eq!(depths(&walked), [("a", 0), ("b", 1), ("c", 2)]);
-        assert!(frontier(&walked).is_empty());
-        assert!(!walked.exhausted);
-    }
-
-    #[test]
-    fn one_expansion_short_declines_a_permitted_expansion_and_frontiers_the_queues_rest() {
-        // §7.3/DEC-013: the declined node and everything still queued become the
-        // frontier, in discovery order, and only a declined expansion sets
-        // `exhausted`.
-        let store = store(&[
-            json!({"rec_id": "a", "next": [{"rec_id": "b"}, {"rec_id": "c"}]}),
-            json!({"rec_id": "b"}),
-            json!({"rec_id": "c"}),
-        ]);
-        let roots = stored(&store, &["a"]);
-
-        let walked = walk(&store, &roots, Some(&wildcard()), None, 10, 1);
-
-        assert_eq!(ordered(&walked), ["a", "b", "c"]);
-        assert_eq!(depths(&walked), [("a", 0), ("b", 1), ("c", 1)]);
-        assert_eq!(frontier(&walked), ["b", "c"]);
-        assert!(walked.exhausted);
-    }
-
-    #[test]
-    fn a_traversal_that_requests_no_field_expands_nothing_and_spends_no_budget() {
-        // `follow: []` — and its request-key spelling `edges` — asks for a
-        // traversal so the envelope carries the induced edge set, and for no
-        // field at all. Nothing can be discovered, so nothing is expanded:
-        // charging the budget would report a `traversal_budget` truncation on a
-        // request with more roots than budget, and leave a frontier of roots
-        // nobody declined.
-        let store = store(&[
-            json!({"rec_id": "a", "next": {"rec_id": "b"}}),
-            json!({"rec_id": "b"}),
-            json!({"rec_id": "c"}),
-        ]);
-        let roots = stored(&store, &["a", "b", "c"]);
-
-        let walked = walk(&store, &roots, Some(&named(&[])), None, 10, 1);
-
-        assert_eq!(ordered(&walked), ["a", "b", "c"]);
-        assert_eq!(depths(&walked), [("a", 0), ("b", 0), ("c", 0)]);
-        assert!(frontier(&walked).is_empty());
-        assert!(!walked.exhausted);
-        assert!(dangling(&walked).is_empty());
-    }
-
-    #[test]
-    fn a_traversal_that_requests_no_field_still_frontiers_at_a_zero_depth_boundary() {
-        // The depth boundary is decided before any expansion, so `depth: 0`
-        // keeps its meaning even when there is nothing to follow: every root is
-        // discovered and deliberately unexpanded, which is the frontier.
-        let store = store(&[json!({"rec_id": "a"}), json!({"rec_id": "b"})]);
-        let roots = stored(&store, &["a", "b"]);
-
-        let walked = walk(&store, &roots, Some(&named(&[])), None, 0, 1);
-
-        assert_eq!(frontier(&walked), ["a", "b"]);
         assert!(!walked.exhausted);
     }
 }

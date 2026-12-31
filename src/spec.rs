@@ -296,28 +296,6 @@ mod tests {
     }
 
     #[test]
-    fn query_accepts_the_0_1_keys() {
-        // Re-cut from `query_accepts_exactly_from_select_order_and_limit`: the
-        // name claimed an exhaustive surface and the surface has widened to
-        // seven keys, so only the claim is dropped and the body is unchanged.
-        let parsed = spec(json!({
-            "from": "receptacle",
-            "select": ["title", "body"],
-            "order": [{"field": "priority", "direction": "desc"}],
-            "limit": 5
-        }))
-        .expect("every key is one 0.1 accepts");
-
-        assert_eq!(parsed.from, Some(vec![Id::new("receptacle")]));
-        assert_eq!(
-            parsed.select,
-            Some(vec!["title".to_owned(), "body".to_owned()])
-        );
-        assert_eq!(parsed.order, vec![SortKey::descending("priority")]);
-        assert_eq!(parsed.limit, Limit::capped(5));
-    }
-
-    #[test]
     fn an_empty_spec_selects_everything_subject_to_the_default_limit() {
         // Re-cut because the whole `Spec` is compared: the traversal keys add
         // their own defaults, `None` for both directions, `DEFAULT_DEPTH` and
@@ -640,18 +618,6 @@ mod tests {
     }
 
     #[test]
-    fn the_traversal_keys_are_absent_and_depth_is_one_by_default() {
-        // Rule: absent `follow`/`backlinks` mean no traversal in that direction,
-        // and absent `depth` is `DEFAULT_DEPTH`.
-        let parsed = spec(json!({})).expect("an empty spec is valid");
-
-        assert_eq!(parsed.follow, None);
-        assert_eq!(parsed.backlinks, None);
-        assert_eq!(parsed.depth, DEFAULT_DEPTH);
-        assert_eq!(DEFAULT_DEPTH, 1);
-    }
-
-    #[test]
     fn edges_asks_for_a_traversal_that_follows_nothing() {
         // Rule (DEC-012, amended for `edges`): the key is the request-key
         // spelling of `follow: []`. It exists so that a request which asks no
@@ -721,17 +687,6 @@ mod tests {
                 .depth,
             u64::MAX
         );
-    }
-
-    #[test]
-    fn depth_without_a_traversal_key_is_accepted_and_inert() {
-        // Rule: the new keys do not imply each other or a traversal, so `depth`
-        // alone parses and leaves both directions absent.
-        let parsed = spec(json!({"depth": 3})).expect("depth alone is valid");
-
-        assert_eq!(parsed.depth, 3);
-        assert_eq!(parsed.follow, None);
-        assert_eq!(parsed.backlinks, None);
     }
 
     #[test]

@@ -221,6 +221,14 @@ mod tests {
             value,
             json!({"id": "a", "n": 1, "f": 1.0, "b": true, "z": null, "l": [1, "x", {}]})
         );
+        assert_eq!(
+            parse("18446744073709551615").expect("a number"),
+            json!(u64::MAX)
+        );
+        assert_eq!(
+            parse("-9223372036854775808").expect("a number"),
+            json!(i64::MIN)
+        );
         assert_ne!(
             parse("1").expect("a number"),
             parse("1.0").expect("a number")

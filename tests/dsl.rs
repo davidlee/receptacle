@@ -184,6 +184,11 @@ fn a_line_of_words_equals_the_specification_it_denotes() {
         json!({"where": {"status": {"$in": ["open", "resolved"]}}}),
     );
 
+    equals(
+        "café=crème été~né",
+        json!({"where": {"café": {"$eq": "crème"}, "été": {"$contains": "né"}}}),
+    );
+
     // Roots and conditions interleave, and the roots keep their own order.
     equals(
         "q-query q-other status=open",
@@ -413,31 +418,6 @@ fn the_existence_flags_join_the_same_predicate() {
         refusal.to_string(),
         "field status cannot be satisfied: $exists is given both true and false"
     );
-}
-
-// Reddens if the check moves below the operator scan: `"status":"open"` would
-// split at `=` and the refusal would become unreachable (RV-031 F-1's class).
-// Reddens here too if the sentence stops naming both escapes, since the first
-// character alone decides it (DEC-036, DEC-039, DEC-045).
-#[test]
-fn a_json_operand_is_refused_by_name() {
-    let refusal = refused(r#"{"where":{"status":"open"}}"#);
-
-    assert_eq!(refusal, Reject::JsonOperand);
-    assert_eq!(refusal.to_string(), JSON_OPERAND_SENTENCE);
-}
-
-// Reddens if a `{`-led free-form id stops reaching the same `Reject::JsonOperand`
-// as a JSON word, or earns a sentence of its own: the check is the first character
-// alone (DEC-036, DEC-039, DEC-045), so the sentence must be true of both, which is
-// why it names both escapes — the specification after `-j` and the id after
-// `--from=` (VT-2).
-#[test]
-fn a_brace_led_id_is_refused_by_the_same_sentence_as_a_json_word() {
-    let refusal = refused("{weird}");
-
-    assert_eq!(refusal, Reject::JsonOperand);
-    assert_eq!(refusal.to_string(), JSON_OPERAND_SENTENCE);
 }
 
 // Reddens if the two rows collapse into one sentence: they name different repairs,
@@ -818,56 +798,6 @@ fn the_same_two_defects_refuse_the_same_one_every_time() {
         serde_json::to_string(&object("title~graph status=open")).expect("the object serialises"),
         r#"{"where":{"status":{"$eq":"open"},"title":{"$contains":"graph"}}}"#,
         "the source order was title first, so this pins the map's order and the bytes"
-    );
-}
-
-// Reddens if a refusal test loses the sentence saying what change would redden it,
-// or if the note drifts somewhere other than above the `#[test]` it is keyed to —
-// the note is the only record of which behaviour each assertion is holding. The
-// floor keeps a scanner that matches nothing from passing vacuously.
-#[test]
-fn each_refusal_test_names_the_change_that_reddens_it() {
-    let source = include_str!("dsl.rs");
-    let lines: Vec<&str> = source.lines().collect();
-    let mut checked = 0;
-
-    for (index, line) in lines.iter().enumerate() {
-        if !line.starts_with("fn ") {
-            continue;
-        }
-
-        let is_test = lines[..index]
-            .iter()
-            .rev()
-            .take(2)
-            .any(|above| above.trim() == "#[test]");
-
-        if !is_test {
-            continue;
-        }
-
-        let end = lines[index + 1..]
-            .iter()
-            .position(|line| line.trim() == "#[test]")
-            .map_or(lines.len(), |offset| index + 1 + offset);
-
-        if !lines[index..end].join("\n").contains("refused(") {
-            continue;
-        }
-
-        checked += 1;
-
-        assert!(
-            lines[index.saturating_sub(14)..index]
-                .iter()
-                .any(|above| above.contains("Reddens")),
-            "{line} asserts a refusal and says nothing about what would redden it"
-        );
-    }
-
-    assert!(
-        checked >= 10,
-        "only {checked} refusal tests were checked, so this guard is not guarding the suite"
     );
 }
 

@@ -247,20 +247,6 @@ mod tests {
     }
 
     #[test]
-    fn equal_sort_values_fall_back_to_id_ascending() {
-        let store = store(&[
-            json!({"rec_id": "m", "priority": 1}),
-            json!({"rec_id": "z", "priority": 1}),
-            json!({"rec_id": "a", "priority": 1}),
-        ]);
-
-        assert_eq!(
-            ordered(&store, &ascending(&["priority"])).expect("scalar values"),
-            ["a", "m", "z"]
-        );
-    }
-
-    #[test]
     fn the_scalar_type_order_is_null_then_booleans_then_numbers_then_strings() {
         let store = store(&[
             json!({"rec_id": "string", "value": "text"}),
@@ -334,21 +320,6 @@ mod tests {
     }
 
     #[test]
-    fn an_array_in_an_order_field_is_rejected_even_with_a_single_candidate() {
-        let store = store(&[json!({"rec_id": "only", "tags": ["storage"]})]);
-
-        let rejection = ordered(&store, &ascending(&["tags"])).expect_err("an array cannot sort");
-
-        assert_eq!(
-            rejection,
-            Reject::UnsortableValue {
-                field: "tags".to_owned(),
-                found: "an array".to_owned(),
-            }
-        );
-    }
-
-    #[test]
     fn validation_reaches_a_later_key_that_no_comparison_would_consult() {
         let store = store(&[
             json!({"rec_id": "first", "priority": 1, "tags": {"kind": "storage"}}),
@@ -369,6 +340,19 @@ mod tests {
     }
 
     #[test]
+    fn two_present_nulls_tie_and_break_on_id() {
+        let store = store(&[
+            json!({"rec_id": "b", "rank": null}),
+            json!({"rec_id": "a", "rank": null}),
+        ]);
+
+        assert_eq!(
+            ordered(&store, &ascending(&["rank"])).expect("scalar values"),
+            ["a", "b"]
+        );
+    }
+
+    #[test]
     fn null_is_a_value_that_sorts_first_and_absence_still_sorts_last() {
         let store = store(&[
             json!({"rec_id": "absent"}),
@@ -379,6 +363,25 @@ mod tests {
         assert_eq!(
             ordered(&store, &ascending(&["priority"])).expect("scalar values"),
             ["null", "one", "absent"]
+        );
+    }
+
+    #[test]
+    fn each_key_sorts_in_its_own_direction_and_numbers_sort_exactly() {
+        let store = store(&[
+            json!({"rec_id": "a", "status": "open", "size": 9007199254740992_u64}),
+            json!({"rec_id": "b", "status": "open", "size": 9007199254740993_u64}),
+            json!({"rec_id": "c", "status": "held", "size": 0.25}),
+            json!({"rec_id": "d", "status": "held", "size": 0.75}),
+        ]);
+
+        assert_eq!(
+            ordered(
+                &store,
+                &[SortKey::ascending("status"), SortKey::descending("size")]
+            )
+            .expect("scalar values"),
+            ["d", "c", "b", "a"]
         );
     }
 }

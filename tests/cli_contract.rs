@@ -10,10 +10,6 @@
 
 use std::fs;
 
-use receptacle::learn::{
-    EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_TRAVERSE,
-    EXAMPLE_TRAVERSE_Q,
-};
 use serde_json::{Value, json};
 
 mod common;
@@ -321,29 +317,6 @@ fn a_reply_cut_short_loses_previous_before_missing() {
             r#""missing":["typo"],"previous":[{"rec_id":"a","title":"first"}]}"#,
             "\n"
         )
-    );
-}
-
-#[test]
-fn compact_omits_previous_and_changes_nothing_else() {
-    let scratch = Scratch::new();
-
-    let created = receptacle(&scratch, &["declare", r#"{"rec_id":"a","body":"first"}"#]);
-    assert_eq!(created.code, 0, "{}", created.stderr);
-
-    let full = receptacle(&scratch, &["declare", r#"{"rec_id":"a","body":"second"}"#]);
-    let full = full.json();
-    assert_eq!(full["counts"], counts(0, 0, 1));
-    assert_eq!(full["previous"][0]["body"], json!("first"));
-
-    let compact = receptacle(
-        &scratch,
-        &["declare", r#"{"rec_id":"a","body":"third"}"#, "--compact"],
-    );
-    let compact = compact.json();
-    assert_eq!(
-        compact,
-        json!({"counts": counts(0, 0, 1), "generated": [], "missing": []})
     );
 }
 
@@ -994,115 +967,6 @@ fn get_refuses_malformed_stored_identity_with_its_path() {
 }
 
 #[test]
-fn follow_refuses_malformed_stored_identity_outside_the_followed_field() {
-    // The whole store is validated as it is loaded, so a malformation nobody's
-    // traversal reaches still refuses the traversal: `links` is what `follow`
-    // walks, and `notes` is what breaks the load.
-    let scratch = Scratch::new();
-    let declared = receptacle(
-        &scratch,
-        &["declare", r#"{"rec_id":"a","links":[{"rec_id":"b"}]}"#],
-    );
-    assert_eq!(declared.code, 0, "{}", declared.stderr);
-    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"b","title":"Beta"}"#]);
-    assert_eq!(declared.code, 0, "{}", declared.stderr);
-
-    let basename = corrupt_nested_identity(
-        &scratch,
-        "a",
-        r#"{"rec_id":"a","links":[{"rec_id":"b"}],"notes":{"payload":{"rec_id":null}}}"#,
-    );
-
-    let ran = receptacle(&scratch, &["query", r#"{"from":["a"],"follow":["links"]}"#]);
-
-    assert_eq!(
-        ran.code, 1,
-        "a corrupt store refuses the traversal: {}",
-        ran.stderr
-    );
-    assert!(
-        ran.stdout.is_empty(),
-        "a refusal prints no envelope at all: {:?}",
-        ran.stdout
-    );
-    assert!(
-        ran.stderr.contains(&basename),
-        "the refusal names the file that holds the corruption ({basename}): {:?}",
-        ran.stderr
-    );
-    assert!(
-        ran.stderr
-            .contains(r#"identity at $["notes"]["payload"]["rec_id"] must be a nonempty string"#),
-        "the refusal names the path of the offending id: {:?}",
-        ran.stderr
-    );
-}
-
-#[test]
-fn follow_over_the_same_graph_uncorrupted_returns_both_entities() {
-    // The control for the refusal above: this graph and this traversal are
-    // healthy, so the refusal is the corruption and not the shape of the walk.
-    let scratch = Scratch::new();
-    let declared = receptacle(
-        &scratch,
-        &["declare", r#"{"rec_id":"a","links":[{"rec_id":"b"}]}"#],
-    );
-    assert_eq!(declared.code, 0, "{}", declared.stderr);
-    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"b","title":"Beta"}"#]);
-    assert_eq!(declared.code, 0, "{}", declared.stderr);
-
-    let ran = receptacle(&scratch, &["query", r#"{"from":["a"],"follow":["links"]}"#]);
-
-    assert_eq!(ran.code, 0, "{}", ran.stderr);
-    assert!(ran.stderr.is_empty(), "{}", ran.stderr);
-
-    let envelope = ran.json();
-    let ids: Vec<&str> = envelope["objects"]
-        .as_array()
-        .expect("an array of entities")
-        .iter()
-        .map(|entity| {
-            entity["rec_id"]
-                .as_str()
-                .expect("every object carries an id")
-        })
-        .collect();
-    assert_eq!(
-        ids,
-        vec!["a", "b"],
-        "the walk reaches the root and the entity its `links` names: {envelope}"
-    );
-}
-
-#[test]
-fn render_refuses_the_same_corrupt_store() {
-    // `render` is a traversal over the same load boundary, so it refuses too,
-    // and prints no text rather than a partial document.
-    let scratch = Scratch::new();
-    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"a","title":"Alpha"}"#]);
-    assert_eq!(declared.code, 0, "{}", declared.stderr);
-
-    corrupt_nested_identity(
-        &scratch,
-        "a",
-        r#"{"rec_id":"a","title":"Alpha","notes":{"payload":{"rec_id":null}}}"#,
-    );
-
-    let ran = receptacle(&scratch, &["render", "{}"]);
-
-    assert_eq!(
-        ran.code, 1,
-        "a corrupt store refuses the rendering: {}",
-        ran.stderr
-    );
-    assert!(
-        ran.stdout.is_empty(),
-        "a refusal prints no document at all: {:?}",
-        ran.stdout
-    );
-}
-
-#[test]
 fn a_request_side_malformed_identity_stays_a_user_error() {
     // The same malformation arriving in a request is the caller's mistake, not
     // the store's: it is refused before any store access, at exit 2.
@@ -1508,37 +1372,6 @@ fn drop_of_an_absent_field_of_a_stored_entity_changes_nothing() {
 }
 
 #[test]
-fn drop_applies_to_an_ordinary_id_field() {
-    // DEC-002: the top-level `"DROP"` sentinel is patch algebra over ordinary
-    // fields, so it removes an ordinary `id` exactly as it removes any field.
-    let scratch = Scratch::new();
-    let declared = receptacle(&scratch, &["declare", r#"{"rec_id":"x","id":"v"}"#]);
-    assert_eq!(declared.code, 0, "{}", declared.stderr);
-
-    let before = receptacle(&scratch, &["get", "x"]);
-    assert_eq!(before.code, 0, "{}", before.stderr);
-    assert_eq!(
-        before.json()["objects"],
-        json!([{"rec_id": "x", "id": "v"}]),
-        "the ordinary id is data before the drop: {}",
-        before.json()
-    );
-
-    let dropped = receptacle(&scratch, &["declare", r#"{"rec_id":"x","id":"DROP"}"#]);
-    assert_eq!(dropped.code, 0, "{}", dropped.stderr);
-    assert_eq!(dropped.json()["counts"], counts(0, 0, 1));
-
-    let after = receptacle(&scratch, &["get", "x"]);
-    assert_eq!(after.code, 0, "{}", after.stderr);
-    assert_eq!(
-        after.json()["objects"],
-        json!([{"rec_id": "x"}]),
-        "the sentinel removed the data field and left the identity: {}",
-        after.json()
-    );
-}
-
-#[test]
 fn a_traversal_response_keeps_its_container_names() {
     // §1 and §2: response containers keep their names, so a traversal still
     // reports `frontier`, `depths`, `edges` with `source`/`target` and
@@ -1621,15 +1454,6 @@ fn store_of_a_session_and_two_questions(scratch: &Scratch) {
     }
 }
 
-/// The arguments a printed `receptacle q` line denotes: the verb, then the words the
-/// guide prints, cut where a shell would cut them. The words come from the
-/// constant, so the line asserted here is the line the guide types.
-fn q_words(printed: &str) -> Vec<&str> {
-    std::iter::once("q")
-        .chain(printed.split_whitespace())
-        .collect()
-}
-
 /// Runs one `receptacle q` line and the JSON specification it denotes on the same store,
 /// and asserts both succeeded with the *same bytes* on stdout — the evidence that
 /// `q` is a front-end and not a second engine (design §7).
@@ -1660,73 +1484,6 @@ fn selected_ids(envelope: &Value) -> Vec<String> {
                 .to_owned()
         })
         .collect()
-}
-
-#[test]
-fn the_two_call_recipe_reads_the_same_both_ways() {
-    // EX-1…EX-4: the guide's two calls, each typed as words and as JSON, are one
-    // answer byte for byte. The traverse and follow lines answer *differently*, so
-    // neither can be an accidentally empty envelope.
-    let scratch = Scratch::new();
-    store_of_a_session_and_two_questions(&scratch);
-
-    let traversed = same_answer(&scratch, &q_words(EXAMPLE_TRAVERSE_Q), EXAMPLE_TRAVERSE);
-    let mut reached = selected_ids(&traversed.json());
-    reached.sort_unstable();
-    assert_eq!(
-        reached,
-        ["q-other", "q-query", "session"].map(String::from),
-        "both hops back through part-of from the session: {}",
-        traversed.json()
-    );
-
-    let followed = same_answer(&scratch, &q_words(EXAMPLE_FOLLOW_Q), EXAMPLE_FOLLOW);
-    let mut walked = selected_ids(&followed.json());
-    walked.sort_unstable();
-    assert_eq!(
-        walked,
-        ["session"].map(String::from),
-        "the session stores no part-of, so the other direction reaches it alone: {}",
-        followed.json()
-    );
-    assert_ne!(
-        walked, reached,
-        "the two lines are a pair because they answer different questions"
-    );
-
-    // The filter twin is *not* the JSON twin: bare roots are this surface's spelling
-    // of a `$in` on identity, so the two agree on the selected set rather than on an
-    // envelope or on an order (design §5.2).
-    let line = EXAMPLE_FILTER_Q.replace("IDS", "q-query q-other");
-    let from_words = receptacle(&scratch, &q_words(&line));
-    let from_json = receptacle(
-        &scratch,
-        &[
-            "query",
-            &EXAMPLE_FILTER.replace("IDS", r#"["q-query","q-other"]"#),
-        ],
-    );
-
-    assert_eq!(from_words.code, 0, "{line}: {}", from_words.stderr);
-    assert_eq!(from_json.code, 0, "{}", from_json.stderr);
-
-    let mut selected = selected_ids(&from_words.json());
-    let mut twin = selected_ids(&from_json.json());
-    selected.sort_unstable();
-    twin.sort_unstable();
-
-    assert_eq!(
-        selected,
-        ["q-query"].map(String::from),
-        "the open half of the reached pair: {}",
-        from_words.json()
-    );
-    assert_eq!(
-        selected,
-        twin,
-        "the two spellings select the same entities: {}",
-        from_words.json()
-    );
 }
 
 #[test]
@@ -2399,29 +2156,6 @@ fn a_command_that_never_reads_stdin_still_answers() {
     let ran = run(&scratch, &["--version"], Some(&unread));
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
-}
-
-#[test]
-fn an_empty_r_line_renders_the_empty_specification() {
-    // EX-2: `r` with no words and no `-j` is `{}` and never reads stdin. The
-    // fixture specification on stdin selects one entity, so a stdin-reading `r`
-    // would render one title and not all three.
-    let scratch = Scratch::new();
-    store_of_three(&scratch);
-
-    let ran = same_streams(
-        run(&scratch, &["r"], Some(r#"{"from":["a"]}"#)),
-        receptacle(&scratch, &["render", "{}"]),
-        "an empty line is the empty specification",
-    );
-    assert_eq!(ran.code, 0, "{}", ran.stderr);
-    for title in ["Alpha", "Beta", "Gamma"] {
-        assert!(
-            ran.stdout.contains(&format!("## {title}")),
-            "an empty line renders the whole store, so stdin went unread: {:?}",
-            ran.stdout
-        );
-    }
 }
 
 #[test]

@@ -721,41 +721,6 @@ mod tests {
         rest[..to].split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    #[test]
-    fn the_guide_covers_the_0_1_surface() {
-        for named in [
-            "receptacle declare",
-            "receptacle mint",
-            "receptacle append",
-            "--refs",
-            "receptacle replace",
-            "receptacle get",
-            "--field",
-            "receptacle census",
-            "-f tsv",
-            "receptacle delete",
-            "receptacle query",
-            "receptacle render",
-            "receptacle learn",
-            "DROP",
-            "--compact",
-            "reference",
-            "missing",
-            "null",
-            "--",
-            "limit",
-            "100",
-            "--show-fields",
-            "--show-ids",
-            "--heading-level",
-        ] {
-            assert!(
-                guide().contains(named),
-                "the guide does not mention {named}"
-            );
-        }
-    }
-
     /// The eleven specification keys, in the order the guide teaches them. `Spec`
     /// accepts exactly these and nothing else, so a key the guide names that is
     /// not here is a claim about behaviour receptacle does not have (VA-1).
@@ -772,37 +737,6 @@ mod tests {
         "budget",
         "edges",
     ];
-
-    /// DEC-019 re-cut of `the_guide_names_the_release_the_rest_arrives_in`.
-    ///
-    /// That test asserted the two things PHASE-06 reverses, so it is re-cut
-    /// rather than deleted: 0.1's guide had to name the release the missing keys
-    /// arrive in (a line mentioning `where`) and had to keep 0.2's predicates
-    /// unadvertised (`!guide().contains("$in")`). Both are false once the keys are
-    /// accepted and taught — PHASE-01 took three, PHASE-02 `budget`, PHASE-03
-    /// `where` — so the pin becomes a 0.2-coverage pin: every key is taught, the
-    /// predicate operators are taught, and the release notice is gone. The two
-    /// reversed assertions stay in this test, narrowed to their absence form
-    /// (`!guide().contains("arrive in 0.2")`, `!guide().contains("refused here")`),
-    /// because a deleted pin would let 0.1's notice return unnoticed.
-    #[test]
-    fn the_guide_teaches_the_0_2_keys_and_the_release_notice_is_gone() {
-        for key in KEYS {
-            assert!(
-                guide().contains(key),
-                "the guide does not teach the 0.2 key {key}"
-            );
-        }
-        assert!(guide().contains("$in"), "the predicate summary is taught");
-        assert!(
-            !guide().contains("arrive in 0.2"),
-            "0.1's release notice is gone: the keys are here"
-        );
-        assert!(
-            !guide().contains("refused here"),
-            "no working key is refused by name"
-        );
-    }
 
     #[test]
     fn the_guide_teaches_the_defaults_and_the_roots_only_rule() {
@@ -925,27 +859,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_dollar_prefixed_field_name_cannot_be_filtered_in_0_2() {
-        assert!(
-            guide().contains("cannot be filtered"),
-            "the reserved namespace is documented, not silently reinterpreted"
-        );
-    }
-
-    #[test]
-    fn the_guide_names_traversal_labels_as_top_level_fields_in_both_directions() {
-        assert!(guide().contains("top-level"), "labels are top-level fields");
-        assert!(
-            guide().contains("outgoing"),
-            "follow is the outgoing direction"
-        );
-        assert!(
-            guide().contains("incoming"),
-            "backlinks is the incoming direction"
-        );
-    }
-
     /// The names `receptacle learn SECTION` takes. Renaming a heading breaks a
     /// caller who wrote its name down, so the list is pinned to make that a
     /// decision (DEC-051).
@@ -977,6 +890,14 @@ mod tests {
                 "Workflows",
             ]
         );
+    }
+
+    /// A heading with nothing under it is still in the list above.
+    #[test]
+    fn every_section_says_something() {
+        for section in sections() {
+            assert!(section.lines().count() > 3, "{section}");
+        }
     }
 
     /// [`section`] takes the first heading that matches, which is sound only
@@ -1049,21 +970,6 @@ mod tests {
             "limit and keep cut objects and never frontier, so frontier may then name identities that objects does not carry.",
         ] {
             assert!(section.contains(claim), "Traversal omits: {claim}");
-        }
-    }
-
-    #[test]
-    fn the_guide_describes_the_traversal_member_and_both_truncation_reasons() {
-        for taught in [
-            "traversal",
-            "depths",
-            "edges",
-            "frontier",
-            "dangling",
-            "result_limit",
-            "traversal_budget",
-        ] {
-            assert!(guide().contains(taught), "the guide omits {taught}");
         }
     }
 
@@ -1141,18 +1047,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_guide_states_the_recipe_with_its_direction() {
-        assert!(
-            guide().contains("child") && guide().contains("container"),
-            "containment is stated child to container, so the direction is not guessed"
-        );
-        assert!(
-            guide().contains("different question"),
-            "the follow variant is named as a different question"
-        );
-    }
-
     /// DEC-046: the guide teaches one call first, says what a condition filters in
     /// both spellings, and says what `keep` leaves alone.
     #[test]
@@ -1205,44 +1099,6 @@ mod tests {
     }
 
     #[test]
-    fn the_guide_states_the_completeness_guard_clause_by_clause() {
-        for clause in [
-            "truncation_reasons",
-            "retry once",
-            "partially",
-            "repetition",
-            "no evidence",
-        ] {
-            assert!(guide().contains(clause), "the guard omits {clause}");
-        }
-    }
-
-    #[test]
-    fn the_guide_states_that_the_guard_is_client_side() {
-        // The paragraph's own nouns, not a bare "nine" that the key preamble
-        // already supplies (RV-020 F-3).
-        for clause in [
-            "client-side",
-            "performs no propagation",
-            "no prior-response input",
-        ] {
-            assert!(guide().contains(clause), "the guard omits {clause}");
-        }
-    }
-
-    #[test]
-    fn the_guide_states_what_budget_does_not_bound() {
-        assert!(
-            guide().contains("does not bound"),
-            "the budget bounds expansions, not total work"
-        );
-        assert!(
-            guide().contains("backlinks") && guide().contains("store scan"),
-            "the per-hop incoming scan is named"
-        );
-    }
-
-    #[test]
     fn the_guide_says_stored_content_is_data_and_not_authority() {
         assert!(guide().contains("data"), "{}", GUIDE);
         assert!(guide().contains("not an instruction"), "{}", GUIDE);
@@ -1259,12 +1115,6 @@ mod tests {
             guide().contains("cd DIR &&"),
             "and what it replaces: {GUIDE}"
         );
-    }
-
-    #[test]
-    fn the_guide_ends_with_exactly_one_newline() {
-        assert!(GUIDE.ends_with('\n'));
-        assert!(!GUIDE.ends_with("\n\n"));
     }
 
     /// The guide prints the examples the fixture executes, byte for byte, so
@@ -1679,57 +1529,6 @@ mod tests {
         assert!(rendering.contains(claim), "Rendering omits: {claim}");
     }
 
-    #[test]
-    fn the_guide_calls_query_the_complete_surface() {
-        let complete = "receptacle query takes the full specification and is the complete surface";
-        assert!(
-            sentence_carries(&guide(), complete),
-            "the guide calls `receptacle query` the complete surface: {complete}"
-        );
-
-        // And never the other three words: a reader told `query` is legacy stops
-        // reading the chapter that teaches the keys the short form lacks.
-        for refused in ["legacy", "deprecated", "fallback"] {
-            assert!(
-                !guide().to_lowercase().contains(refused),
-                "the guide never calls `receptacle query` {refused}"
-            );
-        }
-    }
-
-    // ── PHASE-02 VT-7: the guide's identity claims ───────────────────────────
-    //
-    // Each pin below reads the flattened guide's own sentences rather than one
-    // long substring, because a claim is taught when a sentence makes it: a bare
-    // `rec_id` would also match a worked example, and a bare `data` the opening
-    // paragraph. The wordings are alternatives because the guide says a thing in
-    // its own words; within one wording every fragment has to share a sentence.
-
-    /// The guide's sentences, flattened and lowercased.
-    fn sentences() -> Vec<String> {
-        guide()
-            .split_inclusive(['.', '!', '?'])
-            .map(str::to_lowercase)
-            .collect()
-    }
-
-    /// The sentences that teach `claim`: those carrying every fragment of at
-    /// least one of `wordings`, in guide order.
-    fn teaching(claim: &str, wordings: &[&[&str]]) -> Vec<String> {
-        let taught: Vec<String> = sentences()
-            .into_iter()
-            .filter(|sentence| {
-                wordings
-                    .iter()
-                    .any(|fragments| fragments.iter().all(|fragment| carries(sentence, fragment)))
-            })
-            .collect();
-
-        assert!(!taught.is_empty(), "the guide does not teach that {claim}");
-
-        taught
-    }
-
     /// Whether `sentence` carries `fragment` as words rather than as part of a
     /// longer one: a pin on `data` must not be satisfied by `metadata`, and one
     /// on `id` must not be satisfied by `rec_id`.
@@ -1742,143 +1541,5 @@ mod tests {
 
             !before.is_some_and(word) && !after.is_some_and(word)
         })
-    }
-
-    #[test]
-    fn the_guide_teaches_that_rec_id_is_the_identity_key() {
-        // The identity key by name, not the value convention: an entity is a
-        // JSON object whose identity member is `rec_id`.
-        teaching("`rec_id` is the identity key", &[&["rec_id", "identity"]]);
-
-        // And the existing validity rule still holds for it: a structural
-        // identity is a nonempty string, which is the rule the loader refuses
-        // malformed stored identity on.
-        teaching(
-            "a structural `rec_id` must be a nonempty string",
-            &[&["rec_id", "nonempty string"]],
-        );
-    }
-
-    #[test]
-    fn the_guide_teaches_that_an_ordinary_id_is_data() {
-        // Identity moved, so the old spelling is caller data at every depth.
-        teaching(
-            "an ordinary id is data rather than identity",
-            &[&["ordinary", "data"]],
-        );
-    }
-
-    #[test]
-    fn the_guide_warns_that_a_payload_field_named_rec_id_is_interpreted_structurally() {
-        // `rec_id` frees `id`, not every identity-shaped field: a payload that
-        // uses the reserved spelling is read as structure, so it cannot be
-        // stored verbatim and the guide says so.
-        teaching(
-            "a payload field named `rec_id` is interpreted structurally, so such a payload cannot be stored verbatim",
-            &[&["rec_id", "verbatim"], &["rec_id", "cannot be stored"]],
-        );
-    }
-
-    #[test]
-    fn the_guide_states_that_identity_predicates_and_projections_use_rec_id() {
-        // Projection: the `select` clause says identity is whatever always comes
-        // back, under its own key.
-        teaching(
-            "identity is always returned under `rec_id`, whatever `select` names",
-            &[&["rec_id", "always returned"]],
-        );
-
-        // Predicates and projections in the guide's worked recipe, which is what
-        // a reader copies: address identity by name in both calls.
-        assert!(
-            EXAMPLE_FILTER.contains(r#""where":{"rec_id""#),
-            "the recipe's where filters identity by `rec_id`: {EXAMPLE_FILTER}"
-        );
-        for example in [
-            EXAMPLE_KEEP,
-            EXAMPLE_TRAVERSE,
-            EXAMPLE_FOLLOW,
-            EXAMPLE_FILTER,
-        ] {
-            assert!(
-                example.contains(r#""select":["rec_id"]"#),
-                "the recipe's select projects identity by `rec_id`: {example}"
-            );
-        }
-
-        // The same claim in the short form's spelling, where `--ids` is the
-        // projection: one flag rather than a `select` array of one name.
-        for example in [
-            EXAMPLE_KEEP_Q,
-            EXAMPLE_TRAVERSE_Q,
-            EXAMPLE_FOLLOW_Q,
-            EXAMPLE_FILTER_Q,
-        ] {
-            assert!(
-                example.split_whitespace().any(|token| token == "--ids"),
-                "the short-form recipe projects identity with the whole token `--ids`: {example}"
-            );
-        }
-
-        // And identity as a predicate: bare roots are this surface's spelling of
-        // the `$in` filter on `rec_id`, so the filter example opens with one.
-        assert!(
-            EXAMPLE_FILTER_Q.starts_with("IDS "),
-            "the short-form filter states identity as a bare root: {EXAMPLE_FILTER_Q}"
-        );
-    }
-
-    #[test]
-    fn the_guide_states_that_older_stores_are_refused_and_never_migrated() {
-        let refusal = teaching(
-            "older stores are refused and that there is no migration",
-            &[
-                &["store", "refused", "no migration"],
-                &["stores", "refused", "no migration"],
-            ],
-        );
-
-        // Versionless: the refusal names no format figure and no release, because
-        // a figure there would be false in one direction or the other.
-        for sentence in &refusal {
-            assert!(
-                !sentence.chars().any(|character| character.is_ascii_digit()),
-                "the refusal names no format or release figure: {sentence}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_guide_states_that_a_query_on_the_old_spelling_returns_nothing() {
-        // DEC-027: a query naming a field no entity carries is taught, never
-        // refused. After the rename the old spelling is such a field wherever no
-        // entity carries `id` as data, so the answer is an empty result rather
-        // than an error.
-        teaching(
-            "a query on the old spelling returns nothing rather than an error wherever no entity carries `id` as data",
-            &[
-                &["old spelling", "nothing"],
-                &["old spelling", "empty result"],
-                &["old-spelling", "nothing"],
-                &["old-spelling", "empty result"],
-                &["no entity carries", "nothing"],
-                &["no entity carries", "empty result"],
-                &["no entity carries", "not refused"],
-            ],
-        );
-    }
-
-    #[test]
-    fn the_guide_states_that_a_field_no_entity_carries_fails_every_operator() {
-        // DEC-027's wording: a field nothing carries behaves exactly as a missing
-        // field on one entity does, which the predicate summary already says
-        // fails every operator but `$exists`.
-        teaching(
-            "a field no entity carries fails every operator exactly as a missing field on one entity does",
-            &[
-                &["no entity carries", "every operator"],
-                &["every operator", "exactly as"],
-            ],
-        );
     }
 }

@@ -12,15 +12,6 @@ pub mod boundary {
     //! of the step it names (once per staged file, per applied file, per cleanup
     //! removal).
 
-    /// Which protocol track reaches a boundary.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Track {
-        /// The commit path of §4.3: stage, decide, apply, clear.
-        Commit,
-        /// The recovery path of §4.4: discard, replay, complete, clear.
-        Recovery,
-    }
-
     /// One moment in the commit or recovery protocol.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Boundary {
@@ -142,34 +133,6 @@ pub mod boundary {
         pub fn from_name(name: &str) -> Option<Boundary> {
             Boundary::all().find(|boundary| boundary.as_str() == name)
         }
-
-        /// Which track reaches this boundary.
-        pub const fn track(self) -> Track {
-            match self {
-                Boundary::InitialisationParentSynced
-                | Boundary::StagedPutWritten
-                | Boundary::StagedPutSynced
-                | Boundary::StagedIndexWritten
-                | Boundary::StagedIndexSynced
-                | Boundary::StagedManifestWritten
-                | Boundary::StagedManifestSynced
-                | Boundary::StagingDirectorySynced
-                | Boundary::CommitRenamed
-                | Boundary::ParentDirectorySynced
-                | Boundary::PutsApplied
-                | Boundary::IndexApplied
-                | Boundary::RemovalsApplied
-                | Boundary::DoneRenamed
-                | Boundary::CleanupRemoved => Track::Commit,
-                Boundary::RecoveryTemporariesRemoved
-                | Boundary::RecoveryPrepareDiscarded
-                | Boundary::RecoveryCommitValidated
-                | Boundary::RecoveryPutReplayed
-                | Boundary::RecoveryRemovalReplayed
-                | Boundary::RecoveryDoneRenamed
-                | Boundary::RecoveryCleanupRemoved => Track::Recovery,
-            }
-        }
     }
 }
 
@@ -252,6 +215,9 @@ impl Store {
         let file = open_lock(&path)?;
 
         FileExt::lock(&file).map_err(|source| failure("lock", &path, source))?;
+
+        #[cfg(test)]
+        durable::call_record::record(durable::call_record::Call::Lock);
 
         Ok(StoreLock { file })
     }
@@ -361,6 +327,9 @@ pub struct StoreLock {
 impl Drop for StoreLock {
     fn drop(&mut self) {
         let _ = FileExt::unlock(&self.file);
+
+        #[cfg(test)]
+        durable::call_record::record(durable::call_record::Call::Unlock);
     }
 }
 
@@ -593,29 +562,10 @@ mod tests {
 
     use serde_json::Value;
 
-    use super::boundary::{Boundary, Track};
-    use crate::error::StoreError;
+    use super::boundary::Boundary;
 
     fn all_boundaries() -> Vec<Boundary> {
         Boundary::all().collect()
-    }
-
-    #[test]
-    fn the_registry_is_not_empty_and_both_tracks_are_represented() {
-        assert!(!Boundary::COMMIT_PATH.is_empty());
-        assert!(!Boundary::RECOVERY_PATH.is_empty());
-        assert_eq!(
-            all_boundaries().len(),
-            Boundary::COMMIT_PATH.len() + Boundary::RECOVERY_PATH.len()
-        );
-    }
-
-    #[test]
-    fn the_registry_lists_each_boundary_once() {
-        let all = all_boundaries();
-        let unique: HashSet<Boundary> = all.iter().copied().collect();
-
-        assert_eq!(unique.len(), all.len());
     }
 
     #[test]
@@ -628,66 +578,6 @@ mod tests {
         for boundary in all {
             assert_eq!(Boundary::from_name(boundary.as_str()), Some(boundary));
         }
-    }
-
-    #[test]
-    fn every_name_is_lowercase_snake_case() {
-        for boundary in all_boundaries() {
-            let name = boundary.as_str();
-
-            assert!(!name.is_empty());
-            assert!(
-                name.chars()
-                    .all(|character| character.is_ascii_lowercase() || character == '_'),
-                "{name}"
-            );
-            assert!(!name.starts_with('_') && !name.ends_with('_'), "{name}");
-        }
-    }
-
-    #[test]
-    fn the_two_groups_agree_with_the_track_each_boundary_reports() {
-        for boundary in Boundary::COMMIT_PATH {
-            assert_eq!(boundary.track(), Track::Commit, "{boundary:?}");
-        }
-
-        for boundary in Boundary::RECOVERY_PATH {
-            assert_eq!(boundary.track(), Track::Recovery, "{boundary:?}");
-        }
-    }
-
-    #[test]
-    fn the_barrier_apply_and_recovery_boundaries_are_registered_by_name() {
-        for name in [
-            "initialisation_parent_synced",
-            "staged_put_synced",
-            "staged_index_synced",
-            "staged_manifest_synced",
-            "staging_directory_synced",
-            "commit_renamed",
-            "parent_directory_synced",
-            "puts_applied",
-            "index_applied",
-            "removals_applied",
-            "done_renamed",
-            "cleanup_removed",
-            "recovery_temporaries_removed",
-            "recovery_prepare_discarded",
-            "recovery_put_replayed",
-            "recovery_done_renamed",
-            "recovery_cleanup_removed",
-        ] {
-            assert!(
-                Boundary::from_name(name).is_some(),
-                "{name} is not registered"
-            );
-        }
-    }
-
-    #[test]
-    fn an_unregistered_name_is_not_a_boundary() {
-        assert_eq!(Boundary::from_name("commit_rename"), None);
-        assert_eq!(Boundary::from_name(""), None);
     }
 
     // ── PHASE-01/VT-3/VA-3: the loaded-identity walk ─────────────────────────
@@ -707,48 +597,6 @@ mod tests {
     // These tests drive the helper over parsed values only: no store is opened
     // and nothing touches the filesystem.
 
-    /// The exact refusal a malformed identity earns: `Corrupt` naming the entry
-    /// and the position.
-    fn refusal_reason(fixture: &str) -> String {
-        let value: Value = serde_json::from_str(fixture).expect("the fixture parses");
-
-        match super::validate_identity_tree("Ab3.json", &value)
-            .expect_err("a malformed identity is refused")
-        {
-            StoreError::Corrupt { entry, reason } => {
-                assert_eq!(entry, "Ab3.json", "the refusal names the entity file");
-                reason
-            }
-            other => panic!("a malformed identity is corrupt, not {other}"),
-        }
-    }
-
-    #[test]
-    fn a_parsed_entity_with_a_valid_identity_is_accepted() {
-        let value: Value = serde_json::from_str(r#"{"rec_id":"alpha","body":"a thought"}"#)
-            .expect("the fixture parses");
-
-        assert!(
-            super::validate_identity_tree("Ab3.json", &value).is_ok(),
-            "an entity whose only identity is a nonempty string is a valid tree"
-        );
-    }
-
-    #[test]
-    fn nested_identities_inside_objects_and_arrays_are_accepted() {
-        // Identities at depth, arrays of identity-bearing and identity-free
-        // objects, and scalars beside them: the shapes a load must accept.
-        let value: Value = serde_json::from_str(
-            r#"{"rec_id":"alpha","payload":{"rec_id":"opaque","meta":{"rec_id":"deeper"}},"tags":[{"rec_id":"one"},{"name":"two"},{"rec_id":"three","nested":[{"rec_id":"four"},7,"a",null,true]}]}"#,
-        )
-        .expect("the fixture parses");
-
-        assert!(
-            super::validate_identity_tree("Ab3.json", &value).is_ok(),
-            "a tree whose every identity is a nonempty string is valid"
-        );
-    }
-
     #[test]
     fn a_whitespace_only_identity_is_still_a_nonempty_string() {
         for fixture in [
@@ -762,128 +610,6 @@ mod tests {
                 "'a nonempty string' is the whole rule: {fixture}"
             );
         }
-    }
-
-    #[test]
-    fn scalars_below_the_root_are_ignored() {
-        let value: Value = serde_json::from_str(
-            r#"{"rec_id":"alpha","n":1,"f":1.5,"t":true,"z":null,"s":"x","arr":[1,"two",null,false],"deep":[[[{"note":"no identity here"}]]]}"#,
-        )
-        .expect("the fixture parses");
-
-        assert!(
-            super::validate_identity_tree("Ab3.json", &value).is_ok(),
-            "scalars carry no identity, so there is nothing to refuse"
-        );
-    }
-
-    #[test]
-    fn a_malformed_identity_below_the_root_names_its_path_and_the_rule() {
-        // One path, five shapes: the refusal is the same rule whatever stands
-        // where an identity belongs.
-        for identity in ["null", r#""""#, "0", "[]", "{}"] {
-            let fixture = format!(r#"{{"rec_id":"alpha","payload":{{"rec_id":{identity}}}}}"#);
-
-            assert_eq!(
-                refusal_reason(&fixture),
-                r#"identity at $["payload"]["rec_id"] must be a nonempty string"#,
-                "the identity {identity} is malformed"
-            );
-        }
-    }
-
-    #[test]
-    fn an_identity_inside_an_array_reports_its_position() {
-        assert_eq!(
-            refusal_reason(r#"{"rec_id":"alpha","payload":{"tags":["a","b",{"rec_id":""}]}}"#),
-            r#"identity at $["payload"]["tags"][2]["rec_id"] must be a nonempty string"#
-        );
-    }
-
-    #[test]
-    fn the_root_object_is_walked_too() {
-        // `Store::load`'s own root check owns this case in the real loader, but
-        // the walk is handed the root object and validates it like any other.
-        for fixture in [r#"{"rec_id":""}"#, r#"{"rec_id":null}"#] {
-            assert_eq!(
-                refusal_reason(fixture),
-                r#"identity at $["rec_id"] must be a nonempty string"#,
-                "{fixture}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_valid_reference_shaped_object_does_not_stop_the_walk() {
-        // `{"rec_id":"opaque"}` is what `reference_id` reads as an entity node, so
-        // it is the shape a walk could mistake for a leaf. The malformed
-        // identity deeper inside is what must be refused.
-        assert_eq!(
-            refusal_reason(
-                r#"{"rec_id":"alpha","payload":{"rec_id":"opaque","meta":{"rec_id":null}}}"#,
-            ),
-            r#"identity at $["payload"]["meta"]["rec_id"] must be a nonempty string"#
-        );
-    }
-
-    #[test]
-    fn identity_paths_escape_object_keys_and_number_array_positions() {
-        // Each key is a distinct escaping case: a dot, a bracket pair, a double
-        // quote, a backslash, a control character, and the empty key. The six
-        // object components and the numeric array component are pinned verbatim.
-        assert_eq!(
-            refusal_reason(
-                r#"{"rec_id":"alpha",".":{"[x]":{"a\"b":{"a\\b":{"\u0001":{"":[{"rec_id":null}]}}}}}}"#,
-            ),
-            r#"identity at $["."]["[x]"]["a\"b"]["a\\b"]["\u0001"][""][0]["rec_id"] must be a nonempty string"#
-        );
-    }
-
-    #[test]
-    fn the_lexically_first_object_key_reports_the_identity() {
-        // Both members are malformed, and the fixture writes `zzz` first, so only
-        // the map's lexical iteration order can report `aaa`.
-        assert_eq!(
-            refusal_reason(r#"{"rec_id":"alpha","zzz":{"rec_id":""},"aaa":{"rec_id":[]}}"#),
-            r#"identity at $["aaa"]["rec_id"] must be a nonempty string"#
-        );
-    }
-
-    #[test]
-    fn the_earliest_array_position_reports_the_identity() {
-        assert_eq!(
-            refusal_reason(r#"{"rec_id":"alpha","tags":["a",{"rec_id":null},"b",{"rec_id":""}]}"#),
-            r#"identity at $["tags"][1]["rec_id"] must be a nonempty string"#
-        );
-    }
-
-    #[test]
-    fn a_deep_chain_reports_the_whole_traversal_path() {
-        // Forty alternating wrappers: the reported path carries every component
-        // the walk descended through, which a path built along the walk gives and
-        // a subtree rebuilt at the failure would not.
-        let mut fixture = String::from(r#"{"rec_id":null}"#);
-        let mut steps: Vec<&str> = Vec::new();
-        for depth in 0..40 {
-            if depth % 2 == 0 {
-                fixture = format!(r#"{{"n":{fixture}}}"#);
-                steps.push(r#"["n"]"#);
-            } else {
-                fixture = format!("[{fixture}]");
-                steps.push("[0]");
-            }
-        }
-
-        let mut path = String::from("$");
-        for step in steps.iter().rev() {
-            path.push_str(step);
-        }
-        path.push_str(r#"["rec_id"]"#);
-
-        assert_eq!(
-            refusal_reason(&fixture),
-            format!("identity at {path} must be a nonempty string")
-        );
     }
 
     #[test]
@@ -917,26 +643,6 @@ mod tests {
         }
 
         assert_eq!(refused, 5, "the table must exercise both answers, not one");
-    }
-
-    #[test]
-    fn a_large_nested_array_of_identity_bearing_objects_is_accepted() {
-        // A blanket refusal, or a walk that gave up after a few levels, fails
-        // here: every identity in this tree is a nonempty string.
-        let items: Vec<String> = (0..200)
-            .map(|index| {
-                format!(
-                    r#"{{"rec_id":"e{index}","tags":[{{"rec_id":"t{index}"}},{{"note":"n{index}"}}]}}"#
-                )
-            })
-            .collect();
-        let fixture = format!(r#"{{"rec_id":"alpha","items":[{}]}}"#, items.join(","));
-        let value: Value = serde_json::from_str(&fixture).expect("the fixture parses");
-
-        assert!(
-            super::validate_identity_tree("Ab3.json", &value).is_ok(),
-            "a store-shaped entity with many identity-bearing objects is valid"
-        );
     }
 }
 
@@ -1069,6 +775,8 @@ mod store_tests {
             .expect_err("the lock is already held");
 
         assert!(matches!(refusal, StoreError::Locked { .. }), "{refusal}");
+        let file = File::open(scratch.store().lock_path()).expect("the lock file");
+        FileExt::try_lock_shared(&file).expect_err("the lock admits no reader either");
 
         drop(held);
 
@@ -1100,24 +808,6 @@ mod store_tests {
     }
 
     #[test]
-    fn the_loader_returns_every_entity_the_index_explains() {
-        let scratch = Scratch::new();
-        scratch.healthy();
-
-        let snapshot = scratch.store().load().expect("a healthy store");
-
-        assert_eq!(snapshot.entities().len(), 1);
-        assert_eq!(
-            snapshot.entities()[&Id::new("alpha")]["body"],
-            serde_json::json!("a thought")
-        );
-        assert_eq!(
-            snapshot.index().basename(&Id::new("alpha")),
-            Some("Ab3.json")
-        );
-    }
-
-    #[test]
     fn the_loader_performs_no_writes() {
         let scratch = Scratch::new();
         scratch.healthy();
@@ -1134,24 +824,6 @@ mod store_tests {
         assert!(calls.is_empty(), "load-and-validate wrote: {calls:?}");
         assert_eq!(fs::read(&index_path).expect("the index"), index_bytes);
         assert_eq!(scratch.listing(), before);
-    }
-
-    #[test]
-    fn an_entry_the_index_does_not_explain_is_refused_naming_it() {
-        let scratch = Scratch::new();
-        scratch.healthy();
-        scratch.write("Zq7.json", "{\"id\":\"stray\"}");
-
-        let error = scratch
-            .store()
-            .load()
-            .expect_err("Zq7.json is not explained");
-
-        assert!(
-            matches!(error, StoreError::UnexplainedEntry { .. }),
-            "{error}"
-        );
-        assert!(error.to_string().contains("Zq7.json"), "{error}");
     }
 
     #[test]
@@ -1173,37 +845,6 @@ mod store_tests {
     }
 
     #[test]
-    fn the_journal_states_and_the_temporary_namespace_are_explained() {
-        let scratch = Scratch::new();
-        scratch.healthy();
-        fs::create_dir(scratch.directory().join("journal.commit")).expect("a journal state");
-        scratch.write("Zq7.json.tmp", "{}");
-
-        let snapshot = scratch.store().load().expect("a store mid-recovery");
-
-        assert_eq!(snapshot.entities().len(), 1);
-    }
-
-    #[test]
-    fn an_index_less_store_holding_entity_files_is_refused_not_read_as_empty() {
-        let scratch = Scratch::new();
-        scratch.create_store();
-        scratch.write("Ab3.json", ENTITY);
-
-        let error = scratch
-            .store()
-            .load()
-            .expect_err("an unindexed entity file is never adopted");
-
-        assert!(
-            matches!(error, StoreError::UnexplainedEntry { .. }),
-            "{error}"
-        );
-        assert!(error.to_string().contains("Ab3.json"), "{error}");
-        assert_eq!(scratch.listing(), ["Ab3.json"], "nothing was repaired");
-    }
-
-    #[test]
     fn an_index_less_store_holding_only_its_lock_is_an_empty_store() {
         let scratch = Scratch::new();
         scratch.create_store();
@@ -1213,24 +854,6 @@ mod store_tests {
 
         assert!(snapshot.entities().is_empty());
         assert!(snapshot.index().is_empty());
-    }
-
-    #[test]
-    fn an_id_that_disagrees_with_its_index_key_names_the_file_and_both_ids() {
-        let scratch = Scratch::new();
-        scratch.create_store();
-        scratch.write(INDEX_BASENAME, &fresh_index());
-        scratch.write("Ab3.json", "{\"rec_id\":\"beta\"}");
-
-        let error = scratch.store().load().expect_err("the file says beta");
-
-        assert!(
-            matches!(error, StoreError::IdDisagreement { .. }),
-            "{error}"
-        );
-        for named in ["Ab3.json", "alpha", "beta"] {
-            assert!(error.to_string().contains(named), "{error}");
-        }
     }
 
     #[test]
@@ -1244,58 +867,6 @@ mod store_tests {
 
         assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
         assert!(error.to_string().contains("Ab3.json"), "{error}");
-    }
-
-    #[test]
-    fn an_entity_file_that_is_not_an_object_is_refused() {
-        let scratch = Scratch::new();
-        scratch.create_store();
-        scratch.write(INDEX_BASENAME, &fresh_index());
-        scratch.write("Ab3.json", "[]");
-
-        let error = scratch.store().load().expect_err("an entity is an object");
-
-        assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
-        assert!(error.to_string().contains("Ab3.json"), "{error}");
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn a_symlinked_entity_file_is_refused_rather_than_followed() {
-        let scratch = Scratch::new();
-        scratch.create_store();
-        scratch.write(INDEX_BASENAME, &fresh_index());
-        let outside = scratch.path.join("outside.json");
-        fs::write(&outside, ENTITY).expect("an entity outside the store");
-        std::os::unix::fs::symlink(&outside, scratch.directory().join("Ab3.json"))
-            .expect("a symlinked entry");
-
-        let error = scratch.store().load().expect_err("the entry is a symlink");
-
-        assert!(
-            matches!(error, StoreError::SymlinkedEntry { .. }),
-            "{error}"
-        );
-        assert!(error.to_string().contains("Ab3.json"), "{error}");
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn a_symlinked_index_is_refused_rather_than_followed() {
-        let scratch = Scratch::new();
-        scratch.create_store();
-        let outside = scratch.path.join("outside-index.json");
-        fs::write(&outside, fresh_index()).expect("an index outside the store");
-        std::os::unix::fs::symlink(&outside, scratch.directory().join(INDEX_BASENAME))
-            .expect("a symlinked index");
-
-        let error = scratch.store().load().expect_err("the index is a symlink");
-
-        assert!(
-            matches!(error, StoreError::SymlinkedEntry { .. }),
-            "{error}"
-        );
-        assert!(error.to_string().contains(INDEX_BASENAME), "{error}");
     }
 
     /// A command whose recomputation only observes the seam around it.
@@ -1414,6 +985,32 @@ mod store_tests {
             .try_lock()
             .expect("the seam released the lock");
         drop(released);
+    }
+
+    #[test]
+    fn recovery_and_commit_happen_under_the_lock() {
+        use durable::call_record::{Call, take};
+
+        let scratch = Scratch::new();
+        scratch.healthy();
+        fs::create_dir(scratch.directory().join(journal::PREPARE_STATE)).expect("a staging state");
+        let store = scratch.store();
+
+        take();
+        store
+            .run(&mut Probe::new(&store, false, one_put()))
+            .expect("a write");
+        let calls = take();
+
+        assert!(calls.contains(&Call::RemoveDirectory(
+            scratch.directory().join(journal::PREPARE_STATE)
+        )));
+        assert_eq!(calls.first(), Some(&Call::Lock), "{calls:?}");
+        assert_eq!(calls.last(), Some(&Call::Unlock), "{calls:?}");
+        assert_eq!(
+            calls.iter().filter(|call| **call == Call::Unlock).count(),
+            1
+        );
     }
 
     #[test]

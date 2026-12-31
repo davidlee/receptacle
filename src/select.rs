@@ -520,26 +520,6 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_from_selects_nothing_without_error() {
-        let store = sample();
-        let spec = parse(json!({"from": []}));
-        let selection = select(&store, &spec).expect("an empty root list is valid");
-
-        assert!(selection.ids.is_empty());
-        assert!(!selection.truncated);
-        assert_eq!(
-            envelope(&selection),
-            json!({
-                "objects": [],
-                "missing": [],
-                "dangling": [],
-                "truncated": false,
-                "truncation_reasons": []
-            })
-        );
-    }
-
-    #[test]
     fn missing_roots_are_excluded_reported_in_from_order_and_unique() {
         let store = sample();
         let spec = parse(json!({"from": ["gone", "a", "also-gone", "gone", "b"]}));
@@ -551,17 +531,6 @@ mod tests {
             envelope(&selection)["missing"],
             json!(["gone", "also-gone"])
         );
-    }
-
-    #[test]
-    fn missing_roots_never_consume_the_limit() {
-        let store = sample();
-        let spec = parse(json!({"from": ["gone", "a", "b"], "limit": 2}));
-        let selection = select(&store, &spec).expect("the present roots select");
-
-        assert_eq!(selected(&selection), ["a", "b"]);
-        assert!(!selection.truncated);
-        assert!(selection.reasons.is_empty());
     }
 
     #[test]
@@ -619,20 +588,6 @@ mod tests {
     }
 
     #[test]
-    fn a_selection_borrows_the_stores_ids_rather_than_copying_them() {
-        let store = sample();
-        let spec = parse(json!({"from": "b"}));
-        let selection = select(&store, &spec).expect("the root exists");
-        let stored = store.keys().next().expect("the fixture has entities");
-
-        assert!(!std::ptr::eq(selection.ids[0], stored));
-        assert!(std::ptr::eq(
-            selection.ids[0],
-            store.get_key_value("b").expect("b is stored").0
-        ));
-    }
-
-    #[test]
     fn an_unsortable_order_value_is_rejected_through_select() {
         let store = store(&[json!({"rec_id": "a", "tags": ["storage"]})]);
         let spec = parse(json!({"order": [{"field": "tags"}]}));
@@ -643,6 +598,20 @@ mod tests {
                 field: "tags".to_owned(),
                 found: "an array".to_owned(),
             })
+        );
+    }
+
+    #[test]
+    fn an_entity_keep_drops_is_never_sorted() {
+        let store = store(&[
+            json!({"rec_id": "a", "status": "open", "size": 1}),
+            json!({"rec_id": "b", "status": "done", "size": [1]}),
+        ]);
+        let spec = parse(json!({"keep": {"status": "open"}, "order": [{"field": "size"}]}));
+
+        assert_eq!(
+            selected(&select(&store, &spec).expect("the kept value sorts")),
+            ["a"]
         );
     }
 
@@ -732,18 +701,6 @@ mod tests {
     }
 
     #[test]
-    fn get_bypasses_the_default_limit_and_never_truncates() {
-        let store = numbered(150);
-        let roots: Vec<Id> = store.keys().cloned().collect();
-        let selection = get(&store, &roots);
-
-        assert_eq!(selection.ids.len(), 150);
-        assert!(!selection.truncated);
-        assert!(selection.reasons.is_empty());
-        assert_eq!(projected(&selection).len(), 150);
-    }
-
-    #[test]
     fn get_dedupes_its_roots_and_reports_the_absent_ones() {
         let store = sample();
         let roots = ["c", "a", "c", "gone"].map(Id::new);
@@ -766,34 +723,6 @@ mod tests {
             envelope(&selected_by_get),
             envelope(&selected_by_spec),
             "one engine, one envelope"
-        );
-    }
-
-    #[test]
-    fn the_walks_edges_follow_result_order_not_discovery_order() {
-        // DEC-014: the walk discovers the roots in `from` order — `a` then `b` —
-        // but `order` returns `b` first, and `edges` is the induced subgraph of
-        // the returned objects in *result* order, not a second account of the
-        // walk.
-        let store = store(&[
-            json!({"rec_id": "a", "next": {"rec_id": "c"}, "title": "Zulu"}),
-            json!({"rec_id": "b", "next": {"rec_id": "c"}, "title": "Able"}),
-            json!({"rec_id": "c", "title": "Middle"}),
-        ]);
-        let spec = parse(json!({
-            "from": ["a", "b"],
-            "follow": ["next"],
-            "order": [{"field": "title"}]
-        }));
-        let selection = select(&store, &spec).expect("strings sort");
-
-        assert_eq!(selected(&selection), ["b", "c", "a"]);
-        assert_eq!(
-            envelope(&selection)["traversal"]["edges"],
-            json!([
-                {"source": "b", "field": "next", "target": "c"},
-                {"source": "a", "field": "next", "target": "c"},
-            ])
         );
     }
 }

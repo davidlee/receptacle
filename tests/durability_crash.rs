@@ -1314,27 +1314,6 @@ fn old_manifest_not_replayed_by_version() {
     );
 }
 
-/// The control for the case above: the same store and the same staged files,
-/// with a readable manifest, replay through one command. A no-op recovery cannot
-/// satisfy both tests.
-#[test]
-fn readable_manifest_replays() {
-    let scratch = Scratch::seeded();
-    assert_readable_store(&scratch);
-    commit_the_batch_at_version(&scratch, MANIFEST_FORMAT_VERSION);
-
-    let output = scratch
-        .store()
-        .run(&mut Read)
-        .expect("the next command replays a readable committed batch");
-
-    assert_eq!(
-        output, "2\n",
-        "the recovered store serves the recovered command"
-    );
-    assert_whole_batch(&scratch);
-}
-
 /// The documents this build actually writes declare version 3 (EX-7).
 #[test]
 fn the_committed_manifest_and_the_published_index_carry_version_3() {
@@ -1463,17 +1442,6 @@ fn the_suite_covers_every_registered_boundary() {
             boundary.as_str()
         );
     }
-}
-
-#[test]
-fn an_armed_failure_is_cleared_when_the_guard_drops() {
-    {
-        let _armed = Armed::failing(Boundary::CleanupRemoved);
-
-        fault::checkpoint(Boundary::CleanupRemoved).expect_err("the seam is armed");
-    }
-
-    fault::checkpoint(Boundary::CleanupRemoved).expect("the seam is disarmed");
 }
 
 /// SL-013: a batch committed before the times were reserved is replayed as

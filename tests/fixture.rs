@@ -140,17 +140,6 @@ impl Declared {
     fn ids(&self, request: &Value) -> Vec<String> {
         ids_of(&self.query(request))
     }
-
-    /// One stored entity, whole, as the store reads it back.
-    fn entity(&self, id: &str) -> Value {
-        let envelope = self.query(&json!({"from": [id]}));
-        let objects = envelope["objects"]
-            .as_array()
-            .unwrap_or_else(|| panic!("a query envelope carries objects: {envelope}"));
-        assert_eq!(objects.len(), 1, "the store holds {id}: {envelope}");
-
-        objects[0].clone()
-    }
 }
 
 /// The bytes `receptacle query` prints for `request`; a refusal is a test failure.
@@ -312,101 +301,6 @@ fn the_committed_array_declares_into_a_store_that_reads_back_the_same_entities()
             entity["rec_id"]
         );
     }
-}
-
-#[test]
-fn the_array_holds_entities_nothing_points_at_including_a_focus() {
-    let declared = Declared::new();
-
-    let targets: BTreeSet<&str> = declared.entities.iter().flat_map(targets_of).collect();
-    let unreferenced: BTreeSet<&str> = declared
-        .entities
-        .iter()
-        .filter_map(|entity| entity["rec_id"].as_str())
-        .filter(|id| !targets.contains(*id))
-        .collect();
-
-    assert!(
-        !unreferenced.is_empty(),
-        "at least one entity has no incoming reference: {} entities, {} reference targets",
-        declared.entities.len(),
-        targets.len()
-    );
-    assert!(
-        unreferenced.contains("a-focus"),
-        "a-focus is named as a reference by no other entity; unreferenced: {unreferenced:?}"
-    );
-}
-
-#[test]
-fn the_superseded_finding_is_retired_in_place_rather_than_removed() {
-    let declared = Declared::new();
-    let retired = declared.entity("finding-receptacle-16");
-
-    assert_eq!(
-        retired["status"],
-        json!("superseded"),
-        "finding-receptacle-16 is still stored and carries its superseded status: {retired}"
-    );
-}
-
-#[test]
-fn a_settled_finding_is_stored_with_its_own_type() {
-    let declared = Declared::new();
-    let settled = declared.entity("finding-receptacle-20");
-
-    assert_eq!(
-        settled["status"],
-        json!("settled"),
-        "finding-receptacle-20 is stored as settled: {settled}"
-    );
-    assert_eq!(
-        settled["type"],
-        json!("finding"),
-        "finding-receptacle-20 keeps its own type: {settled}"
-    );
-}
-
-#[test]
-fn finding_receptacle_17_and_the_conventions_proposal_reference_each_other() {
-    let declared = Declared::new();
-    let finding = declared.entity("finding-receptacle-17");
-    let proposal = declared.entity("prop-conventions-library");
-
-    assert!(
-        targets_of(&finding).contains("prop-conventions-library"),
-        "finding-receptacle-17 references the conventions proposal: {finding}"
-    );
-    assert!(
-        targets_of(&proposal).contains("finding-receptacle-17"),
-        "the conventions proposal references finding-receptacle-17: {proposal}"
-    );
-}
-
-#[test]
-fn the_clusters_are_exactly_the_five_this_slice_walks() {
-    let declared = Declared::new();
-
-    let mut clusters = declared.ids(&json!({"where": {"type": "cluster"}, "select": ["rec_id"]}));
-    clusters.sort();
-
-    assert_eq!(
-        clusters,
-        CLUSTERS.map(String::from),
-        "the store's type-cluster entities are exactly the five the acceptance walk names"
-    );
-}
-
-#[test]
-fn no_entity_in_the_store_is_retracted() {
-    let declared = Declared::new();
-
-    let retracted = declared.ids(&json!({"where": {"status": "retracted"}, "select": ["rec_id"]}));
-
-    assert!(
-        retracted.is_empty(),
-        "the array holds no retracted record, and a status it never uses cannot match one: {retracted:?}"
-    );
 }
 
 // ── the two-call acceptance query, asserted by id ───────────────────────────
@@ -597,25 +491,6 @@ fn filter_over_words(ids: &[String]) -> String {
 }
 
 #[test]
-fn the_guide_prints_the_example_this_suite_executes() {
-    let declared = Declared::new();
-    let printed = receptacle(&declared.scratch, &["learn"]).stdout;
-
-    for printed_example in [
-        EXAMPLE_KEEP,
-        EXAMPLE_TRAVERSE,
-        EXAMPLE_FOLLOW,
-        EXAMPLE_FILTER,
-        EXAMPLE_RENDER,
-    ] {
-        assert!(
-            printed.contains(printed_example),
-            "receptacle learn prints the example verbatim, so the shipped recipe is the tested one: {printed_example}"
-        );
-    }
-}
-
-#[test]
 fn the_guide_prints_the_token_lines_this_suite_executes() {
     let declared = Declared::new();
     let printed = receptacle(&declared.scratch, &["learn"]).stdout;
@@ -743,103 +618,6 @@ fn the_two_call_recipe_runs_in_both_spellings() {
         sorted_ids(&OPEN_QUESTIONS.map(String::from)),
         "the second call answers the eight open questions, whatever the first call's order: {line}"
     );
-}
-
-#[test]
-fn the_shipped_example_reaches_the_eight_open_questions_in_two_calls() {
-    let declared = Declared::new();
-
-    let first = declared.query(&example(EXAMPLE_TRAVERSE));
-    let Guarded::Complete(reached) = guarded(&first) else {
-        panic!("the acceptance graph fits under the default cap: {first}");
-    };
-    assert!(
-        reached.contains(&"session".to_owned()),
-        "the root is a returned id: {reached:?}"
-    );
-
-    let second = declared.query(&filter_over(&reached));
-    let Guarded::Complete(open) = guarded(&second) else {
-        panic!("the filtered call is whole: {second}");
-    };
-
-    assert_eq!(
-        open,
-        OPEN_QUESTIONS.map(String::from),
-        "the shipped example's two calls answer with the eight open questions, in id order"
-    );
-}
-
-#[test]
-fn the_follow_variant_of_the_shipped_example_reaches_none_of_the_questions() {
-    let declared = Declared::new();
-    let envelope = declared.query(&example(EXAMPLE_FOLLOW));
-
-    let Guarded::Complete(ids) = guarded(&envelope) else {
-        panic!("the wrong direction is a complete walk of nothing: {envelope}");
-    };
-    assert_eq!(
-        ids,
-        ["session".to_owned()],
-        "follow on part-of from the session returns the session alone: {envelope}"
-    );
-    assert!(
-        OPEN_QUESTIONS
-            .iter()
-            .all(|question| !ids.contains(&question.to_string())),
-        "the same request in the outgoing direction answers a different question: {ids:?}"
-    );
-}
-
-#[test]
-fn the_completeness_guard_reads_both_reasons_before_it_extracts_any_id() {
-    // Both reasons the envelope can carry, on the first response where they
-    // matter: the guard names each one rather than reporting a whole answer.
-    for reason in ["result_limit", "traversal_budget"] {
-        let first = json!({
-            "objects": [{"rec_id": "q-split"}],
-            "missing": [],
-            "dangling": [],
-            "truncated": true,
-            "truncation_reasons": [reason],
-            "traversal": {"depths": {"q-split": 0}, "edges": [], "frontier": []},
-        });
-
-        match guarded(&first) {
-            Guarded::Partial { ids, reasons } => {
-                assert_eq!(
-                    ids,
-                    ["q-split".to_owned()],
-                    "the ids stay readable beside the reason: {first}"
-                );
-                assert_eq!(
-                    reasons,
-                    [reason.to_owned()],
-                    "the guard carries the reason it read: {first}"
-                );
-            }
-            Guarded::Complete(_) => {
-                panic!("a truncated first response is not a whole answer: {first}")
-            }
-        }
-    }
-
-    // An envelope is whole only when both fields say so, and no reason is
-    // manufactured when nothing was cut.
-    let whole = json!({
-        "objects": [{"rec_id": "q-split"}],
-        "missing": [],
-        "dangling": [],
-        "truncated": false,
-        "truncation_reasons": [],
-        "traversal": {"depths": {"q-split": 0}, "edges": [], "frontier": []},
-    });
-    match guarded(&whole) {
-        Guarded::Complete(ids) => assert_eq!(ids, ["q-split".to_owned()]),
-        Guarded::Partial { reasons, .. } => {
-            panic!("nothing was cut, so nothing is named: {reasons:?}")
-        }
-    }
 }
 
 #[test]

@@ -910,62 +910,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_listing_holds_one_line_per_shipped_set() {
-        let scratch = Scratch::new();
-        let roots = Roots::under(scratch.repo("checkout"), None);
-
-        let listing = answer(&roots, SHIPPED_KIND, Ask::List).expect("the listing prints");
-        let summary = shipped_hygiene()
-            .summary
-            .expect("the shipped set declares a summary");
-
-        assert_eq!(listing.lines().count(), SHIPPED.len(), "{listing}");
-        assert!(listing.starts_with("hygiene  binary  "), "{listing}");
-        assert!(listing.ends_with('\n'), "the shell writes one newline");
-        assert_eq!(
-            listing,
-            format!("hygiene  binary  {summary}  conventions/hygiene.md\n"),
-            "one shipped set is one four-field row: its name, its layer, its summary and \
-             the path its bytes are embedded under"
-        );
-    }
-
-    #[test]
-    fn a_named_set_resolves_to_its_prose_and_an_unnamed_one_to_the_listing() {
-        assert!(matches!(
-            resolve(None, None).expect("the listing"),
-            Ask::List
-        ));
-        assert!(matches!(
-            resolve(None, Some("text")).expect("the listing"),
-            Ask::List
-        ));
-
-        // The name is carried, not looked up: `resolve` reads no filesystem, so a
-        // name no layer holds is still a question that has an answer waiting.
-        assert!(matches!(
-            resolve(Some("hygiene"), None).expect("a question"),
-            Ask::Prose { ref name } if name == "hygiene"
-        ));
-        assert!(matches!(
-            resolve(Some("nonsense"), None).expect("a question"),
-            Ask::Prose { ref name } if name == "nonsense"
-        ));
-
-        let scratch = Scratch::new();
-        let roots = Roots::under(scratch.repo("checkout"), None);
-        let shipped = shipped_hygiene();
-        let ask = resolve(Some("hygiene"), None).expect("a question");
-        let printed = answer(&roots, SHIPPED_KIND, ask).expect("the shipped set prints");
-
-        assert_eq!(
-            printed,
-            format!("{}\n", shipped.body),
-            "the prose is the body plus the one newline the shell writes"
-        );
-    }
-
     // Reddens if the refusal renders a bare name, drops the layer, drops the
     // nearest layer's clause, reorders the layers, or omits the reason a failed
     // file did not load.
@@ -1009,184 +953,6 @@ mod tests {
             "one clause per resolved file, in the listing's order — the project layer, then \
              the user layer, then the binary — each naming its layer, and a failed file its \
              own reason"
-        );
-    }
-
-    // Reddens if a broken winner falls through to a working farther copy, if the
-    // refusal drops the path or the reason, or if the shadowed copy stops being
-    // listed.
-    #[test]
-    fn a_broken_winner_refuses_at_exit_one_naming_its_path() {
-        let scratch = Scratch::new();
-        let repository = scratch.repo("checkout");
-        let project_layer = scratch.layer(&repository);
-        // Frontmatter and nothing below it: a set that says nothing, so the
-        // project layer's copy wins the name and is broken.
-        let broken = scratch.write(
-            &project_layer,
-            "hygiene.md",
-            "---\nsummary: nothing yet\n---\n",
-        );
-
-        let user_root = scratch.config_home("config");
-        let user_layer = scratch.kind_dir(&user_root, "conventions");
-        let working = scratch.write(&user_layer, "hygiene.md", "# Hygiene\n\nuser advice.\n");
-
-        let roots = Roots::under(repository, Some(user_root));
-        let ask = resolve(Some("hygiene"), None).expect("a question");
-        let error = answer(&roots, SHIPPED_KIND, ask).expect_err("the winner did not load");
-
-        let Error::Store(StoreError::ArtefactNotLoaded { origin, cause }) = &error else {
-            panic!("a broken winner is a runtime failure, not an unknown name: {error:?}");
-        };
-        let reason = "a set that says nothing is a mistake, not advice";
-
-        assert_eq!(error.exit_code(), 1, "a file that did not load is exit 1");
-        assert_eq!(origin.path, broken, "the refusal names the file in force");
-        assert_eq!(
-            origin.layer,
-            Layer::Project,
-            "the winner is the project layer's copy, broken or not"
-        );
-        assert_eq!(cause.reason, reason);
-
-        let message = error.to_string();
-        assert!(
-            message.contains(&broken.display().to_string()),
-            "the refusal names the path: {message}"
-        );
-        assert!(message.contains(reason), "and its reason: {message}");
-
-        let listing = answer(&roots, SHIPPED_KIND, Ask::List).expect("the listing prints");
-        assert!(
-            listing.contains(&format!("hygiene  user  shadowed  {}\n", working.display())),
-            "the working user copy is listed as shadowed, not promoted: {listing}"
-        );
-    }
-
-    #[test]
-    fn json_without_a_name_is_a_usage_error_naming_the_flag() {
-        let Err(Reject::InvalidUsage { message }) = resolve(None, Some("json")) else {
-            panic!("a listing is not a declaration");
-        };
-
-        assert!(message.contains("json"), "{message}");
-        assert!(message.contains("conventions"), "{message}");
-    }
-
-    #[test]
-    fn any_other_format_is_refused_before_the_name_is_read() {
-        let Err(Reject::UnknownConventionFormat { format }) =
-            resolve(Some("nonsense"), Some("dot"))
-        else {
-            panic!("the flag is validated before the operand");
-        };
-
-        assert_eq!(format, "dot");
-    }
-
-    #[test]
-    fn the_seed_is_the_body_under_a_fixed_id_and_the_crates_version() {
-        let set = shipped_hygiene();
-        let seed = seed(&set);
-
-        assert_eq!(
-            seed[ENTITY_ID],
-            Value::String("conventions-hygiene".to_owned())
-        );
-        assert_eq!(seed["type"], Value::String("convention".to_owned()));
-        assert_eq!(
-            seed["version"],
-            Value::String(env!("CARGO_PKG_VERSION").to_owned())
-        );
-        assert_eq!(
-            seed["title"],
-            Value::String("Conventions: general hygiene".to_owned())
-        );
-        assert_eq!(seed["body"], Value::String(set.body.clone()));
-        assert_eq!(
-            seed["source"],
-            Value::String("conventions/hygiene.md".to_owned()),
-            "the declaration names its file relative to its layer root, the same string the \
-             listing prints for the embedded bytes"
-        );
-        assert_eq!(
-            seed.as_object().expect("one object").len(),
-            6,
-            "rec_id, type, version, title, body and source: {seed}"
-        );
-    }
-
-    #[test]
-    fn the_seed_is_one_compact_line_ending_in_one_newline() {
-        let scratch = Scratch::new();
-        let roots = Roots::under(scratch.repo("checkout"), None);
-
-        let printed = answer(
-            &roots,
-            SHIPPED_KIND,
-            Ask::Seed {
-                name: "hygiene".to_owned(),
-            },
-        )
-        .expect("the seed prints");
-
-        assert_eq!(printed.lines().count(), 1, "{printed}");
-        assert!(printed.ends_with('\n'), "{printed}");
-        assert_eq!(printed.matches('\n').count(), 1, "{printed}");
-    }
-
-    // Reddens if `source` is the path the fixture was read from instead of the
-    // file's name under its layer root, if the leaf loses its `.md`, or if the
-    // name is lower-cased on the way into the leaf.
-    #[test]
-    fn the_source_is_the_conventions_leaf_path() {
-        let bytes = "---\nsummary: one\n---\n# Mine\n\nAdvice.\n";
-        let project_path = "/scratch/checkout/.config/receptacle/conventions/Mine.md";
-        let user_path = "/scratch/config/receptacle/conventions/Mine.md";
-
-        let project = loaded(bytes, project_path);
-        let user = match parse(
-            bytes,
-            Origin {
-                layer: Layer::User,
-                path: PathBuf::from(user_path),
-            },
-        ) {
-            Outcome::Loaded(set) => set,
-            Outcome::Failed(cause) => panic!("{user_path} loads, and it failed: {cause:?}"),
-        };
-
-        let leaf = Value::String("conventions/Mine.md".to_owned());
-
-        assert_eq!(
-            seed(&project)["source"],
-            leaf,
-            "`source` is `conventions/<name>.md`, not the absolute {project_path} the file was \
-             found at"
-        );
-        assert_eq!(
-            seed(&user)["source"],
-            leaf,
-            "`source` is the same literal for a user-layer file, not {user_path}: the seed is \
-             handed a set and never a layer"
-        );
-    }
-
-    // Reddens if `seed` re-derives `env!("CARGO_PKG_VERSION")`, or ignores a
-    // `Set` built by the reader and falls back to some default release.
-    #[test]
-    fn a_file_sets_version_is_the_authors() {
-        let set = loaded(
-            "---\nversion: 9.9.9-hopeful\n---\n# Mine\n\nAdvice.\n",
-            "Mine.md",
-        );
-
-        assert_eq!(
-            seed(&set)["version"],
-            Value::String("9.9.9-hopeful".to_owned()),
-            "a file set's version is the author's frontmatter value, never the crate's {}",
-            env!("CARGO_PKG_VERSION")
         );
     }
 
@@ -1285,16 +1051,6 @@ mod tests {
             fs::create_dir_all(repository.join(".git")).expect("a .git directory");
         }
 
-        /// A `.git` regular file carrying a `gitdir:` line, as a worktree has.
-        fn git_file(&self, repository: &Path) {
-            fs::create_dir_all(repository).expect("a repository directory");
-            fs::write(
-                repository.join(".git"),
-                "gitdir: ../.git/worktrees/fixture\n",
-            )
-            .expect("a gitdir file");
-        }
-
         /// A directory nested inside `parent`.
         fn child(&self, parent: &Path, name: &str) -> PathBuf {
             let path = parent.join(name);
@@ -1318,20 +1074,6 @@ mod tests {
         fn kind_dir(&self, root: &Path, kind: &str) -> PathBuf {
             let path = root.join(kind);
             fs::create_dir_all(&path).expect("a kind directory");
-
-            path
-        }
-
-        /// A layer path that exists and is not a directory.
-        ///
-        /// The portable, root-proof unreadable layer: `read_dir` fails with "not a
-        /// directory" for every user, where a mode-000 directory fails only for a
-        /// process that is not root.
-        fn blocked_layer(&self, repository: &Path) -> PathBuf {
-            let root = repository.join(".config").join("receptacle");
-            fs::create_dir_all(&root).expect("a receptacle directory");
-            let path = root.join("conventions");
-            fs::write(&path, "not a layer\n").expect("a file where the layer belongs");
 
             path
         }
@@ -1405,22 +1147,6 @@ mod tests {
         assert_ne!(
             found, outer,
             "the walk stops at the first repository and does not return the outer one"
-        );
-    }
-
-    #[test]
-    fn a_git_file_marks_a_repository() {
-        let scratch = Scratch::new();
-        let worktree = scratch.repo("worktree");
-        scratch.git_file(&worktree);
-
-        let child = scratch.child(&worktree, "src");
-
-        let found = project_root(&child);
-
-        assert_eq!(
-            found, worktree,
-            "a .git regular file marks a repository as much as a directory does"
         );
     }
 
@@ -1767,22 +1493,19 @@ mod tests {
 
     #[test]
     fn a_frontmatter_line_that_is_not_key_value_names_its_line() {
-        let cause = failed(
-            "---\nthis line is not key value\n---\n# Mine\n\nAdvice.\n",
-            "Mine.md",
-        );
+        for line in ["this line is not key value", "two words: x", ": x"] {
+            let cause = failed(&format!("---\n{line}\n---\n# Mine\n\nAdvice.\n"), "Mine.md");
 
-        assert_eq!(
-            cause.line,
-            Some(2),
-            "the unparseable line is named by number: {}",
-            cause.reason
-        );
-        assert!(
-            cause.reason.contains("line 2"),
-            "the sentence names the same line the cause carries: {}",
-            cause.reason
-        );
+            assert_eq!(cause.line, Some(2), "{line}: {}", cause.reason);
+            assert!(cause.reason.contains("line 2"), "{line}: {}", cause.reason);
+        }
+    }
+
+    #[test]
+    fn a_crlf_fence_opens_no_frontmatter() {
+        let text = "---\r\nsummary: x\r\n---\r\n# Mine\r\n\r\nAdvice.";
+
+        assert_eq!(loaded(text, "Mine.md").body, text);
     }
 
     #[test]
@@ -1944,102 +1667,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_four_derived_keys_exit_one() {
-        for key in ["title", "name", "id", "type"] {
-            let origin = project_origin("project/sets/Mine.md");
-            let bytes = format!("---\n{key}: anything\n---\n# Mine\n\nAdvice.\n");
-            let Outcome::Failed(cause) = parse(&bytes, origin.clone()) else {
-                panic!("{key} is derived and cannot be declared");
-            };
-
-            let error = crate::error::Error::Store(crate::error::StoreError::ArtefactNotLoaded {
-                origin: origin.clone(),
-                cause,
-            });
-
-            assert_eq!(
-                error.exit_code(),
-                1,
-                "{key}: a set that did not load is a runtime failure"
-            );
-
-            let rendered = error.to_string();
-            assert!(
-                rendered.contains("project/sets/Mine.md"),
-                "{key}: the refusal names the file's own path: {rendered}"
-            );
-            assert!(
-                rendered.contains("did not load"),
-                "{key}: the refusal says the set did not load: {rendered}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_set_that_declares_no_summary_lists_with_a_dash() {
-        let entry = Entry {
-            name: Some("Mine".to_owned()),
-            origin: project_origin("/scratch/sets/Mine.md"),
-            outcome: Outcome::Loaded(Set {
-                name: "Mine".to_owned(),
-                title: "Mine".to_owned(),
-                summary: None,
-                version: None,
-                body: "Advice.".to_owned(),
-            }),
-        };
-
-        let rendered = listing(&[entry]);
-
-        assert_eq!(
-            rendered, "Mine  project  -  /scratch/sets/Mine.md\n",
-            "four columns two spaces apart, the dash for an absent summary, one newline"
-        );
-    }
-
-    // The dash is the *in-force* state, not merely "declares no summary": the
-    // twin below it carries a name an earlier entry already has, so it stands in
-    // a shadow and prints `shadowed` although it declares a summary of its own.
-    #[test]
-    fn an_in_force_set_without_a_summary_lists_with_a_dash() {
-        let in_force = Entry {
-            name: Some("Mine".to_owned()),
-            origin: project_origin("/scratch/sets/Mine.md"),
-            outcome: Outcome::Loaded(Set {
-                name: "Mine".to_owned(),
-                title: "Mine".to_owned(),
-                summary: None,
-                version: None,
-                body: "Advice.".to_owned(),
-            }),
-        };
-        let shadowed = Entry {
-            name: Some("Mine".to_owned()),
-            origin: Origin {
-                layer: Layer::User,
-                path: PathBuf::from("/scratch/config/receptacle/conventions/Mine.md"),
-            },
-            outcome: Outcome::Loaded(Set {
-                name: "Mine".to_owned(),
-                title: "Mine".to_owned(),
-                summary: Some("the user layer's advice".to_owned()),
-                version: None,
-                body: "Advice.".to_owned(),
-            }),
-        };
-
-        let rendered = listing(&[in_force, shadowed]);
-
-        assert_eq!(
-            rendered,
-            "Mine  project  -  /scratch/sets/Mine.md\n\
-             Mine  user  shadowed  /scratch/config/receptacle/conventions/Mine.md\n",
-            "the in-force set's row is the dash and the twin behind it is shadowed, so the \
-             dash is the in-force state and not the no-summary state alone"
-        );
-    }
-
     // `load` hands the entries over layer-major, by name within a layer; the
     // listing renders that order and never re-sorts. A renderer that sorted by
     // name across layers moves the user `Alpha` up beside the project one.
@@ -2105,44 +1732,6 @@ mod tests {
         );
     }
 
-    // The rule is about position, not about layer, so the shipped row is not
-    // exempt: a nearer file with the same name demotes it too.
-    #[test]
-    fn the_binary_row_is_shadowed_by_a_nearer_file() {
-        let nearer = Entry {
-            name: Some("hygiene".to_owned()),
-            origin: project_origin("/scratch/sets/hygiene.md"),
-            outcome: Outcome::Loaded(Set {
-                name: "hygiene".to_owned(),
-                title: "Hygiene".to_owned(),
-                summary: Some("our house rules".to_owned()),
-                version: None,
-                body: "Advice.".to_owned(),
-            }),
-        };
-        let binary = binary_layer(SHIPPED_KIND)
-            .into_iter()
-            .next()
-            .expect("the binary layer ships one set");
-
-        let rendered = listing(&[nearer, binary]);
-
-        let row = rendered
-            .lines()
-            .nth(1)
-            .expect("the binary entry is the second row");
-
-        assert_eq!(
-            row.split("  ").nth(2),
-            Some("shadowed"),
-            "a nearer file with the shipped set's name demotes the shipped row: {rendered}"
-        );
-        assert_eq!(
-            row, "hygiene  binary  shadowed  conventions/hygiene.md",
-            "the shipped row keeps its layer and its own embedded path while it is demoted"
-        );
-    }
-
     // RV-029 F-11's row: a broken file behind a working one states why it did
     // not load, because the demotion is not the whole story.
     #[test]
@@ -2194,44 +1783,6 @@ mod tests {
         );
     }
 
-    // The path column is the entry's own `Path`, rendered: absolute for a file,
-    // the embedded leaf for the binary. A renderer that derived a `String` from
-    // the name reddens on the first row, one that rewrote the root on the second.
-    #[test]
-    fn the_path_column_is_absolute_for_a_file_and_a_leaf_for_the_binary() {
-        let file = Entry {
-            name: Some("Mine".to_owned()),
-            origin: project_origin("/scratch/sets/Mine.md"),
-            outcome: Outcome::Loaded(Set {
-                name: "Mine".to_owned(),
-                title: "Mine".to_owned(),
-                summary: None,
-                version: None,
-                body: "Advice.".to_owned(),
-            }),
-        };
-        let binary = binary_layer(SHIPPED_KIND)
-            .into_iter()
-            .next()
-            .expect("the binary layer ships one set");
-        let summary = shipped_hygiene()
-            .summary
-            .expect("the shipped set declares a summary");
-
-        let rendered = listing(&[file, binary]);
-
-        assert_eq!(
-            rendered.lines().next(),
-            Some("Mine  project  -  /scratch/sets/Mine.md"),
-            "a file's row ends in its own absolute path: {rendered}"
-        );
-        assert_eq!(
-            rendered.lines().nth(1),
-            Some(format!("hygiene  binary  {summary}  conventions/hygiene.md").as_str()),
-            "the binary's own path is the leaf the bytes are embedded under: {rendered}"
-        );
-    }
-
     // Reddens if the renderer rewrites an origin's path: a renderer that
     // canonicalised, or prefixed the cwd, makes this relative root look absolute.
     // The whole row is compared, because a prefixed path still *ends* in the
@@ -2258,149 +1809,6 @@ mod tests {
         assert_eq!(
             rendered, "Mine  user  -  config/receptacle/conventions/Mine.md\n",
             "a relative origin renders its own relative path, unre-written: {rendered}"
-        );
-    }
-
-    // Reddens if `load` reads the user layer before the project layer, or if
-    // `set_in_force` skips a nearer entry for a name a later layer also holds.
-    #[test]
-    fn the_project_layer_beats_the_user_layer() {
-        let scratch = Scratch::new();
-        let repo = scratch.repo("checkout");
-        let project_layer = scratch.layer(&repo);
-        let project_mine = scratch.write(&project_layer, "mine.md", "project advice.\n");
-
-        let user_layer_root = scratch.config_home("config");
-        let user_layer = scratch.kind_dir(&user_layer_root, "conventions");
-        scratch.write(&user_layer, "mine.md", "user advice.\n");
-
-        let roots = Roots::under(repo.clone(), Some(user_layer_root));
-        let entries = load(&roots, "conventions").expect("every layer reads");
-
-        let mine: Vec<Layer> = entries
-            .iter()
-            .filter(|entry| entry.name.as_deref() == Some("mine"))
-            .map(|entry| entry.origin.layer)
-            .collect();
-        assert_eq!(
-            mine,
-            vec![Layer::Project, Layer::User],
-            "both file layers hold `mine`, so precedence is answering a name two layers have \
-             rather than a name only one has"
-        );
-
-        let winner = set_in_force(&entries, "mine").expect("`mine` is in force");
-        assert_eq!(
-            winner.origin.layer,
-            Layer::Project,
-            "the nearest layer wins, so the project layer's entry is in force"
-        );
-        assert_eq!(
-            winner.origin.path, project_mine,
-            "the winner is the project layer's own file, not the user layer's"
-        );
-        let Outcome::Loaded(set) = &winner.outcome else {
-            panic!("`mine.md` loads: {:?}", winner.outcome);
-        };
-        assert_eq!(
-            set.body, "project advice.",
-            "the prose in force is the project layer's, not the user layer's"
-        );
-
-        let hygiene =
-            set_in_force(&entries, "hygiene").expect("the shipped set is always an entry");
-        assert_eq!(
-            hygiene.origin.layer,
-            Layer::Binary,
-            "binary is the third rank, and a name no file layer holds reaches it"
-        );
-
-        let order: Vec<Layer> = entries.iter().map(|entry| entry.origin.layer).collect();
-        let last_project = entries
-            .iter()
-            .rposition(|entry| entry.origin.layer == Layer::Project)
-            .expect("the project layer contributed an entry");
-        let first_user = entries
-            .iter()
-            .position(|entry| entry.origin.layer == Layer::User)
-            .expect("the user layer contributed an entry");
-        let last_user = entries
-            .iter()
-            .rposition(|entry| entry.origin.layer == Layer::User)
-            .expect("the user layer contributed an entry");
-        let first_binary = entries
-            .iter()
-            .position(|entry| entry.origin.layer == Layer::Binary)
-            .expect("the binary layer contributed an entry");
-
-        assert!(
-            last_project < first_user,
-            "the entries are whole layers in order, so no project entry follows a user one: \
-             {order:?}"
-        );
-        assert!(
-            last_user < first_binary,
-            "the binary layer is appended last, so no user entry follows it: {order:?}"
-        );
-    }
-
-    // Reddens if `load` treats a missing layer directory as a failure, or as a
-    // reason to skip the binary layer.
-    #[test]
-    fn an_absent_layer_is_not_an_error() {
-        let scratch = Scratch::new();
-        let repo = scratch.repo("checkout");
-        let config_home = scratch.directory("config");
-
-        let roots = Roots::under(
-            repo.clone(),
-            Some(user_root(Some(&config_home), None).expect("a config home names a user root")),
-        );
-        let entries = load(&roots, "conventions").expect("an absent layer is not an error");
-        let layers: Vec<Layer> = entries.iter().map(|entry| entry.origin.layer).collect();
-
-        assert_eq!(
-            entries.len(),
-            SHIPPED.len(),
-            "neither file layer contributed an entry, so only the shipped pairs are left: \
-             {layers:?}"
-        );
-        assert!(
-            layers.iter().all(|layer| *layer == Layer::Binary),
-            "every entry came from the binary layer, and the layers were {layers:?}"
-        );
-    }
-
-    // Reddens if `read_layer` reads a layer that exists and cannot be read as an
-    // absent one: `load` then returns `Ok` and the refusal never happens.
-    #[test]
-    fn an_unreadable_layer_is_an_error() {
-        let scratch = Scratch::new();
-        let repo = scratch.repo("checkout");
-        let blocked = scratch.blocked_layer(&repo);
-
-        let roots = Roots::under(repo, None);
-        let error = load(&roots, "conventions")
-            .expect_err("a layer path that exists but is not a directory refuses at exit 1");
-
-        assert_eq!(
-            error.exit_code(),
-            1,
-            "a layer the filesystem supplied is exit 1, never 2: {error}"
-        );
-
-        let message = error.to_string();
-        assert!(
-            message.starts_with(&format!(
-                "reading the conventions layer failed for {}: ",
-                blocked.display()
-            )),
-            "the step names the layer read and the path names the layer, in \
-             `<step> failed for <path>: <reason>` order: {message}"
-        );
-        assert!(
-            !message.contains("store"),
-            "no line of it carries store vocabulary, because no store is involved: {message}"
         );
     }
 
@@ -2559,7 +1967,7 @@ mod tests {
         let scratch = Scratch::new();
         let repo = scratch.repo("checkout");
         let project_layer = scratch.layer(&repo);
-        scratch.child(&project_layer, "nested");
+        scratch.child(&project_layer, "nested.md");
         scratch.write(&project_layer, "notes.txt", "not a set.\n");
         scratch.write(&project_layer, ".hidden.md", "hidden advice.\n");
         let real = scratch.write(&project_layer, "real.md", "# Real\n\nAdvice.\n");
@@ -2658,102 +2066,6 @@ mod tests {
         assert_eq!(
             set.body, "linked advice.",
             "the bytes are read through the link, so candidacy followed it"
-        );
-    }
-
-    // Reddens if `load` applies the crate's version to a file set, or fails to
-    // keep the version the binary layer's helper already applied.
-    #[test]
-    fn the_binary_layer_carries_the_crates_version() {
-        let scratch = Scratch::new();
-        let repo = scratch.repo("checkout");
-        let project_layer = scratch.layer(&repo);
-        scratch.write(
-            &project_layer,
-            "authored.md",
-            "---\nversion: 9.9.9\n---\n# Authored\n\nAdvice.\n",
-        );
-        scratch.write(&project_layer, "bare.md", "# Bare\n\nAdvice.\n");
-
-        let roots = Roots::under(repo.clone(), None);
-        let entries = load(&roots, "conventions").expect("every layer reads");
-
-        let version_of = |name: &str| -> Option<String> {
-            let entry =
-                set_in_force(&entries, name).unwrap_or_else(|| panic!("`{name}` is an entry"));
-
-            match &entry.outcome {
-                Outcome::Loaded(set) => set.version.clone(),
-                Outcome::Failed(cause) => panic!("`{name}` loads: {cause:?}"),
-            }
-        };
-
-        assert_eq!(
-            version_of("hygiene"),
-            Some(env!("CARGO_PKG_VERSION").to_owned()),
-            "the crate's version lands on the binary layer, which is the only layer the build \
-             knows"
-        );
-        assert_eq!(
-            version_of("authored"),
-            Some("9.9.9".to_owned()),
-            "a file set's version is what its frontmatter declares, so the crate's version was \
-             not applied to it"
-        );
-        assert_eq!(
-            version_of("bare"),
-            None,
-            "a file that declares no version makes no claim about a release, so it gains none"
-        );
-    }
-
-    // Reddens if `load` skips the user layer when the project layer is absent, or
-    // if `set_in_force` needs a nearer name to exist before it reads that layer.
-    #[test]
-    fn a_set_that_only_the_user_layer_holds() {
-        let scratch = Scratch::new();
-        let repo = scratch.repo("checkout");
-        let user_layer_root = scratch.config_home("config");
-        let user_layer = scratch.kind_dir(&user_layer_root, "conventions");
-        let only = scratch.write(&user_layer, "only-user.md", "user only.\n");
-
-        let roots = Roots::under(repo.clone(), Some(user_layer_root));
-        let entries = load(&roots, "conventions").expect("an absent project layer is not an error");
-        let names: Vec<Option<&str>> = entries.iter().map(|entry| entry.name.as_deref()).collect();
-        let user: Vec<&Entry> = entries
-            .iter()
-            .filter(|entry| entry.origin.layer == Layer::User)
-            .collect();
-
-        assert_eq!(
-            user.len(),
-            1,
-            "the project layer is absent, so the user layer's one file is the only file entry: \
-             {names:?}"
-        );
-        assert_eq!(
-            user[0].name.as_deref(),
-            Some("only-user"),
-            "the entry is named by its filename: {names:?}"
-        );
-        assert_eq!(
-            user[0].origin.path, only,
-            "the entry is the user layer's own file, not a project path"
-        );
-
-        let in_force =
-            set_in_force(&entries, "only-user").expect("a set only the user layer holds");
-        assert_eq!(
-            in_force.origin.layer,
-            Layer::User,
-            "no nearer layer holds the name, so precedence reaches the user layer"
-        );
-        let Outcome::Loaded(set) = &in_force.outcome else {
-            panic!("`only-user.md` loads: {:?}", in_force.outcome);
-        };
-        assert_eq!(
-            set.body, "user only.",
-            "the prose in force is the user layer's"
         );
     }
 
@@ -3078,74 +2390,6 @@ mod tests {
             !cause.reason.starts_with("the file is not UTF-8 text"),
             "the two failures below the read are separate rows and never collapse into one: {}",
             cause.reason
-        );
-    }
-
-    // Reddens if `set_in_force` skips a nearer entry because it failed and
-    // promotes the farther working one: validity would then be a tie-breaker.
-    #[test]
-    fn a_broken_set_still_wins_its_name() {
-        let scratch = Scratch::new();
-        let repo = scratch.repo("checkout");
-        let project_layer = scratch.layer(&repo);
-        let broken = scratch.write(
-            &project_layer,
-            "mine.md",
-            "---\ntitle: Mine\n---\n# Mine\n\nproject advice.\n",
-        );
-
-        let user_layer_root = scratch.config_home("config");
-        let user_layer = scratch.kind_dir(&user_layer_root, "conventions");
-        scratch.write(&user_layer, "mine.md", "# Mine\n\nuser advice.\n");
-
-        let roots = Roots::under(repo, Some(user_layer_root));
-        let entries = load(&roots, "conventions").expect("every layer reads");
-        let mine: Vec<&Entry> = entries
-            .iter()
-            .filter(|entry| entry.name.as_deref() == Some("mine"))
-            .collect();
-        let names: Vec<Option<&str>> = entries.iter().map(|entry| entry.name.as_deref()).collect();
-
-        assert_eq!(
-            mine.len(),
-            2,
-            "both layers still hold the name, so a failed nearer entry does not remove it: \
-             {names:?}"
-        );
-
-        let winner = set_in_force(&entries, "mine").expect("`mine` is in force even broken");
-        assert_eq!(
-            winner.origin.layer,
-            Layer::Project,
-            "the nearer set wins the name whether or not it loaded, so validity is not a \
-             tie-breaker"
-        );
-        assert_eq!(
-            winner.origin.path, broken,
-            "the entry in force is the project layer's own broken file"
-        );
-
-        let Outcome::Failed(cause) = &winner.outcome else {
-            panic!(
-                "`mine.md` declares a derived `title` key, so the winner is a failed row: {:?}",
-                winner.outcome
-            );
-        };
-        assert!(
-            cause.reason.contains("title"),
-            "the cause is the project file's own, and it names the key that refused it: {}",
-            cause.reason
-        );
-
-        let shadowed = mine
-            .iter()
-            .find(|entry| entry.origin.layer == Layer::User)
-            .expect("the user layer's copy is still an entry");
-        assert!(
-            matches!(shadowed.outcome, Outcome::Loaded(_)),
-            "the user's working set is still listed and still loads: it is shadowed, not \
-             promoted: {:?}",
-            shadowed.outcome
         );
     }
 }

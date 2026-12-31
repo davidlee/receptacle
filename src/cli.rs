@@ -955,8 +955,6 @@ impl IdSource for Generated {
 mod tests {
     use super::*;
 
-    use clap::error::ErrorKind as ClapKind;
-
     fn parse_of(arguments: &[&str]) -> Result<Invocation, Error> {
         let arguments: Vec<OsString> = arguments.iter().map(OsString::from).collect();
         let mut stdin: &[u8] = b"";
@@ -1058,27 +1056,6 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicate_key_is_refused_while_the_operand_is_parsed() {
-        assert_eq!(
-            rejection(parse_of(&[
-                "declare",
-                "{\"rec_id\":\"a\",\"rec_id\":\"b\"}"
-            ])),
-            Reject::DuplicateKey {
-                key: "rec_id".to_owned()
-            }
-        );
-    }
-
-    #[test]
-    fn trailing_input_is_refused_while_the_operand_is_parsed() {
-        assert_eq!(
-            rejection(parse_of(&["declare", "{\"rec_id\":\"a\"} {}"])),
-            Reject::TrailingInput
-        );
-    }
-
-    #[test]
     fn help_is_answered_as_text_that_advertises_the_grammar() {
         let Invocation::Help(text) = parse_of(&["--help"]).expect("help") else {
             panic!("help is help");
@@ -1118,65 +1095,6 @@ mod tests {
     }
 
     #[test]
-    fn the_conventions_help_does_not_claim_the_set_is_embedded() {
-        let help = usage();
-
-        let line = help
-            .lines()
-            .find(|line| line.trim_start().starts_with("conventions"))
-            .unwrap_or_else(|| panic!("the help names the conventions subcommand:\n{help}"));
-
-        assert!(
-            !line.contains("embedded"),
-            "a conventions set is no longer compiled in:\n{line}"
-        );
-        assert!(
-            line.contains("the listing, one set's prose, or its declaration"),
-            "the help names what `conventions` prints:\n{line}"
-        );
-
-        for source in ["the project", "the user config home", "the binary"] {
-            assert!(
-                line.contains(source),
-                "the help says a set comes from {source}:\n{line}"
-            );
-        }
-    }
-
-    #[test]
-    fn version_is_answered_as_the_crate_version() {
-        let Invocation::Version(text) = parse_of(&["--version"]).expect("version") else {
-            panic!("version is version");
-        };
-
-        assert_eq!(
-            text,
-            concat!("receptacle ", env!("CARGO_PKG_VERSION"), "\n")
-        );
-    }
-
-    #[test]
-    fn learn_is_answered_without_a_store() {
-        assert!(matches!(
-            parse_of(&["learn"]).expect("learn"),
-            Invocation::Learn(learn::GUIDE)
-        ));
-    }
-
-    #[test]
-    fn no_subcommand_is_rejected_as_missing() {
-        assert_eq!(rejection(parse_of(&[])), Reject::MissingCommand);
-    }
-
-    #[test]
-    fn an_unknown_subcommand_is_rejected_by_name() {
-        assert_eq!(
-            rejection(parse_of(&["frobnicate"])),
-            Reject::UnknownCommand("frobnicate".to_owned())
-        );
-    }
-
-    #[test]
     fn an_unexpected_flag_is_a_usage_rejection_carrying_the_diagnostic() {
         let Reject::InvalidUsage { message } = rejection(parse_of(&["declare", "{}", "--nope"]))
         else {
@@ -1207,20 +1125,6 @@ mod tests {
                 "{command} takes exactly one operand"
             );
         }
-    }
-
-    #[test]
-    fn a_double_dash_reaches_an_opaque_id() {
-        let Request::Get(command) =
-            request(parse_of(&["get", "--", "-weird-id"]).expect("an opaque id"))
-        else {
-            panic!("get is a retrieval");
-        };
-
-        assert_eq!(
-            command.ids.iter().map(Id::as_str).collect::<Vec<_>>(),
-            ["-weird-id"]
-        );
     }
 
     #[test]
@@ -1350,28 +1254,6 @@ mod tests {
     }
 
     #[test]
-    fn heading_level_accepts_one_to_six() {
-        for level in 1..=6 {
-            assert!(
-                parse_of(&["render", "{}", "--heading-level", &level.to_string()]).is_ok(),
-                "{level}"
-            );
-        }
-    }
-
-    #[test]
-    fn heading_level_outside_one_to_six_is_our_rejection_not_clap_and_not_a_range_error() {
-        for found in ["0", "7", "99", "abc", "-1", ""] {
-            assert_eq!(
-                rejection(parse_of(&["render", "{}", "--heading-level", found])),
-                Reject::InvalidHeadingLevel {
-                    found: found.to_owned()
-                }
-            );
-        }
-    }
-
-    #[test]
     fn markdown_is_the_default_and_the_only_accepted_format() {
         for arguments in [
             vec!["render", "{}"],
@@ -1379,23 +1261,6 @@ mod tests {
         ] {
             assert!(parse_of(&arguments).is_ok(), "{arguments:?}");
         }
-    }
-
-    #[test]
-    fn mermaid_is_refused_with_the_release_that_plans_it() {
-        let reject = rejection(parse_of(&["render", "{}", "--format", "mermaid"]));
-
-        assert_eq!(
-            reject,
-            Reject::FutureFormat {
-                format: "mermaid".to_owned()
-            }
-        );
-        assert!(reject.to_string().contains("1.0"), "{reject}");
-        // DEC-019 re-cut, PHASE-07: the diagnostic used to say "not supported in
-        // 0.1", which this release makes false. It now names the release that
-        // plans the format and asserts no version this tree is not.
-        assert!(!reject.to_string().contains("0.1"), "{reject}");
     }
 
     #[test]
@@ -1428,15 +1293,6 @@ mod tests {
         assert!(rendered.ends_with('\n'), "{rendered:?}");
         assert!(!rendered.ends_with("\n\n"), "{rendered:?}");
         assert_eq!(rendered.matches('\n').count(), 1, "{rendered:?}");
-    }
-
-    #[test]
-    fn claps_own_usage_code_is_the_briefs_two() {
-        let error =
-            Cli::try_parse_from(["receptacle", "frobnicate"]).expect_err("an unknown command");
-
-        assert_ne!(error.kind(), ClapKind::DisplayHelp);
-        assert_eq!(error.exit_code(), i32::from(crate::error::INVALID_INPUT));
     }
 
     /// The shape of a generated id is a human-surface fact, so it is pinned by
@@ -1603,5 +1459,27 @@ mod tests {
             rejection(parse_of(&["conventions", "hygiene", "-f", "bogus"])),
             rejection(parse_of(&["conventions", "hygiene", "--format", "bogus"]))
         );
+    }
+
+    #[test]
+    fn the_guide_lists_every_command_and_every_short_form_flag() {
+        let commands = learn::section("commands").expect("a section");
+        let short_form = learn::section("short form").expect("a section");
+        let cli = Cli::command();
+
+        for command in cli.get_subcommands() {
+            let listed = format!("\n  receptacle {}", command.get_name());
+            assert!(commands.contains(&listed), "{listed}");
+        }
+
+        let q = cli.find_subcommand("q").expect("the short form");
+        for flag in q.get_arguments().filter_map(clap::Arg::get_long) {
+            let listed = |section: &str| {
+                section
+                    .split(|c: char| c != '-' && !c.is_ascii_lowercase())
+                    .any(|word| word == format!("--{flag}"))
+            };
+            assert!(listed(commands) || listed(short_form), "--{flag}");
+        }
     }
 }

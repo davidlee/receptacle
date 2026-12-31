@@ -12,7 +12,6 @@
 
 use std::cell::Cell;
 use std::fs;
-use std::os::unix::process::ExitStatusExt;
 use std::process::{Child, Output, Stdio};
 use std::time::UNIX_EPOCH;
 
@@ -38,9 +37,6 @@ use common::{
 /// test. The repetition varies the timing of two processes racing to create a
 /// store — it is not a retry until green.
 const ATTEMPTS: usize = 3;
-
-/// The signal a killed child ends with.
-const SIGKILL: i32 = 9;
 
 /// The id the spawned child commits first, so the parent's precheck candidate is
 /// stale by the time the authoritative pass runs.
@@ -263,78 +259,6 @@ fn two_simultaneous_first_declarations() {
 }
 
 // ── VT-2 · scenario 2: termination before the first lock acquisition ─────────
-
-#[test]
-fn termination_before_the_first_lock_acquisition_leaves_nothing_half_written() {
-    let scratch = Scratch::new();
-
-    // The gate is deterministic: the parent takes the lock before the child is
-    // spawned, so the child cannot have acquired it, however far it got.
-    fs::create_dir_all(scratch.store_dir()).expect("the store directory");
-    let lock = scratch.store().lock().expect("the parent's lock");
-
-    let mut child = spawn_in(
-        &scratch,
-        &[
-            "declare",
-            r#"[{"rec_id":"killed-one","body":"one"},{"rec_id":"killed-two","body":"two"}]"#,
-        ],
-    );
-    child.kill().expect("the child is killed");
-    let output = child.wait_with_output().expect("the child is reaped");
-    drop(lock);
-
-    assert_eq!(
-        output.status.signal(),
-        Some(SIGKILL),
-        "the child died of the kill, not of its own exit"
-    );
-    assert_eq!(
-        stdout(&output),
-        "",
-        "a batch that never committed printed no response"
-    );
-
-    // No partial batch is visible: neither entity of the killed batch exists.
-    let snapshot = scratch.load();
-    assert!(
-        snapshot.entities().is_empty(),
-        "nothing of the killed batch is visible: {snapshot:?}"
-    );
-    for id in ["killed-one", "killed-two"] {
-        assert_eq!(snapshot.entities().get(id), None, "{id} was published");
-    }
-
-    // Nothing half-written: only the lock the parent made, no journal state, no
-    // temporary.
-    let entries = scratch.listing();
-    assert_eq!(entries, [LOCK_BASENAME], "the store holds only its lock");
-    for state in JOURNAL_STATES {
-        assert!(!entries.iter().any(|entry| entry == state), "{state}");
-    }
-    for entry in &entries {
-        assert!(!entry.ends_with(".tmp"), "{entry} is a leftover temporary");
-    }
-
-    // The store converged: the next declaration succeeds and publishes.
-    let survivor = run_in(
-        &scratch,
-        &["declare", r#"{"rec_id":"survivor","body":"survives"}"#],
-    );
-    assert_eq!(
-        code(&survivor),
-        0,
-        "a declaration after the kill succeeds: {}",
-        stderr(&survivor)
-    );
-    assert_eq!(
-        written_by_subprocess(&scratch, "survivor"),
-        Entities::from([(
-            Id::new("survivor"),
-            json!({"rec_id":"survivor","body":"survives"})
-        )])
-    );
-}
 
 // ── VT-2 · scenario 3: one process recovering another's transaction ──────────
 

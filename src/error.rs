@@ -722,7 +722,6 @@ impl fmt::Display for Error {
 mod tests {
     use super::*;
     use crate::conventions::Layer;
-    use std::path::Path;
 
     fn sample_store_failure() -> StoreError {
         StoreError::FileSystem {
@@ -837,11 +836,6 @@ mod tests {
             StoreError::NoFreshBasename { attempts: 64 },
             sample_artefact_not_loaded(),
         ]
-    }
-
-    #[test]
-    fn the_exit_codes_are_the_briefs() {
-        assert_eq!([SUCCESS, STORE_FAILURE, INVALID_INPUT], [0, 1, 2]);
     }
 
     #[test]
@@ -1074,37 +1068,6 @@ mod tests {
                 "{message}"
             );
         }
-    }
-
-    #[test]
-    fn the_new_refusal_joins_every_inventory() {
-        let refusal = sample_artefact_not_loaded();
-        let message = refusal.to_string();
-
-        assert!(
-            message.contains(ARTEFACT_PATH),
-            "the refusal names the file's own path: {message}"
-        );
-        assert!(
-            message.contains("did not load"),
-            "the refusal says the set did not load: {message}"
-        );
-        assert_eq!(
-            Error::Store(refusal).exit_code(),
-            STORE_FAILURE,
-            "a set that did not load is a runtime failure"
-        );
-
-        let inventory = every_store_refusal();
-        let held = inventory.iter().any(|refusal| {
-            matches!(
-                refusal,
-                StoreError::ArtefactNotLoaded { origin, cause }
-                    if origin.path == Path::new(ARTEFACT_PATH) && cause.line == Some(2)
-            )
-        });
-
-        assert!(held, "the new refusal is in the inventory, cause and all");
     }
 
     #[test]

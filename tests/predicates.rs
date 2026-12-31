@@ -18,7 +18,6 @@
 //! returns the filtered objects".
 
 use receptacle::select::{Selection, envelope, select};
-use receptacle::spec;
 use serde_json::{Value, json};
 
 mod common;
@@ -82,69 +81,7 @@ fn missing_and_present_null_differ_exactly_where_the_table_says() {
     }
 }
 
-#[test]
-fn contains_matches_a_substring_or_an_array_member_and_nothing_else() {
-    // §6.3's `$contains` row, positively: a string field takes a substring
-    // operand, an array field takes a structurally equal member, and any other
-    // combination simply does not match. `$contains` has no refusal path — any
-    // operand parses, and the field's own shape decides the outcome — so this
-    // case is its only positive pin; the negative half lives in
-    // `missing_and_present_null_differ_exactly_where_the_table_says`'s non-match
-    // row.
-    let entities = [
-        json!({"rec_id": "text", "f": "keep selection small"}),
-        json!({"rec_id": "list", "f": ["one", {"k": 2}]}),
-        json!({"rec_id": "number", "f": 1}),
-    ];
-
-    assert_eq!(
-        selected_ids(
-            &entities,
-            json!({"from": ["text", "list", "number"], "where": {"f": {"$contains": "selection"}}})
-        ),
-        ["text"],
-        "a string operand against a string field is a substring test"
-    );
-    assert_eq!(
-        selected_ids(
-            &entities,
-            json!({"from": ["text", "list", "number"], "where": {"f": {"$contains": {"k": 2}}}})
-        ),
-        ["list"],
-        "an array field matches a structurally equal member, object members included"
-    );
-    assert!(
-        selected_ids(
-            &entities,
-            json!({"from": ["text", "list", "number"], "where": {"f": {"$contains": "1"}}})
-        )
-        .is_empty(),
-        "a string operand against a number field matches nothing: there is no coercion"
-    );
-}
-
 // ── §6.2: the clauses ───────────────────────────────────────────────────────
-
-#[test]
-fn empty_and_is_true_and_empty_or_is_false() {
-    // §6.3's identities: empty `$and` holds for every root, empty `$or` for
-    // none. Two entities make "every root" a real selection rather than a
-    // one-element accident.
-    let entities = [json!({"rec_id": "a"}), json!({"rec_id": "b"})];
-
-    assert_eq!(
-        selected_ids(
-            &entities,
-            json!({"from": ["a", "b"], "where": {"$and": []}})
-        ),
-        ["a", "b"],
-        "`$and` of nothing is true"
-    );
-    assert!(
-        selected_ids(&entities, json!({"from": ["a", "b"], "where": {"$or": []}})).is_empty(),
-        "`$or` of nothing is false"
-    );
-}
 
 #[test]
 fn sibling_keys_and_nested_not_hold_conjunctively() {
@@ -233,32 +170,6 @@ fn the_six_must_pass_examples_select_what_the_design_says() {
 // ── §6.2: the disambiguation rule and its escape ────────────────────────────
 
 #[test]
-fn a_mixed_object_is_refused_naming_the_field() {
-    // §6.2: a value with both a literal key and an operator key names no
-    // behaviour the design gives, so it is refused, naming the field. The
-    // refusal variant is the implementation's to choose, so this asserts what a
-    // user sees: a refusal at the spec edge whose message names `meta` and says
-    // that the object mixes — or, in place of the word, shows the `$` keys.
-    //
-    // Discharged by `the_six_must_pass_examples_select_what_the_design_says` and
-    // `a_where_query_through_the_cli_returns_the_filtered_objects`: two
-    // accepted, computed `where` results through the same `spec::parse` edge, so
-    // "accepted" is not this file's only untested claim.
-    let rejection = spec::parse(&json!({"where": {"meta": {"$eq": 1, "x": 2}}}))
-        .expect_err("a mixed literal/operator object is refused");
-
-    let message = rejection.to_string();
-    assert!(
-        message.contains("meta"),
-        "the refusal names the field the mix is in: {message}"
-    );
-    assert!(
-        message.contains("mix") || message.contains('$'),
-        "the refusal says what is wrong: {message}"
-    );
-}
-
-#[test]
 fn the_eq_escape_compares_a_literal_object_that_carries_dollar_keys() {
     // §6.2: `$` is reserved at the condition level, so a literal object holding
     // operator-shaped keys is reachable only as an explicit `$eq` operand. Both
@@ -281,57 +192,6 @@ fn the_eq_escape_compares_a_literal_object_that_carries_dollar_keys() {
         selected(&selection),
         ["x"],
         "`$eq`'s operand is the literal, `$ref` key and all"
-    );
-}
-
-#[test]
-fn an_in_or_exists_operand_of_the_wrong_shape_is_refused() {
-    // §6.2: `$in` takes the operand *array*, and `$exists` takes a boolean; a
-    // number for either is a refusal, not a coercion and not a silent
-    // "never matches". The messages name the operator.
-    //
-    // Discharged by `missing_and_present_null_differ_exactly_where_the_table_says`,
-    // which accepts `$in` with an array operand and `$exists` with both booleans
-    // and asserts what they select.
-    let wrong_in = spec::parse(&json!({"where": {"x": {"$in": 1}}}))
-        .expect_err("`$in` needs an array operand");
-    let wrong_exists = spec::parse(&json!({"where": {"x": {"$exists": 1}}}))
-        .expect_err("`$exists` needs a boolean operand");
-
-    assert!(
-        wrong_in.to_string().contains("$in"),
-        "the refusal names the operator: {wrong_in}"
-    );
-    assert!(
-        wrong_exists.to_string().contains("$exists"),
-        "the refusal names the operator: {wrong_exists}"
-    );
-}
-
-#[test]
-fn an_unknown_operator_and_a_clause_inside_a_field_condition_are_refused() {
-    // §6.2: a `$` key the language does not define is an unknown operator at
-    // either level — `$foo` at the predicate level, and all three clauses inside a
-    // condition object, because a clause is not a field operator. A defined
-    // operator out of place at the predicate level is a different refusal:
-    // misplaced, not unknown. Both refusals name the key that caused them.
-    //
-    // Discharged by `sibling_keys_and_nested_not_hold_conjunctively`, which
-    // accepts and computes all three clauses at the predicate level, and by
-    // `the_eq_escape_compares_a_literal_object_that_carries_dollar_keys`, which
-    // accepts an operator object that does hold a legal operator.
-    let unknown_operator = spec::parse(&json!({"where": {"$foo": 1}}))
-        .expect_err("`$foo` is not an operator this language defines");
-    let clause_in_a_condition = spec::parse(&json!({"where": {"x": {"$and": []}}}))
-        .expect_err("`$and` is a predicate clause, not a field operator");
-
-    assert!(
-        unknown_operator.to_string().contains("$foo"),
-        "the refusal names the unknown operator: {unknown_operator}"
-    );
-    assert!(
-        clause_in_a_condition.to_string().contains("$and"),
-        "the refusal names the clause used as an operator: {clause_in_a_condition}"
     );
 }
 

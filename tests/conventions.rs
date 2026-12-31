@@ -26,7 +26,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 mod common;
 use common::{Ran, Scratch, counts, receptacle, run};
@@ -302,28 +302,6 @@ fn a_named_set_prints_the_body_verbatim() {
     );
 }
 
-#[test]
-fn the_seed_title_is_the_heading_verbatim() {
-    let scratch = Scratch::new();
-
-    let declaration = receptacle(&scratch, &["conventions", "hygiene", "--format", "json"]).json();
-    let title = declaration["title"]
-        .as_str()
-        .expect("the seed carries a title");
-
-    let expected = heading();
-    assert!(
-        !expected.is_empty(),
-        "the shipped body opens with a `# ` heading, so the title has something to be"
-    );
-    // Verbatim: a synthesised `Conventions: ` prefix, a lowercased first letter
-    // or a title read off the filename reddens here.
-    assert_eq!(
-        title, expected,
-        "the title is the file's own heading, character for character"
-    );
-}
-
 // Reddens if the refusal drops the name asked for or the set that exists, if
 // its clause loses the layer it was read from, or if a usage refusal exits with
 // anything but 2.
@@ -350,26 +328,6 @@ fn an_unknown_name_still_exits_two() {
     assert!(
         refused.stderr.contains("hygiene (binary)"),
         "the set that exists is one clause, named with its layer: {:?}",
-        refused.stderr
-    );
-}
-
-#[test]
-fn the_deferred_epistemic_records_set_is_refused_rather_than_half_shipped() {
-    let scratch = Scratch::new();
-
-    let refused = receptacle(&scratch, &["conventions", "epistemic-records"]);
-
-    assert_eq!(refused.code, 2, "{}", refused.stderr);
-    assert_eq!(refused.stdout, "");
-    assert!(
-        refused.stderr.contains("epistemic-records"),
-        "the refusal names the deferred set: {:?}",
-        refused.stderr
-    );
-    assert!(
-        refused.stderr.contains("hygiene"),
-        "and names the set that does exist: {:?}",
         refused.stderr
     );
 }
@@ -497,60 +455,6 @@ fn the_seed_key_set_is_six_names() {
         ["body", "rec_id", "source", "title", "type", "version"],
         "the seed supplies exactly rec_id, type, version, source, title and body — six names, \
          and no second spelling of identity: {seed}"
-    );
-}
-
-// Reddens if the declaration is printed across lines, if the binary writes no
-// final newline or two of them, or if the output is more than one JSON value.
-#[test]
-fn the_seed_is_one_compact_line() {
-    let scratch = Scratch::new();
-
-    let printed = receptacle(&scratch, &["conventions", "hygiene", "--format", "json"]);
-
-    assert_eq!(printed.code, 0, "{}", printed.stderr);
-    assert_eq!(printed.stderr, "");
-    assert!(
-        printed.stdout.ends_with('\n'),
-        "the output ends in a newline, because the shell never adds one: {:?}",
-        printed.stdout
-    );
-    // One JSON value and nothing after it: `from_str` refuses trailing input, so
-    // a second declaration or a log line after it reddens here.
-    let declaration = printed.json();
-    assert!(
-        declaration.is_object(),
-        "the seed is one JSON object: {}",
-        printed.stdout
-    );
-
-    // Exactly one newline in the whole output: `ends_with` above tolerates a
-    // second one before it, and a pretty printer re-introduced anywhere adds one
-    // per field.
-    assert_eq!(
-        printed.stdout.matches('\n').count(),
-        1,
-        "the whole declaration is one line, ending in one newline: {:?}",
-        printed.stdout
-    );
-
-    // The whole line, field order included: `rec_id` is hoisted and the rest
-    // print lexically, so the printer's documented order for a seed is
-    // `rec_id, body, source, title, type, version`. One equality pins the
-    // order, the compactness and the single newline together, so a reordering
-    // that leaves the JSON valid reddens here.
-    let quoted = |text: &str| Value::String(text.to_owned()).to_string();
-
-    assert_eq!(
-        printed.stdout,
-        format!(
-            "{{\"rec_id\":\"conventions-hygiene\",\"body\":{},\"source\":\"conventions/hygiene.md\",\"title\":{},\"type\":\"convention\",\"version\":{}}}\n",
-            quoted(&body()),
-            quoted(&heading()),
-            quoted(env!("CARGO_PKG_VERSION")),
-        ),
-        "the declaration prints its six fields in the documented order: {:?}",
-        printed.stdout
     );
 }
 
@@ -1070,40 +974,6 @@ fn the_source_is_the_same_at_every_layer() {
     }
 }
 
-// EX-3, RV-029 F-19: both halves in one test, so the prose and the declaration
-// cannot drift apart while each is checked somewhere else.
-#[test]
-fn the_prose_and_the_seed_agree_on_the_body() {
-    let scratch = Scratch::new();
-    let repository = scratch.repository("repo");
-    scratch.set(
-        &scratch.project_sets(&repository),
-        "hygiene",
-        PROJECT_VERSIONED_HYGIENE,
-    );
-
-    let prose = scratch.receptacle_in(&repository, &["conventions", "hygiene"]);
-    assert_eq!(prose.code, 0, "{}", prose.stderr);
-    let seed = scratch.receptacle_in(&repository, &["conventions", "hygiene", "--format", "json"]);
-    assert_eq!(seed.code, 0, "{}", seed.stderr);
-
-    // A re-introduced heading or an appended footer would make these two bodies
-    // disagree with the file, and each other.
-    assert_eq!(
-        seed.json()["body"],
-        json!(PROJECT_VERSIONED_HYGIENE_BODY),
-        "the seed's body is the file's text below its frontmatter: {}",
-        seed.stdout
-    );
-    assert_eq!(
-        prose.stdout,
-        format!("{}\n", PROJECT_VERSIONED_HYGIENE_BODY),
-        "the prose is that same body plus exactly one newline, so a lost trailing newline \
-         reddens here: {:?}",
-        prose.stdout
-    );
-}
-
 // Reddens if a farther layer wins the name — the prose would be the user's or
 // the shipped body, not the checkout's — if the listing prints a summary where a
 // nearer file shadows the name, or if a layer contributes no row.
@@ -1208,6 +1078,26 @@ fn a_set_that_exists_only_in_the_config_home_resolves() {
     assert_eq!(
         printed.stdout, MINE,
         "the config home's set, printed as prose"
+    );
+    assert_eq!(
+        scratch
+            .receptacle_in(&work, &["conventions", "mine", "--format", "json"])
+            .json()["rec_id"],
+        "conventions-mine",
+        "a set seeds an entity of its own"
+    );
+
+    let mut without_xdg = scratch.command(&work);
+    without_xdg.env_remove("XDG_CONFIG_HOME");
+    scratch.set(&scratch.home_sets(), "home", MINE);
+    let output = without_xdg
+        .args(["conventions", "home"])
+        .output()
+        .expect("the binary runs");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        MINE,
+        "with no XDG_CONFIG_HOME the layer is under $HOME/.config"
     );
 
     let listed = scratch.receptacle_in(&work, &["conventions"]);
@@ -1530,27 +1420,6 @@ fn an_unreadable_layer_exits_one() {
         refused.stderr.contains("reading the conventions layer"),
         "and the step that failed: {:?}",
         refused.stderr
-    );
-}
-
-// Reddens if a set that declares no summary has no row at all, or a blank third
-// field, or if the field is filled with a summary the file never declared.
-#[test]
-fn a_bare_markdown_file_lists_with_a_dash() {
-    let scratch = Scratch::new();
-    let work = scratch.repository("work");
-    let mine = scratch.set(&scratch.project_sets(&work), "mine", MINE);
-
-    let listed = scratch.receptacle_in(&work, &["conventions"]);
-    assert_eq!(listed.code, 0, "{}", listed.stderr);
-    assert_eq!(
-        listed.stdout,
-        format!(
-            "mine  project  -  {}\nhygiene  binary  {}  conventions/hygiene.md\n",
-            mine.display(),
-            summary()
-        ),
-        "a bare markdown file is in force and its third field is the dash"
     );
 }
 

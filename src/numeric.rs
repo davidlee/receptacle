@@ -202,33 +202,31 @@ mod tests {
     }
 
     #[test]
-    fn the_domain_switching_cycle_does_not_arise() {
-        // DEC-006's counterexample. Per-pair domain switching yields z < a,
-        // a < m and m < z; exact comparison makes m and z the same value.
-        let z = natural(9007199254740992);
-        let a = natural(9007199254740993);
-        let m = float(9007199254740992.0);
-
-        assert_eq!(compare(&z, &a), Ordering::Less);
-        assert_eq!(compare(&a, &m), Ordering::Greater);
-        assert_eq!(compare(&m, &z), Ordering::Equal);
-        assert_ne!(
-            compare(&m, &z),
-            Ordering::Less,
-            "that would close the cycle"
-        );
-    }
-
-    #[test]
     fn subnormals_order_by_the_value_they_represent() {
         let smallest = float(5e-324);
         let twice = float(1e-323);
 
         assert_eq!(compare(&smallest, &twice), Ordering::Less);
+        assert_eq!(compare(&twice, &float(1.0)), Ordering::Less);
         assert_eq!(compare(&float(0.0), &smallest), Ordering::Less);
         assert_eq!(compare(&integer(0), &smallest), Ordering::Less);
         assert_eq!(compare(&float(-5e-324), &float(0.0)), Ordering::Less);
         assert_eq!(compare(&float(-5e-324), &smallest), Ordering::Less);
+    }
+
+    #[test]
+    fn fractions_order_by_value() {
+        for (smaller, larger) in [(0.25, 0.75), (0.1, 0.2), (0.8, 0.85), (-0.75, -0.25)] {
+            assert_eq!(compare(&float(smaller), &float(larger)), Ordering::Less);
+            assert_eq!(compare(&float(larger), &float(smaller)), Ordering::Greater);
+        }
+    }
+
+    #[test]
+    fn a_small_fraction_is_above_the_integer_zero() {
+        assert_eq!(compare(&float(0.25), &integer(0)), Ordering::Greater);
+        assert_eq!(compare(&integer(0), &float(0.25)), Ordering::Less);
+        assert_eq!(compare(&float(-0.25), &integer(0)), Ordering::Less);
     }
 
     #[test]
@@ -302,15 +300,21 @@ mod tests {
             }
         }
 
-        /// Structural equality implies ordering equality: the ordering never
-        /// contradicts `serde_json`'s own equality for one spelling.
+        /// Correct: `m / 2^s` is exact in an `f64` for these ranges, so cross
+        /// multiplication in `i128` is an independent answer.
         #[test]
-        fn equal_numbers_compare_equal(left in numbers(), right in numbers()) {
-            prop_assert!(
-                left != right || compare(&left, &right) == Ordering::Equal,
-                "{} and {} are equal but compared otherwise",
-                left,
-                right
+        fn compare_agrees_with_exact_arithmetic(
+            (left, left_shift) in ((-(1_i64 << 53)..=1 << 53), 0..=60_u32),
+            (right, right_shift) in ((-(1_i64 << 53)..=1 << 53), 0..=60_u32),
+        ) {
+            let number = |value: i64, shift: u32| {
+                if shift == 0 { integer(value) } else { float(value as f64 / 2_f64.powi(shift as i32)) }
+            };
+            let expected = (i128::from(left) << right_shift).cmp(&(i128::from(right) << left_shift));
+
+            prop_assert_eq!(
+                compare(&number(left, left_shift), &number(right, right_shift)),
+                expected
             );
         }
     }

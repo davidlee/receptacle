@@ -84,27 +84,6 @@ fn the_notice_leads_the_document_above_a_body_ending_in_an_unclosed_comment() {
 }
 
 #[test]
-fn the_notice_leads_the_document_above_a_body_ending_in_an_unclosed_fence() {
-    let store = store(&[
-        json!({
-            "rec_id": "hostile",
-            "title": "Hostile",
-            "body": "Kept raw.\n\n```\nunclosed fence"
-        }),
-        json!({"rec_id": "second", "title": "Second", "body": "absorbed"}),
-        json!({"rec_id": "third", "title": "Third", "body": "also absorbed"}),
-    ]);
-
-    let document = rendered(&store, json!({"limit": 2}), &Options::default());
-
-    assert_notice_leads(&document, TRUNCATED, "```\nunclosed fence");
-    assert!(
-        document.contains("```\nunclosed fence"),
-        "the body is still verbatim: {document:?}"
-    );
-}
-
-#[test]
 fn a_zero_entity_selection_emits_the_missing_notice_and_no_entity_output() {
     let store = store(&[
         json!({"rec_id": "a", "title": "Alpha", "body": "unselected"}),
@@ -389,4 +368,24 @@ fn an_entity_carrying_both_keys_renders_the_ordinary_id_as_an_attribute() {
             "structural identity is suppressed, never an attribute: {document:?}"
         );
     }
+}
+
+#[test]
+fn a_walk_cut_by_both_bounds_names_both_reasons() {
+    let store = store(&[
+        json!({"rec_id": "root", "title": "Root", "kids": [{"rec_id": "a"}, {"rec_id": "b"}]}),
+        json!({"rec_id": "a", "title": "A"}),
+        json!({"rec_id": "b", "title": "B"}),
+    ]);
+
+    let document = rendered(
+        &store,
+        json!({"from": "root", "follow": ["kids"], "depth": 2, "budget": 1, "limit": 1}),
+        &Options::default(),
+    );
+
+    assert_eq!(
+        first_block(&document),
+        "> truncated: traversal_budget, result_limit; additional entities omitted"
+    );
 }

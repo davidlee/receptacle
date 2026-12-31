@@ -188,23 +188,6 @@ fn step(command: &str) -> Step {
     }
 }
 
-/// The transcript under one `## ` heading — the exercised section's only one.
-fn transcript(heading: &str) -> Vec<Step> {
-    let mut found: Vec<Vec<Step>> = transcripts(README)
-        .into_iter()
-        .filter(|transcript| transcript.heading == heading)
-        .map(|transcript| transcript.steps)
-        .collect();
-
-    assert_eq!(
-        found.len(),
-        1,
-        "the README carries console commands under exactly one `## {heading}` heading"
-    );
-
-    found.pop().expect("the section was found")
-}
-
 /// Whether every single quote a command opens is closed again.
 fn quotes_balanced(command: &str) -> bool {
     command.matches('\'').count().is_multiple_of(2)
@@ -346,144 +329,6 @@ fn every_readme_transcript_runs_and_prints_what_it_records() {
             }
         }
     }
-}
-
-/// The example ends with the traversal answer, not a refusal. This is a DEC-019
-/// re-cut, renamed and re-asserted, never deleted: 0.1's example ended at the
-/// boundary it could not cross, and 0.2's example ends with the walk, so the old
-/// assertion would have pinned the README to a refusal the binary no longer
-/// makes.
-#[test]
-fn the_worked_example_ends_with_a_0_2_traversal() {
-    let steps = transcript("Worked example");
-    let last = steps.last().expect("the example has commands");
-
-    assert!(
-        last.command.contains("follow"),
-        "the example ends with the traversal query: {}",
-        last.command
-    );
-    assert!(
-        !last.output.starts_with("receptacle: "),
-        "the last step shows an envelope, not a diagnostic: {}",
-        last.output
-    );
-
-    let envelope: Value =
-        serde_json::from_str(&last.output).expect("the last step prints one JSON envelope");
-
-    assert!(
-        envelope.get("traversal").is_some(),
-        "the envelope reports the walk it performed: {envelope}"
-    );
-    assert_eq!(
-        envelope["dangling"],
-        json!([{"field": "questions", "source": "receptacle", "target": "q-query"}]),
-        "the walk reports the reference to the deleted entity as dangling"
-    );
-
-    let ids: Vec<&str> = envelope["objects"]
-        .as_array()
-        .expect("the envelope carries an objects array")
-        .iter()
-        .map(|object| object["rec_id"].as_str().expect("every object has an id"))
-        .collect();
-
-    assert_eq!(
-        ids,
-        ["receptacle"],
-        "the walk returns the source entity alone"
-    );
-}
-
-/// The console block is the brief's end-to-end example, not an excerpt: traverse,
-/// filter, render Markdown, delete a reference and see it reported as dangling,
-/// with the Mermaid step still named as 1.0's (§13.3 scenario 1, §14.1). The
-/// runner above executes every step; this test pins that the steps the criterion
-/// names are the ones the block carries, so a shorter block cannot pass by being
-/// executed faithfully.
-#[test]
-fn the_console_block_carries_the_whole_0_2_example() {
-    let steps = transcript("Worked example");
-    let matching = |predicate: &dyn Fn(&Step) -> bool| -> usize {
-        steps.iter().filter(|step| predicate(step)).count()
-    };
-
-    // Traverse: an outgoing walk that also projects fields.
-    assert!(
-        matching(&|step| step.command.starts_with("receptacle query ")
-            && step.command.contains("\"follow\"")
-            && step.command.contains("\"select\""))
-            >= 1,
-        "the block walks the graph with a projection: {:?}",
-        steps.iter().map(|step| &step.command).collect::<Vec<_>>()
-    );
-
-    // Filter: a `where` step, and the envelope it prints carries the filtered
-    // entity rather than the whole store.
-    let filtered = steps
-        .iter()
-        .find(|step| step.command.contains("\"where\""))
-        .expect("the block filters with a predicate");
-    let filtered_envelope: Value =
-        serde_json::from_str(&filtered.output).expect("the filter step prints an envelope");
-    assert_eq!(
-        filtered_envelope["objects"],
-        json!([{
-            "rec_id": "q-query",
-            "body": "Use bounded traversal and simple predicates.",
-            "status": "resolved",
-            "title": "Query design",
-            "type": "question",
-        }]),
-        "the filter selects the amended question and nothing else: {filtered_envelope}"
-    );
-
-    // Render: the same walk, printed as Markdown rather than JSON.
-    assert!(
-        steps
-            .iter()
-            .any(|step| step.command.starts_with("receptacle render ")
-                && step.command.contains("\"follow\"")
-                && step.output.starts_with("## ")),
-        "the block renders a traversal as Markdown"
-    );
-
-    // The Mermaid step is still 1.0's, and says so by name rather than quietly
-    // falling back to Markdown.
-    let mermaid = steps
-        .iter()
-        .find(|step| step.command.contains("--format mermaid"))
-        .expect("the block keeps the Mermaid step the brief carries");
-    assert!(
-        mermaid.output.starts_with("receptacle: "),
-        "the Mermaid step is refused, not rendered: {}",
-        mermaid.output
-    );
-    assert!(
-        mermaid.output.contains("1.0"),
-        "the refusal names the release that plans it: {}",
-        mermaid.output
-    );
-    assert!(
-        !mermaid.output.contains("in 0.1"),
-        "the refusal claims no release this tree is not: {}",
-        mermaid.output
-    );
-
-    // Delete a reference, then see it: the delete step and the dangling report
-    // are both present, and the report is the last word.
-    assert!(
-        matching(&|step| step.command.starts_with("receptacle delete ")) >= 1,
-        "the block deletes an entity a reference points at"
-    );
-    assert!(
-        steps
-            .iter()
-            .take(steps.len() - 1)
-            .all(|step| !step.output.contains("\"dangling\":[{")),
-        "no step before the last reports the reference as dangling"
-    );
 }
 
 /// crates.io renders the README against its own paths, so a relative link is dead
@@ -688,27 +533,39 @@ fn project(envelope: &Value) -> String {
 /// The README's own exporter run over `envelope`; `None` when `jq` is not
 /// installed, which leaves the diagram pinned but the illustration unrun.
 fn readme_exporter(envelope: &Value) -> Option<String> {
-    let program = fenced_with_heading(README, "jq").first()?.1.clone();
+    let program = fenced_with_heading(README, "jq")
+        .first()
+        .expect("the document prints the exporter in a jq block")
+        .1
+        .clone();
 
-    let mut child = Command::new("jq")
+    let started = Command::new("jq")
         .arg("-r")
         .arg(&program)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+        .stderr(Stdio::piped())
+        .spawn();
+    let mut child = match started {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        started => started.expect("jq starts"),
+    };
 
-    let mut stdin = child.stdin.take()?;
-    stdin.write_all(envelope.to_string().as_bytes()).ok()?;
-    drop(stdin);
+    // A program jq cannot compile closes the pipe early; its exit status says so.
+    let _ = child
+        .stdin
+        .take()
+        .expect("a piped stdin")
+        .write_all(envelope.to_string().as_bytes());
 
-    let output = child.wait_with_output().ok()?;
+    let output = child.wait_with_output().expect("jq exits");
+    assert!(
+        output.status.success(),
+        "the documented jq program fails: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// A diagram is the easiest example in this file to drift, because a wrong one

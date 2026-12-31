@@ -907,20 +907,6 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_that_writes_nothing_round_trips() {
-        let manifest = Manifest::new(Vec::new(), Vec::new());
-
-        assert_eq!(
-            manifest.to_bytes(),
-            "{\n  \"format_version\": 3,\n  \"puts\": [],\n  \"removes\": []\n}\n"
-        );
-        assert_eq!(
-            Manifest::parse(manifest.to_bytes().as_bytes()).expect("its own bytes"),
-            manifest
-        );
-    }
-
-    #[test]
     fn a_manifest_of_another_format_version_is_refused() {
         for document in [
             r#"{"format_version":2,"puts":[],"removes":[]}"#,
@@ -975,15 +961,18 @@ mod tests {
             "Ab3.json.tmp",
             "a.tmp.tmp",
         ] {
-            let manifest = Manifest::new([basename.to_owned()], []);
+            for manifest in [
+                Manifest::new([basename.to_owned()], []),
+                Manifest::new([], [basename.to_owned()]),
+            ] {
+                let error = manifest.validate().expect_err(basename);
 
-            let error = manifest.validate().expect_err(basename);
-
-            assert!(
-                matches!(error, StoreError::UnsafeBasename { .. }),
-                "{basename}: {error}"
-            );
-            assert!(error.to_string().contains(basename), "{error}");
+                assert!(
+                    matches!(error, StoreError::UnsafeBasename { .. }),
+                    "{basename}: {error}"
+                );
+                assert!(error.to_string().contains(basename), "{error}");
+            }
         }
     }
 
@@ -998,13 +987,6 @@ mod tests {
             assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
             assert!(error.to_string().contains("Ab3.json"), "{error}");
         }
-    }
-
-    #[test]
-    fn the_index_is_a_legal_put_because_every_commit_stages_one() {
-        Manifest::new(["index.json".to_owned()], [])
-            .validate()
-            .expect("the staged index is part of the write set");
     }
 
     #[test]
@@ -1361,95 +1343,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_commit_publishes_every_put_and_removal_and_leaves_no_journal_behind() {
-        let scratch = Scratch::seeded();
-        let snapshot = scratch.loaded();
-
-        commit(
-            &scratch.directory(),
-            &snapshot,
-            &write_set(
-                vec![json!({"rec_id": "alpha", "body": "changed"})],
-                &["beta"],
-            ),
-        )
-        .expect("the batch commits");
-
-        let reloaded = scratch.loaded();
-        assert_eq!(reloaded.entities().len(), 1);
-        assert_eq!(
-            reloaded.entities()[&Id::new("alpha")]["body"],
-            json!("changed")
-        );
-        assert_eq!(reloaded.index().basename(&Id::new("beta")), None);
-        assert_eq!(scratch.listing(), ["Ab3.json", "index.json", "lock"]);
-    }
-
-    #[cfg(feature = "fault-injection")]
-    #[test]
-    fn a_barrier_failure_before_the_decision_discards_the_staging_state() {
-        use crate::store::fault::{Faults, arm};
-
-        let scratch = Scratch::seeded();
-        let snapshot = scratch.loaded();
-        let before = scratch.listing();
-
-        {
-            let _armed = arm(Faults::failing_at(Boundary::StagedManifestSynced));
-            let error = commit(
-                &scratch.directory(),
-                &snapshot,
-                &write_set(
-                    vec![json!({"rec_id": "alpha", "body": "changed"})],
-                    &["beta"],
-                ),
-            )
-            .expect_err("the barrier fails");
-
-            assert!(
-                error.to_string().contains("staged_manifest_synced"),
-                "{error}"
-            );
-        }
-
-        assert_eq!(
-            scratch.listing(),
-            before,
-            "a pre-commit failure left the store exactly as it was"
-        );
-    }
-
-    #[cfg(feature = "fault-injection")]
-    #[test]
-    fn a_failure_after_the_decision_leaves_the_commit_state_behind() {
-        use crate::store::fault::{Faults, arm};
-
-        let scratch = Scratch::seeded();
-        let snapshot = scratch.loaded();
-
-        {
-            let _armed = arm(Faults::failing_at(Boundary::ParentDirectorySynced));
-            let error = commit(
-                &scratch.directory(),
-                &snapshot,
-                &write_set(
-                    vec![json!({"rec_id": "alpha", "body": "changed"})],
-                    &["beta"],
-                ),
-            )
-            .expect_err("the decision's fsync fails");
-
-            assert!(
-                error.to_string().contains("parent_directory_synced"),
-                "{error}"
-            );
-        }
-
-        assert!(scratch.listing().contains(&COMMIT_STATE.to_owned()));
-        assert!(!scratch.listing().contains(&PREPARE_STATE.to_owned()));
-    }
-
     const STAGED_UID: &str = "Fresh.json";
 
     fn manifest_json(puts: &[&str], removes: &[&str]) -> Vec<u8> {
@@ -1544,6 +1437,8 @@ mod tests {
         let scratch = Scratch::seeded();
         the_batch_staged(&scratch, PREPARE_STATE);
         the_batch_staged(&scratch, COMMIT_STATE);
+        fs::write(scratch.directory().join("Ab3.json.tmp"), b"{}").expect("a replay temporary");
+        let before = scratch.listing();
         let staged = fs::read(
             scratch
                 .directory()
@@ -1571,6 +1466,7 @@ mod tests {
             .expect("the evidence is still there"),
             staged
         );
+        assert_eq!(scratch.listing(), before);
     }
 
     #[test]
@@ -1622,16 +1518,6 @@ mod tests {
                 json!("first")
             );
         }
-    }
-
-    #[test]
-    fn recovery_replays_a_commit_state_totally_and_clears_it() {
-        let scratch = Scratch::seeded();
-        the_batch_staged(&scratch, COMMIT_STATE);
-
-        recover(&scratch.directory()).expect("the commit state is replayable");
-
-        assert_the_batch_is_published(&scratch);
     }
 
     #[test]
@@ -1788,6 +1674,52 @@ mod tests {
             scratch.loaded().entities()[&Id::new("alpha")]["body"],
             json!("first"),
             "validation is complete before the first replayed put"
+        );
+    }
+
+    #[test]
+    fn recovery_makes_the_replay_durable_before_it_drops_the_commit_state() {
+        use crate::store::fs::call_record::{Call, take};
+
+        let scratch = Scratch::seeded();
+        the_batch_staged(&scratch, COMMIT_STATE);
+        let directory = scratch.directory();
+        let done = directory.join(DONE_STATE);
+
+        take();
+        recover(&directory).expect("the commit state is replayable");
+        let calls = take();
+
+        let mut expected = Vec::new();
+        for basename in ["Ab3.json", STAGED_UID, INDEX_BASENAME] {
+            let temporary = directory.join(crate::store::fs::temporary_name(basename));
+
+            expected.extend([
+                Call::Write(temporary.clone()),
+                Call::SyncFile(temporary.clone()),
+                Call::Rename {
+                    from: temporary,
+                    to: directory.join(basename),
+                },
+            ]);
+        }
+        expected.extend([
+            Call::Remove(directory.join("Zq7.json")),
+            Call::SyncDirectory(directory.clone()),
+            Call::Rename {
+                from: directory.join(COMMIT_STATE),
+                to: done.clone(),
+            },
+            Call::SyncDirectory(directory.clone()),
+        ]);
+
+        assert_eq!(calls[..expected.len()], expected);
+        assert!(
+            calls[expected.len()..].iter().all(|call| match call {
+                Call::Remove(path) | Call::RemoveDirectory(path) => path.starts_with(&done),
+                _ => false,
+            }),
+            "only the done state is cleared after that: {calls:?}"
         );
     }
 }

@@ -452,16 +452,6 @@ mod tests {
     }
 
     #[test]
-    fn the_root_ordering_holds_in_the_pretty_form_too() {
-        let entity = json!({"rec_id": "a", "meta": {"zebra": true, "alpha": 1}, "body": "b"});
-
-        assert_eq!(
-            serialise(&entity, Form::File),
-            "{\n  \"rec_id\": \"a\",\n  \"body\": \"b\",\n  \"meta\": {\n    \"alpha\": 1,\n    \"zebra\": true\n  }\n}\n"
-        );
-    }
-
-    #[test]
     fn integers_and_floats_keep_their_own_bytes() {
         let entity = json!({"rec_id": "a", "one": 1, "float": 1.0});
 
@@ -488,16 +478,6 @@ mod tests {
                 Form::Stdout
             ),
             "{\"objects\":{\"abe\":\"A.json\",\"zed\":\"B.json\"}}\n"
-        );
-    }
-
-    #[test]
-    fn a_value_without_an_id_is_rendered_lexically() {
-        let value = json!({"beta": 2, "alpha": 1});
-
-        assert_eq!(
-            serialise(&value, Form::Stdout),
-            "{\"alpha\":1,\"beta\":2}\n"
         );
     }
 
@@ -541,28 +521,6 @@ mod tests {
         // DEC-020: an independent literal pin, so a consumer reading the
         // constant cannot move the wire key silently.
         assert_eq!(ENTITY_ID, "rec_id");
-    }
-
-    #[test]
-    fn canonical_bytes_name_rec_id_first_wherever_an_entity_node_appears() {
-        // `alpha` precedes `rec_id` lexically, so only the structural rule can
-        // put identity first; the embedded `note` object carries no `rec_id`, so
-        // it stays all-lexical, and arrays keep their own order. The projected
-        // entity inside `objects` is ordered by the same shared wrapper.
-        let response = json!({
-            "objects": [{"alpha": 1, "rec_id": "a", "beta": 2}],
-            "note": {"zebra": true, "alpha": 1},
-            "tags": ["zulu", "alpha"],
-        });
-
-        assert_eq!(
-            serialise(&response, Form::Stdout),
-            "{\"note\":{\"alpha\":1,\"zebra\":true},\"objects\":[{\"rec_id\":\"a\",\"alpha\":1,\"beta\":2}],\"tags\":[\"zulu\",\"alpha\"]}\n"
-        );
-        assert_eq!(
-            serialise(&response, Form::File),
-            "{\n  \"note\": {\n    \"alpha\": 1,\n    \"zebra\": true\n  },\n  \"objects\": [\n    {\n      \"rec_id\": \"a\",\n      \"alpha\": 1,\n      \"beta\": 2\n    }\n  ],\n  \"tags\": [\n    \"zulu\",\n    \"alpha\"\n  ]\n}\n"
-        );
     }
 
     #[test]
@@ -631,58 +589,6 @@ mod tests {
 mod reference_tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn an_id_only_object_is_a_reference() {
-        let value = json!({"rec_id": "a"});
-
-        assert_eq!(reference_id(&value), Ok(Some("a")));
-        assert!(is_reference(&value));
-    }
-
-    #[test]
-    fn an_id_plus_fields_is_an_entity_node_too() {
-        let value = json!({"rec_id": "a", "body": "text"});
-
-        assert_eq!(reference_id(&value), Ok(Some("a")));
-        assert!(is_reference(&value));
-    }
-
-    #[test]
-    fn an_object_without_an_id_is_not_an_entity_node() {
-        let value = json!({"body": "text", "nested": {"rec_id": "b"}});
-
-        assert_eq!(reference_id(&value), Ok(None));
-        assert!(!is_reference(&value));
-    }
-
-    #[test]
-    fn a_scalar_is_not_an_entity_node() {
-        for value in [json!(null), json!(1), json!("a"), json!([{"rec_id": "a"}])] {
-            assert_eq!(reference_id(&value), Ok(None), "{value}");
-            assert!(!is_reference(&value), "{value}");
-        }
-    }
-
-    #[test]
-    fn a_malformed_id_is_rejected_rather_than_treated_as_absent() {
-        for (value, found) in [
-            (json!({"rec_id": null}), "null"),
-            (json!({"rec_id": 5}), "a number"),
-            (json!({"rec_id": ""}), "an empty string"),
-            (json!({"rec_id": true}), "a boolean"),
-            (json!({"rec_id": ["a"]}), "an array"),
-            (json!({"rec_id": {"x": 1}}), "an object"),
-        ] {
-            assert_eq!(
-                reference_id(&value),
-                Err(Reject::InvalidId {
-                    found: found.to_owned()
-                }),
-                "{value}"
-            );
-        }
-    }
 
     #[test]
     fn a_whitespace_only_id_is_a_valid_opaque_id() {

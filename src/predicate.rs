@@ -1410,6 +1410,59 @@ mod properties {
         })
     }
 
+    /// The same claim for every pair of one field's operators, over a pool in which
+    /// each pair has a value that satisfies it if any value can.
+    #[test]
+    fn a_refused_pair_of_conditions_holds_of_no_value() {
+        let values = [
+            json!(null),
+            json!(1),
+            json!(2),
+            json!("a"),
+            json!("ab"),
+            json!(["a", 1]),
+            json!({"rec_id": "b"}),
+            json!([{"rec_id": "b"}, "a"]),
+        ];
+        let mut conditions = vec![
+            ("$exists", json!(true)),
+            ("$exists", json!(false)),
+            ("$in", json!([])),
+            ("$in", json!([1, "a"])),
+            ("$contains", json!("a")),
+            ("$refers", json!("b")),
+        ];
+        for value in &values {
+            conditions.extend([("$eq", value.clone()), ("$ne", value.clone())]);
+        }
+        for bound in [json!(1), json!(2), json!("a"), json!("ab")] {
+            for operator in ["$gt", "$gte", "$lt", "$lte"] {
+                conditions.push((operator, bound.clone()));
+            }
+        }
+        let entities: Vec<Value> = std::iter::once(json!({"rec_id": "e"}))
+            .chain(values.map(|value| json!({"rec_id": "e", "y": value})))
+            .collect();
+
+        let store = Entities::new();
+
+        for (left, first) in &conditions {
+            for (right, second) in &conditions {
+                let request = json!({"y": {*left: first, *right: second}});
+                let predicate = parse_predicate(request.as_object().expect("an object"))
+                    .expect("the predicate is well formed");
+                if refusal(&predicate, true).is_none() {
+                    continue;
+                }
+
+                let predicate = relation::resolve(&predicate, &store);
+                for entity in &entities {
+                    assert!(!predicate.holds(entity), "{request} holds of {entity}");
+                }
+            }
+        }
+    }
+
     proptest! {
         /// DEC-027's soundness claim: no refused predicate has an answer.
         #[test]
