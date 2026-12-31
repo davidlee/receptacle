@@ -96,8 +96,8 @@
         craneLib = (inputs.crane.mkLib pkgs).overrideToolchain toolchainFor;
 
         # `lib.fileset` rather than `craneLib.cleanCargoSource`, because the crate
-        # is not only `.rs`: `tests/readme_example.rs` embeds `README.md` with
-        # `include_str!`, and `tests/fixture.rs` reads
+        # is not only `.rs`: `tests/readme_example.rs` embeds `README.md` and
+        # `docs/cli.md` with `include_str!`, and `tests/fixture.rs` reads
         # `tests/fixtures/interview/entities.json` at run time. A filter that kept
         # `.rs` and the manifests alone would fail the suite inside the build. The
         # fileset is the crate's payload, matching `Cargo.toml`'s `exclude` — the
@@ -108,6 +108,7 @@
             ./Cargo.toml
             ./Cargo.lock
             ./README.md
+            ./docs
             ./src
             ./tests
           ];

@@ -26,7 +26,7 @@ fresh-as-of: 2026-12-31 · close · reconciled per RV-039
 
 ### Open
 
-- RV-039 F-4 — the macOS job is unread until these commits are pushed
+- none; RV-039 F-4 is settled: the macOS job passed at 7da5206 (CI run 52900221309)
 
 ## Design triage
 
