@@ -49,11 +49,11 @@ Machine commands emit JSON on stdout; render emits text; learn emits embedded in
 * Declaration and patch semantics
 Patch entity fields at the top level only. Omitted fields remain unchanged. Supplied arrays and embedded objects replace their previous values wholesale after normalization. No recursive patch merging.
 
-A top-level entity field with the exact string value ="DROP"= removes that field. Missing fields dropped this way are no-ops. JSON null is stored normally. The literal string DROP cannot be assigned as an entity field value; within embedded values/arrays it is ordinary data. Entity identity cannot be dropped or renamed.
+A top-level entity field with the exact string value ="DROP"= removes that field. Dropping a field a stored entity does not have is a no-op. JSON null is stored normally. The literal string DROP cannot be assigned as an entity field value; within embedded values/arrays it is ordinary data. Entity identity cannot be dropped or renamed.
 
 Normalize the entire request before writing. All references may point forward within the batch. Declarations of the same ID combine disjoint fields; identical normalized assignments coalesce; conflicting assignments (including drop versus assign) reject the whole request. Compare JSON structurally, not by object key order. Reject duplicate keys within an input JSON object rather than silently losing assignments.
 
-On an existing entity, the normalized patch produces updated or unchanged status. An explicit =rec_id= plus a DROP field can create a =rec_id=-only entity if it did not previously exist. Bare =rec_id=-only references cannot do so.
+On an existing entity, the normalized patch produces updated or unchanged status. A DROP field on an entity the store does not hold is refused with exit 2, and with it the whole batch, because there is no field to remove. A bare =rec_id=-only reference creates nothing.
 
 Previous values are captured once per affected entity from the state before the entire batch. No intermediate mutation states appear in responses.
 

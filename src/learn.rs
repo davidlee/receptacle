@@ -98,7 +98,8 @@ Declaring
   or embedded object replaces what was there. Nothing is merged recursively.
   The exact string \"DROP\" as a top-level field value removes that field, and it
   cannot be stored as one; dropping a field the entity does not have changes
-  nothing. JSON null is an ordinary stored value.
+  nothing. DROP on an entity the store does not hold is refused, because there
+  is no field to remove. JSON null is an ordinary stored value.
   Identity is permanent: an entity cannot be renamed, and cannot lose its rec_id.
   A batch that contradicts itself is refused whole, and nothing in it is
   written.
@@ -789,6 +790,11 @@ mod tests {
             "missing versus null is the one predicate distinction 0.1 already made\n{}",
             GUIDE
         );
+    }
+
+    #[test]
+    fn the_guide_states_what_drop_refuses() {
+        assert!(guide().contains("DROP on an entity the store does not hold is refused"));
     }
 
     #[test]

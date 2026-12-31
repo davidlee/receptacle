@@ -17,7 +17,9 @@ use receptacle::learn::{
 use serde_json::{Value, json};
 
 mod common;
-use common::{Ran, Scratch, counts, hand_built, receptacle, run, take_time};
+use common::{
+    Ran, Scratch, assert_refused, counts, hand_built, receptacle, run, stored, take_time,
+};
 
 fn store_of_three(scratch: &Scratch) {
     let declared = receptacle(
@@ -1483,6 +1485,37 @@ fn a_receipt_carries_the_full_previous_entity_under_rec_id() {
         json!({"deleted": ["r"], "missing": ["absent"]}),
         "the delete containers keep their names"
     );
+}
+
+/// A new entity has no field to remove, so `"DROP"` there is a value the caller would
+/// lose (DEC-002, ISS-011).
+#[test]
+fn drop_on_a_new_entity_is_refused_and_writes_nothing() {
+    for (declaration, entity) in [
+        (r#"{"rec_id":"a","x":"DROP","y":1}"#, " a"),
+        (r#"{"rec_id":"a","x":"DROP"}"#, " a"),
+        (r#"[{"rec_id":"b","y":1},{"rec_id":"a","x":"DROP"}]"#, " a"),
+        (r#"{"rec_id":"b","child":{"rec_id":"a","x":"DROP"}}"#, " a"),
+        (r#"{"x":"DROP"}"#, ""),
+    ] {
+        let scratch = Scratch::new();
+        assert_refused(
+            &scratch,
+            &["declare", declaration],
+            &format!("field x of new entity{entity}"),
+        );
+        assert!(!scratch.has_store(), "{declaration} created a store");
+    }
+}
+
+#[test]
+fn drop_of_an_absent_field_of_a_stored_entity_changes_nothing() {
+    let scratch = stored(json!([{"rec_id": "a", "y": 1}]));
+
+    let dropped = receptacle(&scratch, &["declare", r#"{"rec_id":"a","x":"DROP"}"#]);
+
+    assert_eq!(dropped.code, 0, "{}", dropped.stderr);
+    assert_eq!(dropped.json()["counts"], counts(0, 1, 0));
 }
 
 #[test]

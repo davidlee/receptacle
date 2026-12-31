@@ -266,9 +266,9 @@ pub fn normalize(
 /// Folds `batch`'s declarations and applies them against `store`.
 ///
 /// Disjoint fields of one id combine and identical assignments coalesce; a
-/// field given two incompatible operations refuses the whole batch. The fold runs
-/// before anything else is computed, so a refusal leaves the snapshot untouched
-/// and produces no `previous` values to report (DEC-002). `previous` is read from
+/// field given two incompatible operations refuses the whole batch, and so does a drop
+/// on an entity `store` does not hold. Nothing is written here, so a refusal leaves the
+/// snapshot untouched and reports no `previous` values (DEC-002). `previous` is read from
 /// the pre-batch snapshot: the entity without its reserved root names for an
 /// update, `null` for a creation, absent for an unchanged entity.
 ///
@@ -296,6 +296,12 @@ pub fn apply(store: &Entities, batch: Batch, at: &CommandTime) -> Result<Outcome
             match op {
                 Op::Set(value) => {
                     fields.insert(name.clone(), value.clone());
+                }
+                Op::Drop if existing.is_none() => {
+                    return Err(Reject::NothingToDrop {
+                        id: declaration.id.as_str().to_owned(),
+                        field: name.clone(),
+                    });
                 }
                 Op::Drop => {
                     fields.remove(name);
@@ -652,18 +658,18 @@ mod tests {
     }
 
     #[test]
-    fn an_explicit_id_with_only_drops_creates_an_id_only_entity() {
-        let outcome = applied(
-            &Entities::new(),
-            json!({"rec_id": "a", "status": "DROP"}),
-            &[],
-        );
+    fn a_drop_on_an_entity_the_batch_would_create_is_refused() {
+        let store = Entities::new();
+        let input = json!({"rec_id": "a", "status": "DROP"});
+        let batch = normalize(&store, &input, &mut ScriptedSource::new(&[]))
+            .expect("the declaration normalises");
 
-        assert_eq!(change_texts(&outcome.response.changes), vec!["a:Created"]);
-        assert_eq!(outcome.response.changes[0].previous, None);
         assert_eq!(
-            outcome.write_set.put,
-            vec![json!({"rec_id": "a", "rec_created": NOW, "rec_updated": NOW})]
+            apply(&store, batch, &time(0)),
+            Err(Reject::NothingToDrop {
+                id: "a".to_owned(),
+                field: "status".to_owned(),
+            })
         );
     }
 
@@ -1202,6 +1208,25 @@ mod properties {
             })
     }
 
+    /// A store holding some of the ids [`declaration`] names, so a drop meets both an
+    /// entity it can change and one it cannot.
+    fn snapshot() -> impl Strategy<Value = Entities> {
+        prop::collection::btree_set(prop_oneof![Just("a"), Just("b"), Just("c")], 0..=3).prop_map(
+            |ids| {
+                ids.into_iter()
+                    .map(|id| (Id::new(id), json!({"rec_id": id, "body": "old"})))
+                    .collect()
+            },
+        )
+    }
+
+    /// `store` after `write_set` is committed to it.
+    fn committed(store: &Entities, write_set: &WriteSet) -> Entities {
+        let mut store = store.clone();
+        store.extend(written(write_set));
+        store
+    }
+
     fn request() -> impl Strategy<Value = Value> {
         prop::collection::vec(declaration(), 0..4).prop_map(Value::Array)
     }
@@ -1227,7 +1252,7 @@ mod properties {
         }
 
         #[test]
-        fn the_fold_coalesces_repeated_declarations(input in request()) {
+        fn the_fold_coalesces_repeated_declarations(store in snapshot(), input in request()) {
             let batch = normalised(&input);
             let mut repeated = batch.clone();
             repeated.declarations.extend(batch.declarations.iter().cloned());
@@ -1235,8 +1260,8 @@ mod properties {
             let at = time(0);
 
             match (
-                apply(&Entities::new(), batch, &at),
-                apply(&Entities::new(), repeated, &at),
+                apply(&store, batch, &at),
+                apply(&store, repeated, &at),
             ) {
                 (Ok(once), Ok(twice)) => prop_assert_eq!(once, twice),
                 (Err(once), Err(twice)) => prop_assert_eq!(once, twice),
@@ -1277,31 +1302,31 @@ mod properties {
         }
 
         #[test]
-        fn permuted_declarations_store_the_same_entities(input in request()) {
+        fn permuted_declarations_store_the_same_entities(store in snapshot(), input in request()) {
             let batch = normalised(&input);
             let mut permuted = batch.clone();
             permuted.declarations.reverse();
             let at = time(0);
-            let once = apply(&Entities::new(), batch, &at);
-            let reversed = apply(&Entities::new(), permuted.clone(), &at);
+            let once = apply(&store, batch, &at);
+            let reversed = apply(&store, permuted.clone(), &at);
             prop_assert_eq!(once.is_ok(), reversed.is_ok());
             let (Ok(once), Ok(reversed)) = (once, reversed) else {
                 return Ok(());
             };
-            let stored = written(&once.write_set);
-            prop_assert_eq!(&stored, &written(&reversed.write_set));
+            let stored = committed(&store, &once.write_set);
+            prop_assert_eq!(&stored, &committed(&store, &reversed.write_set));
 
             let again = apply(&stored, permuted, &time(1)).expect("an applied batch applies again");
             prop_assert!(again.write_set.is_empty(), "re-applying wrote {:?}", again.write_set);
         }
 
         #[test]
-        fn reapplying_a_batch_leaves_every_entity_unchanged(input in request()) {
+        fn reapplying_a_batch_leaves_every_entity_unchanged(store in snapshot(), input in request()) {
             let batch = normalised(&input);
-            let Ok(outcome) = apply(&Entities::new(), batch.clone(), &time(0)) else {
+            let Ok(outcome) = apply(&store, batch.clone(), &time(0)) else {
                 return Ok(());
             };
-            let stored = written(&outcome.write_set);
+            let stored = committed(&store, &outcome.write_set);
             let again = apply(&stored, batch, &time(1)).expect("a batch that applied applies again");
 
             for change in &again.response.changes {

@@ -8,6 +8,10 @@ an ordinary `id` is caller data at every depth. Only the passages listed in SL-0
 PHASE-03's amendment proposal (plus RV-028 F-2/F-3) changed; the rationale, durable
 ids and unrelated decisions are retained verbatim.
 
+Amended 2026-12-31 by ISS-011 (a `DROP` on a new entity lost the field), agreed with
+the operator: a `Drop` on an entity the store does not hold is refused. It used to be a
+no-op that still created the entity.
+
 ## The operation algebra
 
 Normalisation yields, **per declared entity, per top-level field**, exactly one
@@ -21,7 +25,7 @@ fold as:
 | `Set(v)` | `Drop` | reject the whole batch |
 | `Drop` | `Set(v)` | reject the whole batch |
 | `Drop` | `Drop` | coalesce |
-| — | `Drop` | no-op; the field is absent |
+| — | `Drop` | no-op on a stored entity; reject the whole batch on a new one |
 | — | `Set(v)` | assign |
 
 Granularity is the top-level field, not the entity: disjoint fields of the same
@@ -62,9 +66,12 @@ Equality is the JSON data model's structural equality — `serde_json::Value`
 - `"DROP"` is a sentinel **only** as a top-level entity field value. Inside
   embedded values and arrays it is ordinary data. A top-level field therefore
   cannot be assigned the literal string `"DROP"` in 0.1.
-- Explicit `rec_id` plus only `Drop` fields, on an absent entity → **created**,
-  identity-only. A bare `rec_id`-only object never creates anything.
-- `Drop` of an absent field is a no-op and does not make an entity `updated`.
+- `Drop` on an absent entity rejects the whole batch: there is no field to remove, so
+  the caller either meant the literal string or named the wrong entity. A declaration
+  that may create its entity therefore leaves `Drop` out. A bare `rec_id`-only object
+  never creates anything.
+- `Drop` of an absent field of a stored entity is a no-op and does not make it
+  `updated`, so a removal can be repeated safely.
 - `unchanged` means the normalised patch leaves the entity structurally equal.
 - `previous` is captured once per affected entity from the snapshot taken before
   the entire batch: the full entity for `updated`, `null` for `created`, omitted

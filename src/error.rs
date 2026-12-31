@@ -100,6 +100,14 @@ pub enum Reject {
         /// The field.
         field: String,
     },
+    /// A declaration gives a field of an entity the store does not hold `"DROP"`. There is
+    /// nothing to remove, so the caller would lose the value unannounced (DEC-002).
+    NothingToDrop {
+        /// The entity the declaration would have created.
+        id: String,
+        /// The field.
+        field: String,
+    },
     /// A field named in `order` holds an array or an object, which has no
     /// ordering: sort values are `null`, booleans, numbers and strings only.
     UnsortableValue {
@@ -476,6 +484,11 @@ impl fmt::Display for Reject {
                 formatter,
                 "field {field} cannot hold exactly DROP, which declare reads as removing it"
             ),
+            Reject::NothingToDrop { id, field } => write!(
+                formatter,
+                "field {field} of new entity {id} is DROP, which removes a stored field and \
+                 cannot be stored as a value"
+            ),
             Reject::UnsortableValue { field, found } => write!(
                 formatter,
                 "cannot order by {field}: {found} has no ordering, and a sort value \
@@ -808,7 +821,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 35] = [
+        let cases: [(Error, u8); 36] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -894,6 +907,14 @@ mod tests {
                 Reject::ContradictoryFieldConditions {
                     field: "meta".to_owned(),
                     contradiction: "$in is given an empty list".to_owned(),
+                }
+                .into(),
+                INVALID_INPUT,
+            ),
+            (
+                Reject::NothingToDrop {
+                    id: "a".to_owned(),
+                    field: "status".to_owned(),
                 }
                 .into(),
                 INVALID_INPUT,

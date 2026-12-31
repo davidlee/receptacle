@@ -94,3 +94,6 @@ Product evidence, not audit evidence: RV-004's triage of the same store found no
 **2026-12-30, later:** the `--show-fields` part of cluster 3 is done. References print
 as ids, by the formatter built for IMP-025 (DEC-049). Readable filenames and weak
 document boundaries remain.
+
+**2026-12-31:** cluster 1 is finished. The `"DROP"` part became **ISS-011**, now fixed.
+Readable filenames and weak document boundaries (cluster 3) are what remains.

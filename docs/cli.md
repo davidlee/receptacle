@@ -455,7 +455,10 @@ and a drawing has no room for either — which is the reason the renderer inside
   `id` — it is ordinary data at any depth, zero or many across the tree, stored,
   queried and projected like any other field.
 - **`"DROP"` is a top-level field sentinel and cannot be assigned as a value.**
-  `{"rec_id":"x","status":"DROP"}` removes `status`; inside an embedded value
+  `{"rec_id":"x","status":"DROP"}` removes `status`, and changes nothing if `x` has
+  no `status`. If the store does not hold `x` it is refused with exit 2, because
+  there is no field to remove; so leave `DROP` out of a declaration that may create
+  its entity. Inside an embedded value
   or an array, the string `"DROP"` is ordinary data. `null` is an ordinary stored
   value everywhere.
 - **A store may already hold a field named `rec_created` or `rec_updated`**, from
