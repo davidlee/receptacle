@@ -103,14 +103,17 @@ pub enum Reject {
     /// A declaration gives a field of an entity the store does not hold `"DROP"`. There is
     /// nothing to remove, so the caller would lose the value unannounced (DEC-002).
     NothingToDrop {
-        /// The entity the declaration would have created.
-        id: String,
+        /// The entity the declaration would have created: its id, or its place in the
+        /// request when it gives none.
+        entity: String,
         /// The field.
         field: String,
     },
     /// A field named in `order` holds an array or an object, which has no
     /// ordering: sort values are `null`, booleans, numbers and strings only.
     UnsortableValue {
+        /// The entity.
+        id: String,
         /// The `order` entry's field.
         field: String,
         /// What the field held, for the message.
@@ -141,6 +144,8 @@ pub enum Reject {
     MixedPredicateObject {
         /// The field the mixed object is the condition of.
         field: String,
+        /// The first key without a `$`.
+        key: String,
     },
     /// A predicate key the language does not define, either at the predicate
     /// level or inside a field condition.
@@ -153,6 +158,14 @@ pub enum Reject {
     MisplacedPredicateOperator {
         /// The operator's name.
         operator: String,
+    },
+    /// A clause sits inside a field's condition object rather than beside the fields:
+    /// [`Reject::MisplacedPredicateOperator`] the other way round.
+    MisplacedPredicateClause {
+        /// The clause's name.
+        clause: String,
+        /// The shape of what the clause takes, for the message.
+        operand: &'static str,
     },
     /// A predicate operator that is defined carries an operand of the wrong
     /// shape.
@@ -214,7 +227,7 @@ pub enum Reject {
         entry: String,
     },
     /// `--limit all` was typed, and a limit here is a positive number with no
-    /// unlimited spelling: reading everything is `receptacle get`'s work.
+    /// unlimited spelling.
     UnreachableLimit,
     /// `--ids` and `--select` were given together, and they are the same
     /// projection, so one of them can only repeat what the other already says.
@@ -505,15 +518,15 @@ impl fmt::Display for Reject {
                 formatter,
                 "field {field} cannot hold exactly DROP, which declare reads as removing it"
             ),
-            Reject::NothingToDrop { id, field } => write!(
+            Reject::NothingToDrop { entity, field } => write!(
                 formatter,
-                "field {field} of new entity {id} is DROP, which removes a stored field and \
+                "field {field} of new entity {entity} is DROP, which removes a stored field and \
                  cannot be stored as a value"
             ),
-            Reject::UnsortableValue { field, found } => write!(
+            Reject::UnsortableValue { id, field, found } => write!(
                 formatter,
-                "cannot order by {field}: {found} has no ordering, and a sort value \
-                 must be null, a boolean, a number or a string"
+                "cannot order by {field}: entity {id} holds {found}, which has no ordering, \
+                 and a sort value must be null, a boolean, a number or a string"
             ),
             Reject::NotASpecification => {
                 write!(formatter, "a query specification must be a JSON object")
@@ -527,10 +540,10 @@ impl fmt::Display for Reject {
             Reject::InvalidSpecificationValue { key, expected } => {
                 write!(formatter, "{key} must be {expected}")
             }
-            Reject::MixedPredicateObject { field } => write!(
+            Reject::MixedPredicateObject { field, key } => write!(
                 formatter,
-                "field {field} mixes a literal with operator keys; compare the whole \
-                 object with `$eq`"
+                "field {field} mixes operators with the key {key}, which has no $: every \
+                 operator starts with $, and a whole object is compared with `$eq`"
             ),
             Reject::UnknownPredicateOperator { operator } => {
                 write!(formatter, "unknown predicate operator: {operator}")
@@ -539,6 +552,11 @@ impl fmt::Display for Reject {
                 formatter,
                 "predicate operator {operator} belongs inside a field's condition object: \
                  {{\"<field>\": {{\"{operator}\": <operand>}}}}"
+            ),
+            Reject::MisplacedPredicateClause { clause, operand } => write!(
+                formatter,
+                "predicate clause {clause} belongs beside the fields, not inside a field's \
+                 condition object: {{\"{clause}\": {operand}}}"
             ),
             Reject::InvalidPredicateValue { operator, expected } => {
                 write!(formatter, "{operator} must be {expected}")
@@ -578,8 +596,8 @@ impl fmt::Display for Reject {
             ),
             Reject::UnreachableLimit => write!(
                 formatter,
-                "the limit is a positive number and has no unlimited spelling; use receptacle get \
-                 to read everything"
+                "the limit is a positive number and has no unlimited spelling; to read everything, \
+                 give at least the number of entities, which receptacle census prints"
             ),
             Reject::ConflictingSelection => write!(
                 formatter,
@@ -851,7 +869,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 40] = [
+        let cases: [(Error, u8); 41] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -875,6 +893,7 @@ mod tests {
             ),
             (
                 Reject::UnsortableValue {
+                    id: "a".to_owned(),
                     field: "tags".to_owned(),
                     found: "an array".to_owned(),
                 }
@@ -907,6 +926,7 @@ mod tests {
             (
                 Reject::MixedPredicateObject {
                     field: "meta".to_owned(),
+                    key: "lt".to_owned(),
                 }
                 .into(),
                 INVALID_INPUT,
@@ -921,6 +941,14 @@ mod tests {
             (
                 Reject::MisplacedPredicateOperator {
                     operator: "$ne".to_owned(),
+                }
+                .into(),
+                INVALID_INPUT,
+            ),
+            (
+                Reject::MisplacedPredicateClause {
+                    clause: "$not".to_owned(),
+                    operand: "{}",
                 }
                 .into(),
                 INVALID_INPUT,
@@ -959,7 +987,7 @@ mod tests {
             (Reject::NegatedTautology.into(), INVALID_INPUT),
             (
                 Reject::NothingToDrop {
-                    id: "a".to_owned(),
+                    entity: "a".to_owned(),
                     field: "status".to_owned(),
                 }
                 .into(),
@@ -1200,18 +1228,26 @@ mod tests {
         assert!(conflict.to_string().contains("body"), "{conflict}");
 
         let unsortable = Reject::UnsortableValue {
+            id: "receptacle".to_owned(),
             field: "tags".to_owned(),
             found: "an array".to_owned(),
         };
+        assert!(
+            unsortable.to_string().contains("entity receptacle"),
+            "{unsortable}"
+        );
         assert!(unsortable.to_string().contains("tags"), "{unsortable}");
         assert!(unsortable.to_string().contains("an array"), "{unsortable}");
 
         let mixed = Reject::MixedPredicateObject {
             field: "meta".to_owned(),
+            key: "lt".to_owned(),
         };
-        assert!(mixed.to_string().contains("meta"), "{mixed}");
-        assert!(mixed.to_string().contains("mix"), "{mixed}");
-        assert!(mixed.to_string().contains("$eq"), "{mixed}");
+        assert_eq!(
+            mixed.to_string(),
+            "field meta mixes operators with the key lt, which has no $: every operator starts \
+             with $, and a whole object is compared with `$eq`"
+        );
 
         let operator = Reject::UnknownPredicateOperator {
             operator: "$foo".to_owned(),
@@ -1381,14 +1417,14 @@ mod tests {
     }
 
     // Reddens if the sentence offers `--limit` an unlimited spelling of its own, or
-    // stops pointing `get` at the whole store.
+    // stops saying which number is enough.
     #[test]
-    fn an_unreachable_limit_points_at_get() {
+    fn an_unreachable_limit_says_which_number_reads_everything() {
         let refusal = Reject::UnreachableLimit;
 
         assert_eq!(
             refusal.to_string(),
-            "the limit is a positive number and has no unlimited spelling; use receptacle get to read everything"
+            "the limit is a positive number and has no unlimited spelling; to read everything, give at least the number of entities, which receptacle census prints"
         );
     }
 

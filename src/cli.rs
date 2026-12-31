@@ -850,9 +850,11 @@ fn answer(error: clap::Error) -> Result<Invocation, Error> {
     match error.kind() {
         ErrorKind::DisplayHelp => Ok(Invocation::Help(error.render().to_string())),
         ErrorKind::DisplayVersion => Ok(Invocation::Version(error.render().to_string())),
-        ErrorKind::InvalidSubcommand => {
-            Err(Reject::UnknownCommand(named_subcommand(&error)).into())
-        }
+        ErrorKind::InvalidSubcommand => match named_subcommand(&error) {
+            // clap reads every word after `help` as a command's name.
+            flag if flag == "--help" || flag == "-h" => Ok(Invocation::Help(usage())),
+            unknown => Err(Reject::UnknownCommand(unknown).into()),
+        },
         _ => Err(Reject::InvalidUsage {
             message: error.render().to_string(),
         }

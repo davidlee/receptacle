@@ -199,6 +199,37 @@ fn get_against_an_absent_store_exits_one_and_invents_no_missing_list() {
     assert!(!scratch.has_store());
 }
 
+/// "No store" is only for a store that is not there. One that cannot be reached is
+/// reported as what stopped the command, so nobody concludes that nothing is recorded.
+#[test]
+fn a_store_that_cannot_be_reached_is_not_reported_absent() {
+    let scratch = Scratch::new();
+    fs::write(scratch.path().join("file"), "").expect("a regular file");
+    let replaced = scratch.path().join("replaced");
+    fs::create_dir(&replaced).expect("a directory");
+    fs::write(replaced.join(".receptacle"), "").expect("a regular file");
+
+    for directory in ["file", "replaced"] {
+        let store = scratch.path().join(directory).join(".receptacle");
+        let ran = receptacle(&scratch, &["-C", directory, "get", "a"]);
+
+        assert_eq!(ran.code, 1, "{}", ran.stderr);
+        assert_eq!(ran.stdout, "");
+        assert!(
+            ran.stderr.starts_with(&format!(
+                "receptacle: find_store failed for {}: ",
+                store.display()
+            )),
+            "{}",
+            ran.stderr
+        );
+    }
+
+    // A declaration with nothing to write needs no store, so it still succeeds.
+    let empty = receptacle(&scratch, &["-C", "replaced", "declare", "{}"]);
+    assert_eq!(empty.code, 0, "{}", empty.stderr);
+}
+
 #[test]
 fn render_against_an_absent_store_exits_one_and_creates_nothing() {
     let scratch = Scratch::new();
@@ -238,8 +269,6 @@ fn an_integer_beyond_64_bits_exits_two_from_every_verb_that_reads_values() {
         &["render", query],
         &["q", "-j", query],
         &["r", "-j", query],
-        &["q", "x=18446744073709551617"],
-        &["r", "x=18446744073709551617"],
     ] {
         let ran = receptacle(&scratch, arguments);
 
@@ -489,6 +518,13 @@ fn help_and_version_exit_zero_and_touch_no_store() {
     assert_eq!(help.code, 0, "{}", help.stderr);
     assert!(help.stdout.contains("Usage: receptacle"), "{}", help.stdout);
     assert!(help.stdout.contains("learn"), "{}", help.stdout);
+
+    // A help flag after `help` asks for the same text, and names no command.
+    for flag in ["--help", "-h"] {
+        let again = receptacle(&scratch, &["help", flag]);
+        assert_eq!(again.code, 0, "{}", again.stderr);
+        assert_eq!(again.stdout, help.stdout, "help {flag}");
+    }
 
     let version = receptacle(&scratch, &["--version"]);
     assert_eq!(version.code, 0, "{}", version.stderr);
@@ -1353,7 +1389,13 @@ fn drop_on_a_new_entity_is_refused_and_writes_nothing() {
         (r#"{"rec_id":"a","x":"DROP"}"#, " a"),
         (r#"[{"rec_id":"b","y":1},{"rec_id":"a","x":"DROP"}]"#, " a"),
         (r#"{"rec_id":"b","child":{"rec_id":"a","x":"DROP"}}"#, " a"),
-        (r#"{"x":"DROP"}"#, ""),
+        // An id made up for this run would name nothing the caller wrote, so the
+        // entity is named by its place, which counts every item.
+        (r#"{"x":"DROP"}"#, " (item 1, no rec_id)"),
+        (
+            r#"[{},{"rec_id":"b","y":1},{"x":"DROP"}]"#,
+            " (item 3, no rec_id)",
+        ),
     ] {
         let scratch = Scratch::new();
         assert_refused(
@@ -1362,6 +1404,86 @@ fn drop_on_a_new_entity_is_refused_and_writes_nothing() {
             &format!("field x of new entity{entity}"),
         );
         assert!(!scratch.has_store(), "{declaration} created a store");
+    }
+}
+
+#[test]
+fn an_unsortable_value_is_refused_naming_its_entity() {
+    let scratch = stored(json!([{"rec_id": "a", "n": 1}, {"rec_id": "b", "n": [1]}]));
+
+    let ran = receptacle(&scratch, &["q", "--order", "n"]);
+
+    assert_eq!(ran.code, 2, "{}", ran.stderr);
+    assert_eq!(
+        ran.stderr,
+        "receptacle: cannot order by n: entity b holds an array, which has no ordering, and a \
+         sort value must be null, a boolean, a number or a string\n"
+    );
+}
+
+/// What each refusal advises is accepted, and answers what was meant.
+#[test]
+fn following_a_refusals_advice_answers_the_question() {
+    let scratch = stored(json!([
+        {"rec_id": "a", "n": 1, "t": "xy", "to": {"rec_id": "b"}},
+        {"rec_id": "b", "n": 2, "t": "yz"},
+        {"rec_id": "c", "n": 7, "t": "zz", "big": "18446744073709551617"},
+    ]));
+
+    for (refused, advice, followed, answer) in [
+        (
+            &["q", "n!=1,2"][..],
+            "$not around $in",
+            &["q", "-j", r#"{"where":{"$not":{"n":{"$in":[1,2]}}}}"#][..],
+            &["c"][..],
+        ),
+        (
+            &["q", "t~x,y"],
+            "$or around a $contains for each",
+            &[
+                "q",
+                "-j",
+                r#"{"where":{"$or":[{"t":{"$contains":"x"}},{"t":{"$contains":"y"}}]}}"#,
+            ],
+            &["a", "b"],
+        ),
+        (
+            &["q", "--limit", "all"],
+            "the number of entities",
+            &["q", "--limit", "3"],
+            &["a", "b", "c"],
+        ),
+        (
+            &["q", "big=18446744073709551617"],
+            "as a string, compare with -j",
+            &["q", "-j", r#"{"where":{"big":"18446744073709551617"}}"#],
+            &["c"],
+        ),
+        (
+            &["query", r#"{"where":{"n":{"$not":{"$eq":1}}}}"#],
+            r#"{"$not": {"<field>": <condition>}}"#,
+            &["query", r#"{"where":{"$not":{"n":{"$eq":1}}}}"#],
+            &["b", "c"],
+        ),
+        (
+            &["query", r#"{"where":{"to":{"$some":{"follow":"*"}}}}"#],
+            r#"{"$some": {"follow": ["<field>"]}}"#,
+            &["query", r#"{"where":{"$some":{"follow":["to"]}}}"#],
+            &["a"],
+        ),
+        (
+            &["query", r#"{"where":{"n":{"$gt":1,"lt":5}}}"#],
+            "the key lt, which has no $",
+            &["query", r#"{"where":{"n":{"$gt":1,"$lt":5}}}"#],
+            &["b"],
+        ),
+    ] {
+        assert_refused(&scratch, refused, advice);
+
+        let ran = receptacle(&scratch, followed);
+        assert_eq!(ran.code, 0, "{followed:?}: {}", ran.stderr);
+        assert_eq!(selected_ids(&ran.json()), answer, "{followed:?}");
+        assert_eq!(ran.json()["truncated"], false, "{followed:?}");
     }
 }
 

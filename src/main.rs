@@ -99,11 +99,6 @@ fn dispatch(
 /// Only the [`Request`] arm constructs a [`Store`]: `--help`, `--version`,
 /// `learn`, `conventions` and `mint` are answered on a call chain that never
 /// creates, locks or recovers a store (DEC-004, VA-1). Only `conventions` finds roots.
-///
-/// A start directory the operating system will not report falls back to `.`
-/// for the conventions walk: it then starts at the process's own directory
-/// instead of failing, and the one place the start is genuinely needed — the
-/// store root (DEC-004) — still refuses with the filesystem's own reason.
 fn execute(
     arguments: &[OsString],
     stdin_is_terminal: bool,
@@ -115,18 +110,17 @@ fn execute(
         directory,
         invocation,
     } = cli::parse(arguments, stdin_is_terminal, stdin)?;
-    let start = start_directory(directory);
 
     match invocation {
         Invocation::Help(text) | Invocation::Version(text) => Ok(text),
         Invocation::Learn(text) => Ok(text.to_owned()),
-        Invocation::Conventions(ask) => conventions::answer(
-            &roots(start.as_deref().unwrap_or(Path::new("."))),
-            "conventions",
-            ask,
-        ),
+        Invocation::Conventions(ask) => {
+            conventions::answer(&roots(&conventions_start(directory)?), "conventions", ask)
+        }
         Invocation::Mint(count) => Ok(cli::mint(count)),
-        Invocation::Request(request) => request.run(&Store::in_directory(start?), now),
+        Invocation::Request(request) => {
+            request.run(&Store::in_directory(start_directory(directory)?), now)
+        }
     }
 }
 
@@ -156,14 +150,44 @@ fn roots(start: &Path) -> Roots {
 /// current directory when relative, else the current directory itself.
 ///
 /// The store lives beside it, and is never searched for in a parent (DEC-004).
-/// It is absolute, so a refusal names a whole path and the conventions walk can
-/// climb above a relative `-C`.
+/// It is absolute, so a refusal names a whole path.
 fn start_directory(directory: Option<PathBuf>) -> Result<PathBuf, StoreError> {
     match directory {
         Some(directory) if directory.is_absolute() => Ok(directory),
         Some(directory) => Ok(current_directory()?.join(directory)),
         None => current_directory(),
     }
+}
+
+/// The directory the search for a conventions checkout starts in: the start
+/// directory, resolved, because the search climbs the path's components and would
+/// follow a `..` or a symlink left in it into another checkout.
+///
+/// A directory named by `-C` must resolve. The current directory need not, as when it
+/// was deleted: `.` then stands in for it, because the user and shipped sets need no
+/// checkout.
+fn conventions_start(directory: Option<PathBuf>) -> Result<PathBuf, StoreError> {
+    let is_named = directory.is_some();
+
+    match start_directory(directory).and_then(resolved) {
+        Err(_) if !is_named => Ok(PathBuf::from(".")),
+        start => start,
+    }
+}
+
+/// `directory` with no symlink and no `..` in it, refusing what is not a directory.
+fn resolved(directory: PathBuf) -> Result<PathBuf, StoreError> {
+    directory
+        .canonicalize()
+        .and_then(|path| match path.is_dir() {
+            true => Ok(path),
+            false => Err(io::ErrorKind::NotADirectory.into()),
+        })
+        .map_err(|source| StoreError::FileSystem {
+            step: "start_directory",
+            path: directory,
+            source,
+        })
 }
 
 /// The process's own current directory.

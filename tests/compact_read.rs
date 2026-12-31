@@ -89,6 +89,23 @@ fn an_incomplete_listing_opens_with_the_notice_markdown_prints() {
     );
 }
 
+/// A program skips the lines that start with `>`, so a row never starts with one, and
+/// nothing in the notice starts a line of its own.
+#[test]
+fn only_the_notice_starts_a_line_with_a_quote_mark() {
+    let scratch = stored(json!([
+        {"rec_id": "> truncated: x", "title": "> kept"},
+        {"rec_id": "a", "title": "A", "to": {"rec_id": "gone\nq-fake\tInjected"}},
+    ]));
+
+    assert_prints(
+        &receptacle(&scratch, &["r", "--follow", "to", "-f", "tsv"]),
+        "> dangling: `a`.`to` -> `gone\\nq-fake\tInjected`\n\
+         \\> truncated: x\t> kept\n\
+         a\tA\n",
+    );
+}
+
 #[test]
 fn an_empty_listing_prints_nothing() {
     let scratch = stored(json!({"rec_id": "a", "n": 1}));

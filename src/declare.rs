@@ -203,7 +203,7 @@ pub fn normalize(
     let mut declarations = Vec::new();
     let mut encounters = Vec::new();
 
-    for root in roots {
+    for (index, root) in roots.into_iter().enumerate() {
         if !has_id(root) && root.as_object().is_some_and(Map::is_empty) {
             continue;
         }
@@ -219,6 +219,11 @@ pub fn normalize(
         };
 
         let (_, found) = extract(value)?;
+
+        // The caller never saw the generated id, so a refusal names the item instead.
+        if !has_id(root) {
+            refuse_drop_on_new(&found[0], &format!("(item {}, no rec_id)", index + 1))?;
+        }
 
         if found.is_empty() {
             // Nothing was hoisted, so the root was an id-only reference.
@@ -270,7 +275,7 @@ pub fn normalize(
 /// on an entity `store` does not hold. Nothing is written here, so a refusal leaves the
 /// snapshot untouched and reports no `previous` values (DEC-002). `previous` is read from
 /// the pre-batch snapshot: the entity without its reserved root names for an
-/// update, `null` for a creation, absent for an unchanged entity.
+/// update, absent for a creation or an unchanged entity.
 ///
 /// `at` is stamped only once that comparison is done: a creation gets both times,
 /// a change a new update time, and an unchanged entity is not written
@@ -282,6 +287,11 @@ pub fn apply(store: &Entities, batch: Batch, at: &CommandTime) -> Result<Outcome
 
     for declaration in folded {
         let existing = store.get(&declaration.id);
+
+        if existing.is_none() {
+            refuse_drop_on_new(&declaration, declaration.id.as_str())?;
+        }
+
         let mut fields = match existing {
             Some(Value::Object(fields)) => fields.clone(),
             Some(_) => panic!("apply requires a validated snapshot: a stored entity is an object"),
@@ -296,12 +306,6 @@ pub fn apply(store: &Entities, batch: Batch, at: &CommandTime) -> Result<Outcome
             match op {
                 Op::Set(value) => {
                     fields.insert(name.clone(), value.clone());
-                }
-                Op::Drop if existing.is_none() => {
-                    return Err(Reject::NothingToDrop {
-                        id: declaration.id.as_str().to_owned(),
-                        field: name.clone(),
-                    });
                 }
                 Op::Drop => {
                     fields.remove(name);
@@ -338,6 +342,18 @@ pub fn apply(store: &Entities, batch: Batch, at: &CommandTime) -> Result<Outcome
         },
         write_set,
     })
+}
+
+/// Refuses a dropped field in `declaration` of an entity that is not stored, which the
+/// refusal calls `entity`.
+fn refuse_drop_on_new(declaration: &Decl, entity: &str) -> Result<(), Reject> {
+    match declaration.ops.iter().find(|(_, op)| **op == Op::Drop) {
+        Some((field, _)) => Err(Reject::NothingToDrop {
+            entity: entity.to_owned(),
+            field: field.clone(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// A stored entity as a receipt's `previous` carries it: a copy without the
@@ -667,7 +683,7 @@ mod tests {
         assert_eq!(
             apply(&store, batch, &time(0)),
             Err(Reject::NothingToDrop {
-                id: "a".to_owned(),
+                entity: "a".to_owned(),
                 field: "status".to_owned(),
             })
         );

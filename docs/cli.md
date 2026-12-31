@@ -153,8 +153,8 @@ Worth knowing, once each:
 - **Choosing a walk's roots by condition takes `-j`** and the `where` key: beside a
   direction, a condition in `q` or `r` is `keep`.
 - **`--depth` needs a direction** and says so — a JSON caller may generate a depth
-  it does not use, a human may not. **There is no unlimited `--limit`**: `receptacle get`
-  is the unlimited path.
+  it does not use, a human may not. **There is no unlimited `--limit`**: to read
+  everything, give at least the `entities` count that `receptacle census` prints.
 - **A field name no entity carries answers empty at exit 0**, in both verbs. The
   typo is silent; a filter that matches nothing is a legal way to probe a store.
 - The rest of the short surface — `--select`, `--order`, `--limit`, `--has`,
@@ -226,12 +226,13 @@ Before relying on either answer:
 | `receptacle q [TOKEN]... [-j\|--json JSON]` | the same selection as a line of words: bare roots and `field=value` filters, with `--flags` for everything else |
 | `receptacle render [JSON]` | the same selection, printed as Markdown, or as a listing with `-f tsv` |
 | `receptacle r [TOKEN]... [-j\|--json JSON]` | the same line of words, printed as Markdown (with render's display flags) |
-| `receptacle conventions [NAME] [-f\|--format json]` | list the built-in conventions sets, print one, or print it as a declaration |
+| `receptacle conventions [NAME] [-f\|--format json]` | list the conventions sets of the project, the user and the binary, print one, or print it as a declaration |
 | `receptacle learn [SECTION]` | print the embedded guide, or the section whose heading starts with the given words: `receptacle learn exit-codes` |
 
 `receptacle -C <dir> <command>` runs any command as if receptacle was started in `<dir>`:
 the store is `<dir>/.receptacle/`, and conventions come from the checkout `<dir>` is
-in. A relative `<dir>` is taken from the current directory, as with `git -C`. It
+in, once its symlinks and `..` are resolved. `conventions` exits 1 if `<dir>` is not a
+directory. A relative `<dir>` is taken from the current directory, as with `git -C`. It
 saves an agent the `cd <dir> &&` prefix, which does not survive between a
 harness's shell calls and defeats a `receptacle`-prefixed permission rule.
 
@@ -282,8 +283,11 @@ selection with the ids you name, no limit and no truncation.
 `-i|--show-ids`. The last four shape Markdown and are refused beside `-f tsv`.
 
 Exit codes: `0` success, including reported missing ids and a truncated result;
-`1` no store, a store that could not be read or written, or a system clock that
-cannot be recorded; `2` invalid input or usage. Output goes to stdout, diagnostics
+`1` no store, a store that could not be read or written, a conventions set that could
+not be loaded, a system clock that cannot be recorded, or a reply that could not be
+printed; `2` invalid input or usage. A write may have been stored although the command
+exited 1, as when its reply went to a full disk or a closed pipe, so read the entity
+before repeating an `append`. Output goes to stdout, diagnostics
 go to stderr, and a failure never prints a success envelope.
 
 **What no query can ask.** These have no spelling in JSON either:
@@ -379,8 +383,8 @@ $ receptacle query '{"where":{"$some":{"backlinks":["answers"],"where":{"status"
   the target is stored. An entity that refers to itself is its own neighbour.
 - Clauses nest, with a different relation at each hop:
   `{"$some":{"follow":["justified-by"],"where":{"$some":{"follow":["derived-from"]}}}}`.
-- A `where` that no entity can satisfy is refused with exit 2 where the clause must hold,
-  and accepted under `$not`, where it matches every entity.
+- A `where` whose conditions on one field contradict each other is refused with exit 2
+  where the clause must hold, and accepted under `$not`, where it matches every entity.
 - "No neighbour matches" is `$some` under `$not`. "Every neighbour matches" is `$some` of
   the opposite condition under `$not`, and it also holds of an entity with no neighbour.
 
@@ -409,7 +413,9 @@ A listing is tab-separated with no header: `rec_id` first, then the `--select`
 fields in the order given, or `title` alone without one. A field the entity lacks
 is an empty cell. Tabs, line breaks and backslashes inside a value print as `\t`,
 `\n`, `\r` and `\\`. A truncated or otherwise incomplete listing opens with the
-same `>` lines Markdown does, so a program reading rows has to skip them.
+same `>` lines Markdown does, so a program reading rows has to skip them. No row
+starts with `>`: an id that does is printed as `\>`. In those lines, and wherever
+Markdown shows an id, a line break prints as `\n` or `\r`.
 
 `get --field` takes one id and prints the value unescaped, with one newline added.
 It refuses an entity that is not stored and a field the entity lacks, because bare
@@ -442,9 +448,13 @@ none is. Pipe the JSON on stdin when a text holds an apostrophe.
 ## Conventions
 
 `receptacle conventions` prints advice, not a schema. It needs no store, it reads no
-store, it validates nothing and it selects nothing for you: it is one shipped set
-of prose about how entities and references are shaped, versioned with the build
-that prints it. With no argument it lists the sets; with a name it prints that
+store, it validates nothing and it selects nothing for you: it is prose about how
+entities and references are shaped. One set, `hygiene`, ships with the binary and is
+versioned with it. A checkout can add sets, or replace that one, in
+`.config/receptacle/conventions/`, and a user can in `receptacle/conventions/` under the
+config home (`$XDG_CONFIG_HOME`, or `~/.config`). For each name the project's set wins,
+then the user's, then the binary's, and the listing shows which layer each came from.
+With no argument it lists the sets; with a name it prints that
 set; with `--format json` it prints the set as one declaration, which you can
 pipe straight into `receptacle declare -` —
 `receptacle conventions hygiene --format json | receptacle declare -` creates a single entity
@@ -578,8 +588,9 @@ and a drawing has no room for either — which is the reason the renderer inside
   each satisfy a different condition, as `{"n":{"$in":[1,9],"$gt":2,"$lt":8}}`.
   Only conditions on one field are checked together: a contradiction between `$and`
   clauses, or inside an `$or`, is not refused and matches nothing.
-  `{"$or":[]}` is legal too, and false. A `$not` of a predicate every entity
-  matches, as `{"$not":{}}`, is refused with exit 2.
+  `{"$or":[]}` is legal too, and false. A `$not` of an empty predicate, as
+  `{"$not":{}}`, is refused with exit 2. A `$not` of a test that every entity passes,
+  as `{"$not":{"rec_id":{"$exists":true}}}`, is accepted and matches nothing.
 - **Appending text twice adds it twice.** `declare` can be repeated safely and
   `append` with text cannot, so read the field before repeating an interrupted
   call. `--refs` skips a reference the field already lists.

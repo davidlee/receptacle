@@ -32,7 +32,9 @@ The store is never searched for in a parent directory, and every command that
 reads or writes a store uses `.receptacle/` in the current directory, or in the
 directory `-C` names, exactly as given. A read or a
 delete against an absent store fails with exit 1 and creates nothing; only a
-declaration with something to write creates the store.
+declaration with something to write creates the store. A `.receptacle` that cannot be
+reached, or is not a directory, is not an absent store: the same commands fail with
+exit 1 and report the reason.
 
 `lock` is an empty file held under an exclusive `flock` from before recovery
 until the response is prepared, for every command that touches the store, reads
@@ -51,10 +53,9 @@ is corruption (see [Corruption](#corruption)).
 ### Conventions live outside the store
 
 The store layout reserves nothing for conventions: nothing under `.receptacle/` is read
-back as a convention set. `.config/receptacle/conventions/` in the project root, the user
-config home and the shipped binary is DEC-026/028's decided home for the layered
-loader tracked by IMP-013: one set ships with the binary, and a project or a user
-may supply more, with the nearest layer winning a name. A set declared into a
+back as a convention set. A set is read from `.config/receptacle/conventions/` in the
+project, then from `receptacle/conventions/` in the user's config home, then from the
+binary, which ships one; the nearest layer holding a name wins it. A set declared into a
 store is an ordinary stored entity, a record of advice given.
 
 ## The index

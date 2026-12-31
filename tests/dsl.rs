@@ -224,6 +224,10 @@ fn a_value_is_a_json_literal_only_when_it_is_one() {
     equals("status=", json!({"where": {"status": {"$eq": ""}}}));
 }
 
+/// Points at `-j`, because no word spells the string `"18446744073709551617"`.
+const LONG_INTEGER_REASON: &str = "the integer does not fit in 64 bits and would be rounded; \
+                                   if a field stores it as a string, compare with -j";
+
 #[test]
 fn an_integer_beyond_64_bits_is_refused_wherever_a_value_is_read() {
     for line in [
@@ -236,8 +240,9 @@ fn an_integer_beyond_64_bits_is_refused_wherever_a_value_is_read() {
     ] {
         assert_eq!(
             refused(line),
-            Reject::IntegerTooLong {
-                integer: "18446744073709551617".to_owned(),
+            Reject::UnreadableToken {
+                token: "18446744073709551617".to_owned(),
+                reason: LONG_INTEGER_REASON.to_owned(),
             },
             "{line}"
         );
@@ -247,6 +252,54 @@ fn an_integer_beyond_64_bits_is_refused_wherever_a_value_is_read() {
     for text in ["00018446744073709551617", "[18446744073709551617]"] {
         equals(&format!("x={text}"), json!({"where": {"x": {"$eq": text}}}));
     }
+}
+
+/// The shell has already split the line, so whitespace inside a word was quoted and is
+/// meant: the value is that text, and never the literal beside it.
+#[test]
+fn a_value_with_outer_whitespace_is_text() {
+    let compiled = |tokens: &[&str], flags: Flags| {
+        let tokens: Vec<String> = tokens.iter().map(|token| token.to_string()).collect();
+
+        dsl::compile(&Line {
+            tokens: &tokens,
+            flags,
+        })
+        .expect("the line compiles")
+    };
+
+    for text in [
+        " 5",
+        "5 ",
+        "\t5",
+        "5\n",
+        " true",
+        "null ",
+        " 18446744073709551617",
+    ] {
+        assert_eq!(
+            compiled(&[&format!("s={text}")], Flags::default()),
+            json!({"where": {"s": {"$eq": text}}}),
+            "{text:?}"
+        );
+    }
+
+    assert_eq!(
+        compiled(&["s=1, 2"], Flags::default()),
+        json!({"where": {"s": {"$in": [1, " 2"]}}})
+    );
+
+    let limited = compiled(
+        &[],
+        Flags {
+            limit: Some(" 5".to_owned()),
+            ..Flags::default()
+        },
+    );
+    assert_eq!(
+        spec::parse(&limited).map_err(|refusal| refusal.to_string()),
+        Err("limit must be a positive integer".to_owned())
+    );
 }
 
 #[test]
@@ -669,7 +722,7 @@ fn every_refusal_names_what_was_typed_and_never_a_field_it_invented() {
         ),
         (
             "status!=a,b",
-            r#"cannot read "status!=a,b": a comma list means one of them, which != cannot express; write two conditions or use -j"#,
+            r#"cannot read "status!=a,b": a comma list means one of them, which != cannot express; use -j, with $not around $in"#,
         ),
         (
             "status=open status=resolved",
@@ -678,7 +731,7 @@ fn every_refusal_names_what_was_typed_and_never_a_field_it_invented() {
         (r#"{"where":{"status":"open"}}"#, JSON_OPERAND_SENTENCE),
         (
             "--limit all",
-            "the limit is a positive number and has no unlimited spelling; use receptacle get to read everything",
+            "the limit is a positive number and has no unlimited spelling; to read everything, give at least the number of entities, which receptacle census prints",
         ),
         (
             "--ids --select title",
@@ -722,7 +775,7 @@ fn every_refusal_names_what_was_typed_and_never_a_field_it_invented() {
         ),
         (
             "title~a,b",
-            r#"cannot read "title~a,b": a comma list means one of them, which ~ cannot express; write two conditions or use -j"#,
+            r#"cannot read "title~a,b": a comma list means one of them, which ~ cannot express; use -j, with $or around a $contains for each"#,
         ),
         (
             "--follow=",
@@ -858,10 +911,9 @@ fn numeric_flags_are_read_by_the_same_value_rule_as_a_token() {
         assert_eq!(refusal.to_string(), sentence, "{line}");
     }
 
-    // `--limit all` never gets that far: there is no unlimited spelling to parse,
-    // and reading everything is `get`'s work.
+    // `--limit all` never gets that far: there is no unlimited spelling to parse.
     assert_eq!(
         refused("--limit all").to_string(),
-        "the limit is a positive number and has no unlimited spelling; use receptacle get to read everything"
+        "the limit is a positive number and has no unlimited spelling; to read everything, give at least the number of entities, which receptacle census prints"
     );
 }

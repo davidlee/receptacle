@@ -168,20 +168,33 @@ impl Store {
         self.root.join(STORE_DIRECTORY)
     }
 
-    /// Whether the store directory is there.
-    pub fn exists(&self) -> bool {
-        self.directory().is_dir()
+    /// Check that the store directory is there, or say why it cannot be used.
+    ///
+    /// Only a name that does not exist is an absent store. Anything else in the way,
+    /// such as a parent that may not be searched, leaves open whether there is one.
+    fn find(&self) -> Result<(), StoreError> {
+        let path = self.directory();
+
+        match std::fs::metadata(&path) {
+            Ok(found) if found.is_dir() => Ok(()),
+            Ok(_) => Err(failure(
+                "find_store",
+                &path,
+                io::ErrorKind::NotADirectory.into(),
+            )),
+            Err(source) if source.kind() == io::ErrorKind::NotFound => {
+                Err(StoreError::Absent { path })
+            }
+            Err(source) => Err(failure("find_store", &path, source)),
+        }
     }
 
     /// Read and validate the store: every entity the index explains, and the
     /// index itself (§5.2). Nothing is written.
     pub fn load(&self) -> Result<Snapshot, StoreError> {
+        self.find()?;
+
         let directory = self.directory();
-
-        if !directory.is_dir() {
-            return Err(StoreError::Absent { path: directory });
-        }
-
         let index = Index::read(&directory)?;
         refuse_unexplained_entries(&directory, &index)?;
 
@@ -252,12 +265,9 @@ impl Store {
     /// called, and the returned output is written after it returns, which is
     /// after the lock is released (§5.3).
     pub fn run<C: Command>(&self, command: &mut C) -> Result<String, Error> {
-        if !self.exists() {
+        if let Err(unusable) = self.find() {
             if !command.creates_store() {
-                return Err(StoreError::Absent {
-                    path: self.directory(),
-                }
-                .into());
+                return Err(unusable.into());
             }
 
             // The pre-check runs against an empty snapshot so that a request

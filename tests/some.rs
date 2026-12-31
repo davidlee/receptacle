@@ -255,10 +255,10 @@ fn a_malformed_clause_is_refused_naming_the_member() {
         assert_eq!(refusal(json!({ "$some": operand })), sentence, "{operand}");
     }
 
-    // A clause is not an operator, so inside a condition object it is unknown.
+    // Inside a condition object the clause is misplaced, and the refusal shows its place.
     assert_eq!(
         refusal(json!({"about": {"$some": {"follow": "*"}}})),
-        "unknown predicate operator: $some"
+        r#"predicate clause $some belongs beside the fields, not inside a field's condition object: {"$some": {"follow": ["<field>"]}}"#
     );
 }
 

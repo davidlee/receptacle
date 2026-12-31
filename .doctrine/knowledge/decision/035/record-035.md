@@ -26,3 +26,13 @@ The wart is documented where it bites. `rec_id` is identity (ADR-001), so a nume
 compared with `=` compares a number; `--ids`, `--from=ID` and `-j` (or `receptacle query`) are the three
 ways out, and the guide names them beside the rule rather than in a footnote. (Amended 2026-11-03
 by SL-011, RV-037 F-4: the exactness escape was `receptacle query`; `-j` reaches it on the same verb.)
+
+
+## Amendment — 2026-12-31 (RV-040 F-21, F-22)
+
+`--ids` is not a way out for a numeric-looking id: it chooses what is printed, so `q rec_id=5 --ids`
+still compares the number 5 and answers empty. The three ways out are the bare id (`q 5`), `--from=5`
+and `-j` (or `receptacle query`).
+
+Whitespace inside a token was quoted, and so was meant. A value with whitespace around a literal is
+therefore text: `'s= 5'` compares the string `" 5"`.

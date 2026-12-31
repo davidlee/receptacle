@@ -218,7 +218,7 @@ docs/store-format.md changed with it (STD-001). STD-002: every build since forma
 
 [[finding]]
 id = "F-5"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "A refusal should suggest something that works; four send the caller to a second refusal or an empty answer"
 detail = """
@@ -238,14 +238,28 @@ detail = """
   Pinned text must change: tests/dsl.rs:667, 676, 720, 926; tests/some.rs:261; the test at src/error.rs:1405, which
   requires sentence (2) to point at `get`.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = """
+All four repairs made. `!=` with a list points at -j with $not around $in (`~` at $or around $contains); `--limit all` points at the count `census` prints; a clause inside a condition object is `MisplacedPredicateClause`, which shows its place; a mixed object names the key without `$`. The same fault in F-3's message on the short form is fixed: it points at -j.
+`following_a_refusals_advice_answers_the_question` runs seven refusals and then their advice on the real binary. DEC-030 fixed the wording of two of these messages, which the finding did not mention; it is amended.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+All four repairs made. `!=` with a list points at -j with $not around $in (`~` at $or around $contains); `--limit all` points at the count `census` prints; a clause inside a condition object is `MisplacedPredicateClause`, which shows its place; a mixed object names the key without `$`. The same fault in F-3's message on the short form is fixed: it points at -j.
+`following_a_refusals_advice_answers_the_question` runs seven refusals and then their advice on the real binary. DEC-030 fixed the wording of two of these messages, which the finding did not mention; it is amended.
+"""
+
 [[finding]]
 id = "F-6"
-status = "open"
+status = "answered"
 severity = "minor"
 title = '"no store" should mean there is none; it is also printed for a store that cannot be reached'
 detail = """
@@ -254,10 +268,22 @@ detail = """
 - Consequence: an agent in a sandbox concludes that nothing was recorded. The exit code is right.
 - Repair: say "no store" only for `NotFound`; report any other error, or a non-directory, as itself.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = """
+`Store::find` replaces `exists`: only NotFound says "no store". Any other error, and a `.receptacle` that is not a directory, reads `find_store failed for PATH: reason`. Exit codes are unchanged. Test failed first. docs/store-format.md states it (STD-001). It accepts exactly the directories that were accepted before, so STD-002 is not involved.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+`Store::find` replaces `exists`: only NotFound says "no store". Any other error, and a `.receptacle` that is not a directory, reads `find_store failed for PATH: reason`. Exit codes are unchanged. Test failed first. docs/store-format.md states it (STD-001). It accepts exactly the directories that were accepted before, so STD-002 is not involved.
+"""
 
 [[finding]]
 id = "F-7"
@@ -280,7 +306,7 @@ role = "raiser"
 
 [[finding]]
 id = "F-8"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "`-C DIR conventions` should read DIR's conventions; with `..`, a symlink or a missing DIR it reads the caller's"
 detail = """
@@ -293,14 +319,26 @@ detail = """
   a deleted current directory. All tests pass. STD-003: printed paths become resolved paths, so new assertions must resolve
   the temporary directory on macOS.
 - Status: verified by execution, repair included"""
+disposition = "fix-now"
+response = """
+`conventions` resolves its start directory before the walk to the checkout. A `-C` that is not a directory exits 1; it exited 0. The fallback for a deleted current directory stays and now has a test. The store path is still used exactly as given, as documented. Tests failed first for `..`, a symlink, a missing directory and a file.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+`conventions` resolves its start directory before the walk to the checkout. A `-C` that is not a directory exits 1; it exited 0. The fallback for a deleted current directory stays and now has a test. The store path is still used exactly as given, as documented. Tests failed first for `..`, a symlink, a missing directory and a file.
+"""
+
 [[finding]]
 id = "F-9"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Exit 1 should admit that a write may have been made; the exit tables say only that the store could not be written"
 detail = """
@@ -312,14 +350,26 @@ detail = """
 - Consequence: a retried `append` adds the text twice.
 - Repair: one clause in both tables. docs/cli.md also omits "a conventions set could not be loaded".
 - Status: verified by execution"""
+disposition = "fix-now"
+response = """
+Both exit tables say that a write may have been stored although the command exited 1, and to read the entity before repeating an append. Checked with /dev/full and a closed pipe. docs/cli.md also has the missing conventions clause.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+Both exit tables say that a write may have been stored although the command exited 1, and to read the entity before repeating an append. Checked with /dev/full and a closed pipe. docs/cli.md also has the missing conventions clause.
+"""
+
 [[finding]]
 id = "F-10"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "An id should stay inside the completeness notice; a line break in it ends the line"
 detail = '''
@@ -331,14 +381,26 @@ detail = '''
 - Repair: escape `\n` and `\r` in `code_span`. In `fix/` both cases stay on one line and no test failed for it. Document
   the leading `>`, or escape it in the first cell.
 - Status: verified by execution, repair included (except the leading `>`)'''
+disposition = "fix-now"
+response = '''
+Line breaks in an id print as \n and \r in code spans, through one helper shared with TSV. For the leading `>`: a TSV row that would start with it starts with `\>`, so "skip lines that start with >" is true without exception. Tests failed first, in Markdown and in TSV. Left as it is: a code span does not double a backslash, so an id holding a backslash and an n looks like one holding a line break.
+'''
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = '''
+Line breaks in an id print as \n and \r in code spans, through one helper shared with TSV. For the leading `>`: a TSV row that would start with it starts with `\>`, so "skip lines that start with >" is true without exception. Tests failed first, in Markdown and in TSV. Left as it is: a code span does not double a backslash, so an id holding a backslash and an n looks like one holding a line break.
+'''
+
 [[finding]]
 id = "F-11"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Two documents should describe layered conventions; they describe one built-in set"
 detail = """
@@ -347,10 +409,22 @@ detail = """
   store-format.md still calls the loader "tracked by IMP-013", which is resolved. The guide and `--help` are right.
 - Repair: correct both.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = """
+docs/cli.md and docs/store-format.md describe the project, user and binary layers and which one wins.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+docs/cli.md and docs/store-format.md describe the project, user and binary layers and which one wins.
+"""
 
 [[finding]]
 id = "F-12"
@@ -600,7 +674,7 @@ Only one of the three named tests needed a new fixture: names are checked before
 
 [[finding]]
 id = "F-20"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "A refusal should identify the object at fault; two do not"
 detail = """
@@ -609,14 +683,26 @@ detail = """
   `q --order n` says "cannot order by n: an array has no ordering", without the entity.
 - Repair: "a new entity without a rec_id", with its position; add the id to `UnsortableValue`.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = """
+A new entity without a rec_id is named by its place, `new entity (item 2, no rec_id)`, counting every item from one. `UnsortableValue` names the entity. Tests failed first.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+A new entity without a rec_id is named by its place, `new entity (item 2, no rec_id)`, counting every item from one. `UnsortableValue` names the entity. Tests failed first.
+"""
+
 [[finding]]
 id = "F-21"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "Small untrue statements in the guide, a comment and one message"
 detail = """
@@ -628,14 +714,26 @@ detail = """
   - `apply`'s comment says `previous` is `null` for a creation. It is absent.
   - `help --help` answers "unknown command: --help".
 - Status: verified by execution, except the comment (by reading)"""
+disposition = "fix-now"
+response = """
+The guide, docs/cli.md, the comment on `apply` and DEC-035 are corrected; the guide's true sentences are pinned. `help --help` and `help -h` print the help. docs/cli.md made the same overstatement about the `where` of a `$some`; corrected too.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+The guide, docs/cli.md, the comment on `apply` and DEC-035 are corrected; the guide's true sentences are pinned. `help --help` and `help -h` print the help. docs/cli.md made the same overstatement about the `where` of a `$some`; corrected too.
+"""
+
 [[finding]]
 id = "F-22"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "Whitespace is mishandled in two places"
 detail = """
@@ -643,10 +741,22 @@ detail = """
 - Severity: QUERY-4 lowered; a blank title is unlikely, and `-i` or `q` shows the id.
 - Repair: test `text.trim().is_empty()` in `heading` (in `fix/`; no test failed for it). Keep text that has outer whitespace in `dsl::value`.
 - Status: verified by execution; the second repair by reading"""
+disposition = "fix-now"
+response = """
+A blank heading field gives no heading, so the id shows. In the short form, whitespace around a literal makes the value text: `'s= 5'` compares " 5", and `s=1, 2` is [1, " 2"]. As a result `--limit ' 5'` is refused, exit 2. Tests failed first. DEC-035 records the rule.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+A blank heading field gives no heading, so the id shows. In the short form, whitespace around a literal makes the value text: `'s= 5'` compares " 5", and `s=1, 2` is [1, " 2"]. As a result `--limit ' 5'` is refused, exit 2. Tests failed first. DEC-035 records the rule.
+"""
 
 [[finding]]
 id = "F-23"

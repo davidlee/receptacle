@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 
 use crate::entity::ENTITY_ID;
 use crate::id::Id;
-use crate::plain::plain;
+use crate::plain::{on_one_line, plain};
 use crate::select::Selection;
 
 /// The field a heading comes from unless `--heading-field` says otherwise.
@@ -123,7 +123,7 @@ fn entity_blocks(selection: &Selection<'_>, options: &Options, id: &Id) -> Vec<S
     blocks
 }
 
-/// The heading block, when the heading field is wanted, a string and non-empty.
+/// The heading block, when the heading field is wanted, a string and not blank.
 /// Without a field list, naming a field as the heading is itself asking for it,
 /// reserved times included; a list still decides. Newlines inside heading text
 /// are structural, so they collapse.
@@ -140,7 +140,7 @@ fn heading(
 
     let text = entity.get(field)?.as_str()?;
 
-    if text.is_empty() {
+    if text.trim().is_empty() {
         return None;
     }
 
@@ -220,9 +220,11 @@ fn collapse_newlines(text: &str) -> String {
 /// A CommonMark code span: a fence one backtick longer than the longest run
 /// inside `content`, padded when the content's own edges would otherwise be
 /// stripped by the code-span rule. Public ids are opaque, so a fixed
-/// single-backtick span is not a delimiter.
+/// single-backtick span is not a delimiter. A line break in one is escaped, because it
+/// would end the notice's line, or let the content open a block of its own.
 fn code_span(content: &str) -> String {
-    let fence = "`".repeat(longest_backtick_run(content) + 1);
+    let content = on_one_line(content);
+    let fence = "`".repeat(longest_backtick_run(&content) + 1);
     let pad = content.starts_with('`')
         || content.ends_with('`')
         || (content.starts_with(' ')
@@ -422,9 +424,10 @@ mod tests {
     }
 
     #[test]
-    fn a_heading_needs_a_selected_non_empty_string_field() {
+    fn a_heading_needs_a_selected_non_blank_string_field() {
         let store = store(&[
             json!({"rec_id": "empty", "title": ""}),
+            json!({"rec_id": "blank", "title": " \n"}),
             json!({"rec_id": "number", "title": 42}),
             json!({"rec_id": "absent", "body": "bodyless heading"}),
         ]);
@@ -432,6 +435,10 @@ mod tests {
         assert_eq!(
             rendered(&store, &["empty"], &Options::default()),
             "`empty`\n"
+        );
+        assert_eq!(
+            rendered(&store, &["blank"], &Options::default()),
+            "`blank`\n"
         );
         assert_eq!(
             rendered(&store, &["number"], &Options::default()),
@@ -709,6 +716,19 @@ mod tests {
         assert_eq!(
             render(&selection, &Options::default()),
             "> missing: `gone`, ``gone`two``\n"
+        );
+    }
+
+    #[test]
+    fn a_line_break_in_an_id_does_not_end_its_line() {
+        let store = store(&[json!({"rec_id": "a\r\n\n```\nb"})]);
+        let specification =
+            spec::parse(&json!({"from": ["x\n\n```\ny", "a\r\n\n```\nb"]})).expect("valid");
+        let selection = select(&store, &specification).expect("the fixture specification is valid");
+
+        assert_eq!(
+            render(&selection, &Options::default()),
+            "> missing: ````x\\n\\n```\\ny````\n\n````a\\r\\n\\n```\\nb````\n"
         );
     }
 

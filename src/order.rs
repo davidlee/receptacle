@@ -76,6 +76,7 @@ pub fn sort_ids(ids: &mut [&Id], store: &Entities, keys: &[SortKey]) -> Result<(
                 && let Some(found) = unsortable(value)
             {
                 return Err(Reject::UnsortableValue {
+                    id: id.to_string(),
                     field: key.field.clone(),
                     found,
                 });
@@ -333,6 +334,7 @@ mod tests {
         assert_eq!(
             rejection,
             Reject::UnsortableValue {
+                id: "first".to_owned(),
                 field: "tags".to_owned(),
                 found: "an object".to_owned(),
             }

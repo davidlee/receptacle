@@ -321,9 +321,7 @@ fn parse_field(field: &str, value: &Value) -> Result<Predicate, Reject> {
         ));
     };
 
-    let operators = members.keys().filter(|key| key.starts_with('$')).count();
-
-    if operators == 0 {
+    if !members.keys().any(|key| key.starts_with('$')) {
         // `{}` has no `$` key, so it is the literal `Eq({})` and not an empty
         // operator object that cannot exist.
         return Ok(Predicate::Field(
@@ -332,9 +330,10 @@ fn parse_field(field: &str, value: &Value) -> Result<Predicate, Reject> {
         ));
     }
 
-    if operators != members.len() {
+    if let Some(key) = members.keys().find(|key| !key.starts_with('$')) {
         return Err(Reject::MixedPredicateObject {
             field: field.to_owned(),
+            key: key.to_owned(),
         });
     }
 
@@ -347,10 +346,15 @@ fn parse_field(field: &str, value: &Value) -> Result<Predicate, Reject> {
 }
 
 /// Parses one operator inside a field condition. The four clauses are
-/// predicate-level keys, so inside a condition object they are unknown
-/// operators.
+/// predicate-level keys, so inside a condition object they are misplaced.
 fn parse_condition(name: &str, operand: &Value) -> Result<Condition, Reject> {
-    let operator = Operator::parse(name).ok_or_else(|| unknown(name))?;
+    let operator = Operator::parse(name).ok_or_else(|| match clause_operand(name) {
+        Some(operand) => Reject::MisplacedPredicateClause {
+            clause: name.to_owned(),
+            operand,
+        },
+        None => unknown(name),
+    })?;
 
     match operator {
         Operator::Eq => Ok(Condition::Eq(operand.clone())),
@@ -374,6 +378,17 @@ fn parse_condition(name: &str, operand: &Value) -> Result<Condition, Reject> {
                 limit,
             })
             .ok_or_else(|| invalid_predicate(name, "a number or a string")),
+    }
+}
+
+/// The shape of what the clause `name` takes, as a refusal shows it; `None` when the
+/// language has no such clause.
+fn clause_operand(name: &str) -> Option<&'static str> {
+    match name {
+        "$and" | "$or" => Some(r#"[{"<field>": <condition>}, ...]"#),
+        "$not" => Some(r#"{"<field>": <condition>}"#),
+        "$some" => Some(r#"{"follow": ["<field>"]}"#),
+        _ => None,
     }
 }
 
@@ -757,12 +772,9 @@ mod tests {
             rejection,
             Reject::MixedPredicateObject {
                 field: "meta".to_owned(),
+                key: "x".to_owned(),
             }
         );
-
-        let message = rejection.to_string();
-        assert!(message.contains("meta"), "{message}");
-        assert!(message.contains("mix"), "{message}");
     }
 
     #[test]
@@ -841,17 +853,11 @@ mod tests {
 
     #[test]
     fn parse_refuses_an_unknown_operator_at_either_level() {
-        // §6.2: a name the language does not define is unknown at either level —
-        // `$foo` at the predicate level, and the four clauses inside a condition
-        // object, because a clause is not an operator. A defined operator out of
-        // place at the predicate level is refused as misplaced, not unknown.
+        // §6.2: a name the language does not define is unknown at either level. A
+        // defined name at the wrong level is refused as misplaced, not unknown.
         for (input, operator) in [
             (json!({"$foo": 1}), "$foo"),
             (json!({"x": {"$foo": 1}}), "$foo"),
-            (json!({"x": {"$and": []}}), "$and"),
-            (json!({"x": {"$or": []}}), "$or"),
-            (json!({"x": {"$not": {}}}), "$not"),
-            (json!({"x": {"$some": {"follow": "*"}}}), "$some"),
         ] {
             assert_eq!(
                 refused(input.clone()),
@@ -859,6 +865,35 @@ mod tests {
                     operator: operator.to_owned(),
                 },
                 "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_refuses_a_clause_inside_a_condition_object_showing_its_place() {
+        for (operand, shown) in [
+            (
+                json!({"$and": []}),
+                r#"{"$and": [{"<field>": <condition>}, ...]}"#,
+            ),
+            (
+                json!({"$or": []}),
+                r#"{"$or": [{"<field>": <condition>}, ...]}"#,
+            ),
+            (
+                json!({"$not": {"$eq": 1}}),
+                r#"{"$not": {"<field>": <condition>}}"#,
+            ),
+            (
+                json!({"$some": {"follow": "*"}}),
+                r#"{"$some": {"follow": ["<field>"]}}"#,
+            ),
+        ] {
+            let message = refused(json!({ "x": operand })).to_string();
+
+            assert!(
+                message.contains("belongs beside the fields") && message.ends_with(shown),
+                "{operand}: {message}"
             );
         }
     }

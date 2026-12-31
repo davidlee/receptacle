@@ -42,3 +42,18 @@ object, so a single sentence could not be true of both.
   it sits next to.
 - **`MixedPredicateObject` is untouched.** The field-level mixing case names its field
   and states its own cure; these messages must not converge.
+
+
+## Amendment — 2026-12-31 (RV-040 F-5)
+
+Two messages changed, because following them led to a second refusal or an empty answer. The rule of
+this decision stands: name the defect and the position, and never invent a field.
+
+- **A clause inside a condition object is misplaced, not unknown.** `{"n":{"$not":{"$eq":1}}}` used to
+  answer `unknown predicate operator: $not`, about a clause that exists one level up. It is now
+  `MisplacedPredicateClause`, the counterpart of `MisplacedPredicateOperator`:
+  `predicate clause $not belongs beside the fields, not inside a field's condition object: {"$not": {"<field>": <condition>}}`.
+  `UnknownPredicateOperator` is left for names the language does not define.
+- **`MixedPredicateObject` names the key without a `$`.** `{"n":{"$gt":1,"lt":5}}` used to advise
+  comparing the whole object with `$eq`, which matches nothing when the fault is a missing `$`. The
+  key comes from the request, so nothing is invented.

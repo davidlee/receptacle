@@ -89,7 +89,9 @@ store; the others, q and r included, do.
 Exit codes
   0  success, including reported missing ids and a truncated result
   1  no store, or the store could not be read or written, or a conventions set
-     could not be loaded, or the system clock cannot be recorded
+     could not be loaded, or the system clock cannot be recorded, or the reply
+     could not be printed. A write may have been stored even so: read the entity
+     before repeating an append
   2  invalid input or usage
 JSON goes to stdout and diagnostics go to stderr, and a failure never prints a
 success envelope. render and get --field print text, not JSON.
@@ -126,7 +128,8 @@ Appending
   --refs adds references. One the field already lists is not added again, and a
   field holding a single reference becomes an array when another joins it.
   An absent field is created. An entity that is not stored is refused, and so is
-  a field holding anything else. Appending text twice adds it twice: when a call
+  text for a field that does not hold text, or --refs for a field that holds
+  neither a reference nor an array. Appending text twice adds it twice: when a call
   may have been interrupted, read the field before repeating it.
   To take a reference out of a list, declare the whole new list.
 
@@ -244,8 +247,9 @@ Short form
   like.
   Two warts bite here, and they are stated rather than hidden. A value that is a
   JSON literal is that literal, so done=true is a boolean and priority=3 is a
-  number, and a numeric-looking rec_id compared with = compares a number; --ids,
-  --from=ID and -j are the escapes. On a string ~ is a substring test, on
+  number, and a numeric-looking rec_id compared with = compares a number; the
+  bare id, --from=ID and -j are the escapes. Whitespace quoted around a literal
+  makes it text. On a string ~ is a substring test, on
   an array it is exact member equality, and the answer does not say which ran.
   A reference is an object, not text, so concerns=ide-040 never matches a field
   that refers to ide-040: it answers empty at exit 0. Ask --refers
@@ -258,7 +262,7 @@ Short form
   -t itle without an error.
   What the short form cannot say is not a gap in the store: grouping, $or of
   groups, $not, $some, any range bound but --since's, a field name or a value
-  holding =, ~ or a comma, and an unlimited result are all for -j,
+  holding =, ~ or a comma, and a string that looks like a number are all for -j,
   or receptacle query: receptacle query takes the full specification and is the
   complete surface. receptacle q adds a short spelling of the hot paths and does
   not replace it.
@@ -309,8 +313,10 @@ Querying
   so limit counts kept entities. The walk still passes through an entity keep
   drops. With no walk the two select the same. A predicate, in either, is an
   object whose keys are $and, $or, $not, $some or a field name, where $and of [] is
-  true and $or of [] is false. A $not of a predicate every entity matches, as
-  {\"$not\":{}}, is refused, because nothing could match it. A field condition
+  true and $or of [] is false. A $not of an empty predicate, as {\"$not\":{}}, is
+  refused, because nothing could match it. A $not of a test that every entity
+  passes, as {\"$not\":{\"rec_id\":{\"$exists\":true}}}, is accepted and matches
+  nothing. A field condition
   with no $ key is a literal and means $eq; one with only $ keys is an operator
   object and its operators are ANDed; a value mixing the two is refused, naming
   the field. The field operators are $eq, $ne, $in, $exists, $contains, $refers,
@@ -498,7 +504,8 @@ Reading only what you need
   A listing has no header line. Without --select its columns are rec_id and
   title, and a field an entity lacks is an empty cell. A tab, line break or
   backslash inside a value prints as \\t, \\n, \\r or \\\\. An incomplete listing opens
-  with the same > lines render prints, so a program reading rows skips those.
+  with the same > lines render prints, so a program reading rows skips those; a
+  row never starts with >, because an id that does is printed with \\ before it.
   The display flags -t, -l, -i and -s are refused beside -f tsv.
   --field takes one id and prints the value unescaped, with one newline added. An
   entity that is not stored and a field it lacks are refused with exit 2, where
@@ -837,7 +844,16 @@ mod tests {
             ),
             (
                 "querying",
-                "A $not of a predicate every entity matches, as {\"$not\":{}}, is refused",
+                "A $not of an empty predicate, as {\"$not\":{}}, is refused",
+            ),
+            (
+                "querying",
+                "A $not of a test that every entity passes, as {\"$not\":{\"rec_id\":{\"$exists\":true}}}, is accepted and matches nothing.",
+            ),
+            ("exit codes", "A write may have been stored even so"),
+            (
+                "short form",
+                "a numeric-looking rec_id compared with = compares a number; the bare id, --from=ID and -j are the escapes.",
             ),
             (
                 "conventions",

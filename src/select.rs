@@ -595,6 +595,7 @@ mod tests {
         assert_eq!(
             select(&store, &spec),
             Err(Reject::UnsortableValue {
+                id: "a".to_owned(),
                 field: "tags".to_owned(),
                 found: "an array".to_owned(),
             })

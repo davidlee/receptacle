@@ -1524,3 +1524,76 @@ fn dash_c_finds_the_project_layer_of_the_named_directory() {
         "the named directory's checkout supplies the set"
     );
 }
+
+/// The walk to the checkout climbs the path's components, so a `..` or a symlink left
+/// in it would climb into the caller's checkout.
+#[test]
+#[cfg(unix)]
+fn dash_c_never_reads_the_callers_sets_for_another_directory() {
+    let scratch = Scratch::new();
+    let repository = scratch.repository("repo");
+    scratch.set(&scratch.project_sets(&repository), "mine", MINE);
+    scratch.dir("other");
+    std::os::unix::fs::symlink(scratch.path().join("other"), repository.join("link"))
+        .expect("a symlink out of the checkout");
+
+    let own = scratch.receptacle_in(&repository, &["conventions"]);
+    assert!(own.stdout.contains("mine"), "{}", own.stdout);
+
+    for directory in ["../other", "link"] {
+        let listed = scratch.receptacle_in(&repository, &["-C", directory, "conventions"]);
+
+        assert_eq!(listed.code, 0, "{directory}: {}", listed.stderr);
+        assert!(
+            !listed.stdout.contains("mine"),
+            "{directory}: {}",
+            listed.stdout
+        );
+    }
+}
+
+#[test]
+fn dash_c_conventions_refuses_what_is_not_a_directory() {
+    let scratch = Scratch::new();
+    let repository = scratch.repository("repo");
+    fs::write(repository.join("file"), "").expect("a regular file");
+
+    for name in ["typo", "file"] {
+        let refused = scratch.receptacle_in(&repository, &["-C", name, "conventions"]);
+
+        assert_eq!(refused.code, 1, "{name}: {}", refused.stderr);
+        assert_eq!(refused.stdout, "", "{name}");
+        assert!(
+            refused.stderr.starts_with(&format!(
+                "receptacle: start_directory failed for {}: ",
+                repository.join(name).display()
+            )),
+            "{}",
+            refused.stderr
+        );
+    }
+}
+
+/// A current directory the system will not report still lists what needs no checkout.
+#[test]
+#[cfg(unix)]
+fn a_deleted_current_directory_still_lists_the_shipped_set() {
+    let scratch = Scratch::new();
+    let ran = std::process::Command::new("sh")
+        .args([
+            "-c",
+            r#"mkdir gone && cd gone && rmdir ../gone && exec "$0" conventions"#,
+        ])
+        .arg(env!("CARGO_BIN_EXE_receptacle"))
+        .current_dir(scratch.path())
+        .env("HOME", scratch.home())
+        .env("XDG_CONFIG_HOME", scratch.config_home())
+        .output()
+        .expect("a shell");
+
+    assert!(ran.status.success(), "{ran:?}");
+    assert!(
+        String::from_utf8_lossy(&ran.stdout).starts_with("hygiene"),
+        "{ran:?}"
+    );
+}

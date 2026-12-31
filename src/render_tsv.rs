@@ -5,7 +5,7 @@
 
 use crate::entity::ENTITY_ID;
 use crate::id::Id;
-use crate::plain::plain;
+use crate::plain::{on_one_line, plain};
 use crate::render_markdown::{DEFAULT_HEADING_FIELD, completeness_notice};
 use crate::select::Selection;
 
@@ -23,6 +23,9 @@ pub fn render(selection: &Selection<'_>) -> String {
 }
 
 /// One entity's line. A field it lacks is an empty cell.
+///
+/// A `>` that would start the line is escaped, because a program skips the lines that
+/// start with one as the notice.
 fn row(selection: &Selection<'_>, id: &Id, columns: &[String]) -> String {
     let entity = selection.entity(id);
     let fields = columns
@@ -30,17 +33,19 @@ fn row(selection: &Selection<'_>, id: &Id, columns: &[String]) -> String {
         .filter(|field| *field != ENTITY_ID)
         .map(|field| entity.get(field).map(plain).unwrap_or_default());
 
-    std::iter::once(id.as_str().to_owned())
+    let row = std::iter::once(id.as_str().to_owned())
         .chain(fields)
         .map(|cell| escaped(&cell))
         .collect::<Vec<_>>()
-        .join("\t")
+        .join("\t");
+
+    match row.starts_with('>') {
+        true => format!("\\{row}"),
+        false => row,
+    }
 }
 
 /// `cell` with what would end it, and the escape character itself, escaped.
 fn escaped(cell: &str) -> String {
-    cell.replace('\\', "\\\\")
-        .replace('\t', "\\t")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
+    on_one_line(&cell.replace('\\', "\\\\").replace('\t', "\\t"))
 }

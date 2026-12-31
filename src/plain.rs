@@ -18,6 +18,11 @@ pub fn plain(value: &Value) -> String {
     }
 }
 
+/// `text` with its line breaks written as `\n` and `\r`, so that it stays on one line.
+pub fn on_one_line(text: &str) -> String {
+    text.replace('\n', "\\n").replace('\r', "\\r")
+}
+
 /// The ids `value` holds when it is a reference, or a nonempty array of nothing
 /// but references.
 fn listed_ids(value: &Value) -> Option<Vec<&str>> {

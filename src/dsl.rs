@@ -181,8 +181,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
 
     if let Some(raw) = &flags.limit {
         // There is no unlimited limit to read: the parsed `Limit` has no
-        // user-reachable unlimited form (DEC-001 rule 4), and reading everything is
-        // `receptacle get`'s work.
+        // user-reachable unlimited form (DEC-001 rule 4).
         if raw == "all" {
             return Err(Reject::UnreachableLimit);
         }
@@ -256,14 +255,26 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
 /// quoted string is one whose quotes were meant — unquoting it would strip two
 /// characters nobody asked to lose.
 ///
-/// An integer beyond 64 bits is refused, as it is in a JSON request.
+/// Whitespace around a literal was quoted for the same reason, so it makes the token
+/// text, although JSON would ignore it.
+///
+/// An integer beyond 64 bits is refused, as it is in a JSON request. The advice
+/// differs, because no token spells a string that looks like a number.
 fn value(raw: &str) -> Result<Value, Reject> {
-    refuse_long_integer(raw.trim_ascii())?;
+    refuse_long_integer(raw).map_err(|_| {
+        unreadable(
+            raw,
+            "the integer does not fit in 64 bits and would be rounded; if a field stores it \
+             as a string, compare with -j",
+        )
+    })?;
 
-    Ok(match serde_json::from_str::<Value>(raw) {
-        Ok(Value::Bool(literal)) => Value::Bool(literal),
-        Ok(Value::Number(number)) => Value::Number(number),
-        Ok(Value::Null) => Value::Null,
+    Ok(match serde_json::from_str(raw) {
+        Ok(literal @ (Value::Bool(_) | Value::Number(_) | Value::Null))
+            if raw.trim_ascii() == raw =>
+        {
+            literal
+        }
         _ => Value::String(raw.to_owned()),
     })
 }
@@ -291,8 +302,11 @@ const IN: &str = "$in";
 const EQUALS: &str = "=";
 
 /// The operators that take one value each, so a comma list on them is a list this
-/// surface has no spelling for.
-const SINGLE_VALUE: [&str; 2] = ["!=", "~"];
+/// surface has no spelling for, and how the JSON spells it.
+const SINGLE_VALUE: [(&str, &str); 2] = [
+    ("!=", "$not around $in"),
+    ("~", "$or around a $contains for each"),
+];
 
 /// The wildcard's spelling on this surface: `*` would glob, so the word the guide
 /// teaches is `any`.
@@ -545,12 +559,12 @@ impl Filter {
                 );
             }
 
-            if SINGLE_VALUE.contains(&spelling) {
+            if let Some((_, json)) = SINGLE_VALUE.iter().find(|(own, _)| *own == spelling) {
                 return Err(unreadable(
                     token,
                     format!(
                         "a comma list means one of them, which {spelling} cannot express; \
-                         write two conditions or use -j"
+                         use -j, with {json}"
                     ),
                 ));
             }
