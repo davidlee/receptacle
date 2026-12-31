@@ -32,7 +32,9 @@ unsafe. Not designed. It would have to settle:
 - `docs/store-format.md` says the name is a generated uid, so STD-001 applies, and
   STD-002 if any rule about a valid name tightens.
 
-## Proposed design, 2026-12-31 (not agreed)
+## Agreed design, 2026-12-31 (DEC-062), to be built without a slice
+
+This section stands in for design and plan.
 
 A new entity's file is `<rec_id>.json` when the id is plain, and `<uid>.json`, as now, when
 it is not.
@@ -61,18 +63,33 @@ generated uid independent of the public id. Both must change, and STD-001 applie
 
 `translate` and `fresh_basename` in `src/store/journal.rs`: the id is tried first, then uids.
 
-### Open: stores that already exist
+### Stores that already exist
 
-New names alone do nothing for the 210 entities in metanoia, where the need was seen.
+A one-off script beside `scripts/convert-smut-store` renames an existing store's files by
+the same rules and rewrites the index, under the store's lock. Without it, the 210 entities
+in metanoia, where the need was seen, would keep their names. An interruption must leave a
+store that receptacle still accepts. David runs it on metanoia and vigil; the build tests it
+on copies.
 
-1. **A one-off script beside `scripts/convert-smut-store`** (recommended). It renames the
-   files and rewrites the index under the store's lock. receptacle gains no code for it.
-2. Rename a file when its entity next changes. The journal can already put one name and
-   remove another in one commit, but the brief's rule of a stable path goes.
-3. Leave existing files as they are.
+Not chosen: renaming a file when its entity next changes, which gives up stable paths, and
+leaving existing files alone.
 
 ### Evidence
 
 metanoia (210 entities) and vigil (3) both have their store in git, so the name shows in
 every diff and log. All 213 ids are plain, the longest is 34 characters, and none differ
 only by case.
+
+### Done when
+
+- Tests cover a plain id, each way an id is not plain, both sides of the length limit, an id
+  whose name is reserved (`index`, `INDEX`, `manifest`), two ids that differ only by case in
+  one batch and in two, a name another entity's uid file already holds, a file present but
+  not indexed, delete then declare again, and an update leaving the path alone.
+- A store with generated names still loads, and an update keeps those names.
+- `docs/store-format.md` and the brief say how a name is chosen, that a reader must use the
+  index, and that ids appear in paths. The store-format doc names the script.
+- The script is run on copies of real stores: every entity reads back the same before and
+  after, and a second run changes nothing.
+- Existing tests pass unedited, except pins that say a new entity's file name is a uid.
+- `just check` is clean and IMP-029 is resolved.

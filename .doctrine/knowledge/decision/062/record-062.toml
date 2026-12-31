@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 62
+slug = "readable-entity-file-names"
+title = "A new entity's file is named after its rec_id when that is a safe file name, and by a generated uid when it is not"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-31"
+updated = "2026-12-31"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "Each entity file is named by a generated uid, so ls and git log do not say which entity changed. Agents searched .receptacle/ for an id at least five times (RFC-001), and both stores in use are in git."
+choice = "A new entity is stored as <rec_id>.json when the id is 1 to 100 ASCII letters, digits, _, - or . and starts with a letter, digit or _. Any other id, or a name already in use ignoring ASCII case, gets a generated uid as before. A path stays stable until its entity is deleted. A one-off script renames the files of an existing store."
+alternatives = ["renaming a file when its entity next changes", "leaving existing files alone", "a sanitised form of an unsafe id"]
+rationale = "The index already accepts any safe basename, so format_version stays 3 and older binaries read the result. A script gives existing stores the benefit without migration code in receptacle or giving up stable paths."
+consequences = ["public ids appear in paths", "a store can hold both kinds of name, so the index stays the only map from id to file", "a future rename of an entity (IDE-002) would also have to move its file"]
+decided_by = "David"
+decided_on = "2026-12-31"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "IMP-029"

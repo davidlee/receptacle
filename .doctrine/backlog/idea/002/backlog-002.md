@@ -86,3 +86,9 @@ hand; it rewrites nothing. An entity already carrying `kind-of-ish-decision` fro
 hand-authored id keeps that id, keeps every reference pointing at it, and no verb can
 retarget them. The pressure this item describes therefore survives, and a rename that
 carries references stays an additive verb that nothing in ADR-001 forecloses.
+
+## Effect of DEC-062, 2026-12-31: a rename would also move a file
+
+New entity files are to be named after their `rec_id` (IMP-029). The point above, that no
+data file has to move, then holds only for a file with a generated name. A rename would put
+the new name and remove the old one, which one journal commit can already do.
