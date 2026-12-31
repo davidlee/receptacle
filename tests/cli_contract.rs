@@ -2365,6 +2365,18 @@ fn display_flags_agree_across_render_and_r() {
     );
 }
 
+// Reddens if the harness needs its fixture read: the text is larger than a pipe
+// holds, so the write cannot finish before a binary that never reads it exits.
+#[test]
+fn a_command_that_never_reads_stdin_still_answers() {
+    let scratch = Scratch::new();
+    let unread = " ".repeat(4 * 1024 * 1024);
+
+    let ran = run(&scratch, &["--version"], Some(&unread));
+
+    assert_eq!(ran.code, 0, "{}", ran.stderr);
+}
+
 #[test]
 fn an_empty_r_line_renders_the_empty_specification() {
     // EX-2: `r` with no words and no `-j` is `{}` and never reads stdin. The

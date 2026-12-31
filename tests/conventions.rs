@@ -14,7 +14,9 @@
 //! `.config/receptacle`, then the config home, then the binary, with the first layer
 //! holding a name the set in force. Those rows spawn the binary in a working
 //! directory of the fixture's choosing under a `$HOME` and `$XDG_CONFIG_HOME`
-//! the scratch makes, so none of them depends on the machine's own sets.
+//! the scratch makes, so none of them depends on the machine's own sets. That
+//! directory is, or sits in, a repository, so the walk stops inside the scratch;
+//! only the row about having no repository differs.
 //!
 //! The body is derived here from the bytes of the file the binary embeds, so a
 //! second copy of the prose cannot drift from the one that ships (VA-1), and the
@@ -169,26 +171,24 @@ impl Scratch {
         path
     }
 
-    /// Asserts that `start` and every ancestor up to the filesystem root holds
-    /// no `.git` entry.
+    /// A scratch with no `.git` entry in any directory above it, for a fixture
+    /// about what happens outside every repository.
     ///
-    /// The `$TMPDIR` these scratch directories are made in must not itself be
-    /// inside a checkout: if it were, the walk-up would find that repository for
-    /// its own reason and the fixture would redden with a cause no assertion
-    /// here is about. The message says so, because that failure is otherwise
-    /// indistinguishable from a walk that is one directory too eager.
-    fn assert_no_repository_above(&self, start: &Path) {
-        for ancestor in start.ancestors() {
-            let git = ancestor.join(".git");
+    /// The first of `$TMPDIR` and `/var/tmp` that qualifies: another process can
+    /// leave a `.git` in the shared temp directory (ISS-010).
+    fn outside_every_repository() -> Self {
+        let candidates = [std::env::temp_dir(), PathBuf::from("/var/tmp")];
+        let parent = candidates
+            .iter()
+            .filter_map(|directory| directory.canonicalize().ok())
+            .find(|directory| {
+                directory
+                    .ancestors()
+                    .all(|ancestor| fs::symlink_metadata(ancestor.join(".git")).is_err())
+            })
+            .unwrap_or_else(|| panic!("one of {candidates:?} has no `.git` entry above it"));
 
-            assert!(
-                fs::symlink_metadata(&git).is_err(),
-                "no `.git` entry above {}: found {}. A $TMPDIR inside a checkout would redden \
-                 this fixture for the checkout's own reason rather than the test's",
-                start.display(),
-                git.display()
-            );
-        }
+        Self::under(&parent)
     }
 }
 
@@ -1005,10 +1005,7 @@ fn the_source_is_the_same_at_every_layer() {
     );
     scratch.set(&scratch.user_sets(), "hygiene", USER_VERSIONED_HYGIENE);
     let inside = scratch.sub(&repository, "sub");
-    let work = scratch.dir("work");
-    // Asserted first: no ancestor of this directory is a repository, so the
-    // user layer is the only file layer this declaration can come from.
-    scratch.assert_no_repository_above(&work);
+    let work = scratch.repository("work");
 
     let from_project =
         scratch.receptacle_in(&inside, &["conventions", "hygiene", "--format", "json"]);
@@ -1201,8 +1198,7 @@ fn the_project_set_beats_the_user_set_beats_the_binary() {
 fn a_set_that_exists_only_in_the_config_home_resolves() {
     let scratch = Scratch::new();
     let mine = scratch.set(&scratch.user_sets(), "mine", MINE);
-    let work = scratch.dir("work");
-    scratch.assert_no_repository_above(&work);
+    let work = scratch.repository("work");
 
     let printed = scratch.receptacle_in(&work, &["conventions", "mine"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);
@@ -1286,8 +1282,7 @@ fn the_walk_stops_at_the_repository() {
     let scratch = Scratch::new();
     scratch.set(&scratch.home_sets(), "hygiene", HOME_HYGIENE);
     // A checkout inside the home, deliberately: the walk starts inside one, so
-    // nothing above it is searched. `assert_no_repository_above` is not called
-    // here — there is one, and the test is about stopping at it.
+    // nothing above it is searched. The test is about stopping at it.
     let repository = scratch.sub(&scratch.home(), "work");
     fs::create_dir_all(repository.join(".git")).expect("a repository's .git directory");
     let inside = scratch.sub(&repository, "sub");
@@ -1339,11 +1334,8 @@ fn the_walk_stops_at_the_repository() {
 // addressable instead of refused.
 #[test]
 fn no_repository_means_the_cwd_and_no_walk_up() {
-    let scratch = Scratch::new();
+    let scratch = Scratch::outside_every_repository();
     let leaf = scratch.dir("leaf");
-    // Asserted first: a `$TMPDIR` inside a checkout would make the outcome here
-    // depend on the machine rather than on the walk.
-    scratch.assert_no_repository_above(&leaf);
     let own = scratch.set(&scratch.project_sets(&leaf), "own", OWN);
     scratch.set(&scratch.project_sets(scratch.path()), "parent", PARENT);
 
@@ -1489,10 +1481,7 @@ fn a_failed_row_behind_a_working_one_keeps_its_reason() {
 #[test]
 fn an_absent_layer_is_not_an_error() {
     let scratch = Scratch::new();
-    let work = scratch.dir("work");
-    // Asserted first: a `$TMPDIR` inside a checkout would give the walk-up a
-    // repository of its own and redden this fixture for a reason it is not about.
-    scratch.assert_no_repository_above(&work);
+    let work = scratch.repository("work");
 
     let listed = scratch.receptacle_in(&work, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
@@ -1517,8 +1506,7 @@ fn an_absent_layer_is_not_an_error() {
 #[test]
 fn an_unreadable_layer_exits_one() {
     let scratch = Scratch::new();
-    let work = scratch.dir("work");
-    scratch.assert_no_repository_above(&work);
+    let work = scratch.repository("work");
 
     // A regular file where the user layer's *root* belongs, so the `conventions`
     // directory below it cannot be read as one. Portable and root-proof: a
@@ -1550,8 +1538,7 @@ fn an_unreadable_layer_exits_one() {
 #[test]
 fn a_bare_markdown_file_lists_with_a_dash() {
     let scratch = Scratch::new();
-    let work = scratch.dir("work");
-    scratch.assert_no_repository_above(&work);
+    let work = scratch.repository("work");
     let mine = scratch.set(&scratch.project_sets(&work), "mine", MINE);
 
     let listed = scratch.receptacle_in(&work, &["conventions"]);
@@ -1572,8 +1559,7 @@ fn a_bare_markdown_file_lists_with_a_dash() {
 #[test]
 fn the_listing_reports_a_broken_file_and_succeeds() {
     let scratch = Scratch::new();
-    let work = scratch.dir("work");
-    scratch.assert_no_repository_above(&work);
+    let work = scratch.repository("work");
     let broken = scratch.set(&scratch.user_sets(), "hygiene", SILENT);
 
     let listed = scratch.receptacle_in(&work, &["conventions"]);
@@ -1654,7 +1640,7 @@ fn row_naming<'a>(listed: &'a Ran, path: &str) -> Vec<&'a str> {
 
 // ── -C: the project layer follows the named directory (IMP-022) ──────────────
 
-// Reddens if -C moves only the store: the caller's directory holds no checkout,
+// Reddens if -C moves only the store: the caller's checkout holds no sets,
 // so the project row can only come from the walk starting at the named one.
 #[test]
 fn dash_c_finds_the_project_layer_of_the_named_directory() {
@@ -1666,8 +1652,7 @@ fn dash_c_finds_the_project_layer_of_the_named_directory() {
         PROJECT_HYGIENE,
     );
     let inside = scratch.sub(&repository, "sub");
-    let outside = scratch.dir("outside");
-    scratch.assert_no_repository_above(&outside);
+    let outside = scratch.repository("outside");
 
     let printed = scratch.receptacle_in(
         &outside,

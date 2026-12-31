@@ -8,7 +8,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -37,9 +37,14 @@ impl Scratch {
     /// Canonicalized, because the binary reports resolved paths and macOS's temp
     /// dir sits behind a symlink (`/var` -> `/private/var`; STD-003).
     pub fn new() -> Self {
+        Self::under(&std::env::temp_dir())
+    }
+
+    /// As [`Scratch::new`], in a parent directory of the fixture's choosing.
+    pub fn under(parent: &Path) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
 
-        let path = std::env::temp_dir().join(format!(
+        let path = parent.join(format!(
             "receptacle-{}-{}-{}",
             env!("CARGO_CRATE_NAME"),
             std::process::id(),
@@ -129,6 +134,9 @@ impl Scratch {
 
     /// Runs the binary in `cwd` to completion, with `stdin` if a fixture
     /// supplies one.
+    ///
+    /// A binary that exits without reading its stdin closes the pipe, perhaps
+    /// before the write. That is its right, so only other write errors panic.
     pub fn run_in<A: AsRef<OsStr>>(&self, cwd: &Path, arguments: &[A], stdin: Option<&str>) -> Ran {
         let mut child = self
             .command(cwd)
@@ -137,12 +145,16 @@ impl Scratch {
             .expect("the binary starts");
 
         if let Some(text) = stdin {
-            child
+            let written = child
                 .stdin
                 .as_mut()
                 .expect("piped stdin")
-                .write_all(text.as_bytes())
-                .expect("stdin accepts the fixture");
+                .write_all(text.as_bytes());
+
+            match written {
+                Err(error) if error.kind() == ErrorKind::BrokenPipe => {}
+                other => other.expect("stdin accepts the fixture"),
+            }
         }
 
         let output = child.wait_with_output().expect("the binary exits");

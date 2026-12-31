@@ -1353,23 +1353,6 @@ mod tests {
 
             path
         }
-
-        /// Fails loudly when a walk-terminus fixture sits inside a checkout.
-        ///
-        /// A `$TMPDIR` under a repository would end the walk above the fixture,
-        /// so the fixture would redden for a reason that is not the one under
-        /// test; naming the offending ancestor keeps that legible.
-        fn assert_no_repository_above(&self) {
-            for ancestor in self.path.ancestors() {
-                if fs::symlink_metadata(ancestor.join(".git")).is_ok() {
-                    panic!(
-                        "{} holds a .git entry, so this scratch directory is inside a checkout \
-                         and no-repository fixtures cannot see the filesystem root",
-                        ancestor.display()
-                    );
-                }
-            }
-        }
     }
 
     impl Drop for Scratch {
@@ -1470,18 +1453,14 @@ mod tests {
 
     #[test]
     fn no_repository_above_leaves_the_start_directory_as_the_root() {
-        let scratch = Scratch::new();
-        scratch.assert_no_repository_above();
-
-        let child = scratch.child(&scratch.path, "src");
-
-        let found = project_root(&child);
+        // A path that does not exist holds no `.git`, so no temp directory's
+        // ancestors take part.
+        let start = Path::new("/receptacle-no-such-directory/src");
 
         assert_eq!(
-            found,
-            child,
-            "no repository anywhere above leaves the start directory itself as the root: {}",
-            found.display()
+            project_root(start),
+            start,
+            "no repository anywhere above leaves the start directory itself as the root"
         );
     }
 
