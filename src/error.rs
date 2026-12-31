@@ -232,6 +232,12 @@ pub enum Reject {
     /// A JSON value is followed by something that is not whitespace. There is no
     /// newline-delimited stream mode in 0.1 (DEC-008).
     TrailingInput,
+    /// An integer in the request is beyond 64 bits. JSON allows it, but it would be
+    /// kept as the nearest float.
+    IntegerTooLong {
+        /// The integer, as it was written.
+        integer: String,
+    },
     /// The bytes on stdin are not text.
     InputNotUtf8,
     /// The input is not one JSON value.
@@ -590,6 +596,11 @@ impl fmt::Display for Reject {
             Reject::TrailingInput => {
                 write!(formatter, "trailing input after the JSON value")
             }
+            Reject::IntegerTooLong { integer } => write!(
+                formatter,
+                "the integer {integer} does not fit in 64 bits and would be rounded; write \
+                 it as a string"
+            ),
             Reject::InputNotUtf8 => write!(formatter, "the input is not UTF-8 text"),
             Reject::MalformedJson { reason } => {
                 write!(formatter, "malformed JSON: {reason}")
@@ -840,7 +851,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 39] = [
+        let cases: [(Error, u8); 40] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -962,6 +973,13 @@ mod tests {
                 INVALID_INPUT,
             ),
             (Reject::TrailingInput.into(), INVALID_INPUT),
+            (
+                Reject::IntegerTooLong {
+                    integer: "18446744073709551616".to_owned(),
+                }
+                .into(),
+                INVALID_INPUT,
+            ),
             (
                 Reject::MalformedJson {
                     reason: "EOF while parsing a value".to_owned(),

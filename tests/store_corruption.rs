@@ -85,6 +85,22 @@ fn a_healthy_store_loads_and_reports_every_entity() {
 }
 
 #[test]
+fn a_stored_integer_beyond_64_bits_still_loads() {
+    // A request may not hold one. The first is how an older build stored it, and the
+    // second is written by hand.
+    for number in ["1.8446744073709552e+19", "18446744073709551617"] {
+        let entity = format!("{{\"rec_id\":\"alpha\",\"x\":{number}}}");
+        let snapshot = loads(&[("index.json", INDEX), ("Ab3.json", &entity)]);
+
+        assert_eq!(
+            snapshot.entities()["alpha"]["x"],
+            json!(18446744073709551616.0),
+            "{number}"
+        );
+    }
+}
+
+#[test]
 fn the_stores_own_names_and_journal_states_are_explained() {
     let scratch = Scratch::new();
     scratch.write("index.json", INDEX);

@@ -21,6 +21,7 @@ use serde_json::{Map, Value};
 
 use crate::entity::UPDATED_TIME;
 use crate::error::Reject;
+use crate::input::refuse_long_integer;
 use crate::timestamp::parse_cutoff;
 
 /// One `receptacle q` argument line, already lexed by the shell and cut into flags by
@@ -137,7 +138,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
 
         // The same rule a token's value gets, so no numeric refusal is clap's and
         // `--depth 2` is the number `2` rather than its text (DEC-035).
-        spec.insert("depth".to_owned(), value(raw));
+        spec.insert("depth".to_owned(), value(raw)?);
     }
 
     if let Some(raw) = &flags.budget {
@@ -147,7 +148,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
             });
         }
 
-        spec.insert("budget".to_owned(), value(raw));
+        spec.insert("budget".to_owned(), value(raw)?);
     }
 
     if let Some(raw) = &flags.select {
@@ -186,7 +187,7 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
             return Err(Reject::UnreachableLimit);
         }
 
-        spec.insert("limit".to_owned(), value(raw));
+        spec.insert("limit".to_owned(), value(raw)?);
     }
 
     if flags.edges {
@@ -254,13 +255,17 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
 /// already removed the quotes the caller typed, so a token that still looks like a
 /// quoted string is one whose quotes were meant — unquoting it would strip two
 /// characters nobody asked to lose.
-fn value(raw: &str) -> Value {
-    match serde_json::from_str::<Value>(raw) {
+///
+/// An integer beyond 64 bits is refused, as it is in a JSON request.
+fn value(raw: &str) -> Result<Value, Reject> {
+    refuse_long_integer(raw.trim_ascii())?;
+
+    Ok(match serde_json::from_str::<Value>(raw) {
         Ok(Value::Bool(literal)) => Value::Bool(literal),
         Ok(Value::Number(number)) => Value::Number(number),
         Ok(Value::Null) => Value::Null,
         _ => Value::String(raw.to_owned()),
-    }
+    })
 }
 
 /// The operator spellings, longest first so `!=` is matched before `=`.
@@ -533,7 +538,9 @@ impl Filter {
                     Condition {
                         spelled: token.to_owned(),
                         key: IN,
-                        operand: Value::Array(listed.into_iter().map(value).collect()),
+                        operand: Value::Array(
+                            listed.into_iter().map(value).collect::<Result<_, _>>()?,
+                        ),
                     },
                 );
             }
@@ -555,7 +562,7 @@ impl Filter {
             Condition {
                 spelled: token.to_owned(),
                 key,
-                operand: value(raw),
+                operand: value(raw)?,
             },
         )
     }

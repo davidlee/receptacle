@@ -203,7 +203,9 @@ same bytes.
 
 A float is written in the shortest decimal form that identifies its 64-bit
 value, and read as the 64-bit value nearest to its text, so rewriting a file
-never changes a number in it. A reader must round correctly too.
+never changes a number `receptacle` wrote. A reader must round correctly too. An
+integer that does not fit in 64 bits, which no request can store, is read as the
+nearest float, and the next rewrite writes that float.
 
 ## The commit protocol
 

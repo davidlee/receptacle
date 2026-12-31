@@ -137,7 +137,7 @@ Call-order tests failed first, then passed; the crash loops cover the new bounda
 
 [[finding]]
 id = "F-3"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "An integer beyond 64 bits should be kept or refused; it is silently rounded"
 detail = """
@@ -157,10 +157,26 @@ detail = """
 - Side effect: `a_bad_depth_is_refused_before_any_store_access` fails, because `{"depth":18446744073709551616}` now gets this
   message, which does not name `depth`. Still exit 2.
 - Status: verified by execution, repair prototyped"""
+disposition = "fix-now"
+response = """
+An integer literal that fits neither i64 nor u64 is refused with exit 2 and the proposed message (`Reject::IntegerTooLong`). One rule, `refuse_long_integer` in src/input.rs, serves every JSON operand and the short form's `value`. For JSON it runs over the number tokens of the validated text, because the parser reports only the rounded float. Tests failed first.
+Floats, exponent forms, digits in strings and everything up to u64::MAX are still accepted. Stored files are not held to the rule (a test fails by mutation if they are), so STD-002 is not involved. docs/cli.md and the guide state the limit; docs/store-format.md now says what happens to such an integer in a hand-edited file.
+`a_bad_depth_is_refused_before_any_store_access` keeps its purpose with 18446744073709551616.0. An integer of about 400 digits in JSON is still refused as malformed, because the parse fails first.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+An integer literal that fits neither i64 nor u64 is refused with exit 2 and the proposed message (`Reject::IntegerTooLong`). One rule, `refuse_long_integer` in src/input.rs, serves every JSON operand and the short form's `value`. For JSON it runs over the number tokens of the validated text, because the parser reports only the rounded float. Tests failed first.
+Floats, exponent forms, digits in strings and everything up to u64::MAX are still accepted. Stored files are not held to the rule (a test fails by mutation if they are), so STD-002 is not involved. docs/cli.md and the guide state the limit; docs/store-format.md now says what happens to such an integer in a hand-edited file.
+`a_bad_depth_is_refused_before_any_store_access` keeps its purpose with 18446744073709551616.0. An integer of about 400 digits in JSON is still refused as malformed, because the parse fails first.
+"""
 
 [[finding]]
 id = "F-4"

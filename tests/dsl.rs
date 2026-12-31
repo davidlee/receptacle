@@ -225,6 +225,31 @@ fn a_value_is_a_json_literal_only_when_it_is_one() {
 }
 
 #[test]
+fn an_integer_beyond_64_bits_is_refused_wherever_a_value_is_read() {
+    for line in [
+        "x=18446744073709551617",
+        "x!=18446744073709551617",
+        "x=1,18446744073709551617",
+        "--limit 18446744073709551617",
+        "--depth 18446744073709551617 --follow any",
+        "--budget 18446744073709551617 --follow any",
+    ] {
+        assert_eq!(
+            refused(line),
+            Reject::IntegerTooLong {
+                integer: "18446744073709551617".to_owned(),
+            },
+            "{line}"
+        );
+    }
+
+    // Text to the value rule, so it stays text.
+    for text in ["00018446744073709551617", "[18446744073709551617]"] {
+        equals(&format!("x={text}"), json!({"where": {"x": {"$eq": text}}}));
+    }
+}
+
+#[test]
 fn a_quoted_looking_token_keeps_its_quotes() {
     // The shell has already removed the quotes the caller typed, so a token that
     // still looks quoted is one whose quotes were meant. Unquoting it here would

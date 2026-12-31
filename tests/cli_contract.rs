@@ -226,6 +226,36 @@ fn trailing_json_input_exits_two_before_any_store_exists() {
 }
 
 #[test]
+fn an_integer_beyond_64_bits_exits_two_from_every_verb_that_reads_values() {
+    let scratch = Scratch::new();
+    let entity = r#"{"rec_id":"a","x":18446744073709551617}"#;
+    let query = r#"{"where":{"x":18446744073709551617}}"#;
+
+    for arguments in [
+        &["declare", entity][..],
+        &["replace", "a", "x", "18446744073709551617"],
+        &["query", query],
+        &["render", query],
+        &["q", "-j", query],
+        &["r", "-j", query],
+        &["q", "x=18446744073709551617"],
+        &["r", "x=18446744073709551617"],
+    ] {
+        let ran = receptacle(&scratch, arguments);
+
+        assert_eq!(ran.code, 2, "{arguments:?}: {}", ran.stderr);
+        assert_eq!(ran.stdout, "", "{arguments:?}");
+        assert_eq!(
+            ran.stderr,
+            "receptacle: the integer 18446744073709551617 does not fit in 64 bits and would \
+             be rounded; write it as a string\n",
+            "{arguments:?}"
+        );
+        assert!(!scratch.has_store(), "{arguments:?}");
+    }
+}
+
+#[test]
 fn a_duplicate_json_key_exits_two_before_any_store_exists() {
     let scratch = Scratch::new();
 
@@ -748,7 +778,7 @@ fn a_bad_depth_is_refused_before_any_store_access() {
     for specification in [
         r#"{"depth":-1}"#,
         r#"{"depth":1.5}"#,
-        r#"{"depth":18446744073709551616}"#,
+        r#"{"depth":18446744073709551616.0}"#,
     ] {
         let ran = receptacle(&scratch, &["query", specification]);
 

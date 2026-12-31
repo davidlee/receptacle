@@ -77,7 +77,9 @@ declare, replace, query and render each take one JSON argument, or one complete 
 value on stdin when the argument is absent or is '-'. Nothing is read from an
 interactive terminal: with no argument and a terminal attached you get usage
 instead. Trailing input after the JSON value is refused, and so is a duplicate
-key inside one object. append reads its text the same way, as plain text and not
+key inside one object. An integer that does not fit in 64 bits is refused too,
+here and in the short form, so write a longer one as a string, and compare with
+that string after -j. append reads its text the same way, as plain text and not
 JSON. q and r take the same JSON after -j, '-' included, in place of their
 words. q or r with no words answers every entity, capped at 100, rather than
 waiting or refusing. learn takes a section's heading or its first words, as in

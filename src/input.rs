@@ -50,12 +50,55 @@ pub fn read_stdin(reader: &mut dyn Read) -> Result<String, Error> {
     String::from_utf8(bytes).map_err(|_| Reject::InputNotUtf8.into())
 }
 
-/// Parses one JSON value from `text`, refusing a duplicate key as it is read.
+/// Parses one JSON value from `text`, refusing a duplicate key as it is read, and
+/// then an integer that would be rounded.
 pub fn parse(text: &str) -> Result<Value, Reject> {
-    strict_json::parse(text.as_bytes()).map_err(|defect| match defect {
+    let value = strict_json::parse(text.as_bytes()).map_err(|defect| match defect {
         Defect::DuplicateKey { key } => Reject::DuplicateKey { key },
         Defect::TrailingInput { .. } => Reject::TrailingInput,
         Defect::Malformed { reason } => Reject::MalformedJson { reason },
+    })?;
+
+    number_tokens(text).try_for_each(refuse_long_integer)?;
+
+    Ok(value)
+}
+
+/// Refuses `token` if it is an integer literal beyond 64 bits, which the JSON parser
+/// would round to a float.
+///
+/// Only a request is held to this: a stored file may hold such a number.
+pub fn refuse_long_integer(token: &str) -> Result<(), Reject> {
+    let digits = token.strip_prefix('-').unwrap_or(token);
+    let is_integer = digits.starts_with(|first| matches!(first, '1'..='9'))
+        && digits.bytes().all(|digit| digit.is_ascii_digit());
+
+    if is_integer && token.parse::<i64>().is_err() && token.parse::<u64>().is_err() {
+        return Err(Reject::IntegerTooLong {
+            integer: token.to_owned(),
+        });
+    }
+
+    Ok(())
+}
+
+/// The runs of number characters outside the strings of `json`, which must be valid
+/// JSON. Every number is one whole run; the other runs, such as the `e` of `true`,
+/// hold no digit.
+fn number_tokens(json: &str) -> impl Iterator<Item = &str> {
+    let mut in_string = false;
+    let mut escaped = false;
+
+    json.split(move |symbol: char| {
+        if escaped {
+            escaped = false;
+        } else if symbol == '"' {
+            in_string = !in_string;
+        } else {
+            escaped = symbol == '\\';
+        }
+
+        in_string || !matches!(symbol, '0'..='9' | '-' | '+' | '.' | 'e' | 'E')
     })
 }
 
@@ -172,6 +215,50 @@ mod tests {
     fn trailing_input_after_the_value_is_refused() {
         for text in ["{\"id\":\"a\"}{}", "{\"id\":\"a\"}x", "{} {}", "[] []"] {
             assert_eq!(parse(text), Err(Reject::TrailingInput), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_integer_beyond_64_bits_is_refused_wherever_it_stands() {
+        for (text, integer) in [
+            ("18446744073709551616", "18446744073709551616"),
+            ("-9223372036854775809", "-9223372036854775809"),
+            (
+                "{\"a\":[1,{\"b\": 18446744073709551617 }]}",
+                "18446744073709551617",
+            ),
+            // The quote and the backslash before it do not hide what follows.
+            (
+                "[\"\\\"\",\"\\\\\",18446744073709551617]",
+                "18446744073709551617",
+            ),
+        ] {
+            assert_eq!(
+                parse(text),
+                Err(Reject::IntegerTooLong {
+                    integer: integer.to_owned()
+                }),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_number_that_is_not_a_long_integer_is_accepted() {
+        for text in [
+            "18446744073709551615",
+            "9223372036854775808",
+            "-9223372036854775808",
+            "-0",
+            "1e30",
+            "1.0",
+            "18446744073709551617.0",
+            "18446744073709551617e0",
+            "\"18446744073709551617\"",
+            "{\"18446744073709551617\":true}",
+            "\"say \\\" 18446744073709551617\"",
+        ] {
+            assert!(parse(text).is_ok(), "{text}");
         }
     }
 
