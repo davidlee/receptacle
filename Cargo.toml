@@ -14,7 +14,7 @@ categories = ["command-line-utilities", "database"]
 # they are held to (`justfile`) are. `rust-toolchain.toml`
 # is excluded on purpose: shipped inside the tarball it would pin a downstream
 # `cargo install` to a beta compiler.
-exclude = [".doctrine/", ".pi/", ".github/", "AGENTS.md", "receptacle-implementation-brief.org", "flake.nix", "flake.lock", "rust-toolchain.toml"]
+exclude = [".doctrine/", ".pi/", ".claude/", ".mcp.json", ".github/", "AGENTS.md", "CLAUDE.md", "receptacle-implementation-brief.org", "flake.nix", "flake.lock", "rust-toolchain.toml"]
 
 [lib]
 name = "receptacle"
