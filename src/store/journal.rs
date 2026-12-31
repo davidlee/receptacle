@@ -361,6 +361,7 @@ pub fn commit(
     let staged = translate(directory, snapshot, write_set)?;
     let state = directory.join(PREPARE_STATE);
 
+    durable::sync_directory(directory, Boundary::JournalAbsenceSynced)?;
     std::fs::create_dir(&state)
         .map_err(|source| failure("create_journal_state", &state, source))?;
 
@@ -509,7 +510,8 @@ fn names(directory: &Path) -> Result<Vec<String>, StoreError> {
 
 /// Recover the store's journal, strictly before validation (§4.4).
 ///
-/// Ambiguity is refused without touching evidence; only the protocol's own
+/// Ambiguity is refused without touching evidence; the state found is made durable
+/// before anything depends on it; only the protocol's own
 /// temporaries are removed; a `prepare` state is discarded; a `done` state is
 /// cleared; and a `commit` state is validated completely before it is replayed
 /// totally.
@@ -520,6 +522,10 @@ pub fn recover(directory: &Path) -> Result<(), StoreError> {
         return Err(StoreError::AmbiguousJournalState {
             found: states.iter().map(|state| state.name().to_owned()).collect(),
         });
+    }
+
+    if !states.is_empty() {
+        durable::sync_directory(directory, Boundary::RecoveryStateSynced)?;
     }
 
     remove_temporaries(directory)?;
@@ -1288,6 +1294,7 @@ mod tests {
         assert_eq!(
             calls,
             vec![
+                Call::SyncDirectory(directory.clone()),
                 Call::Write(prepare.join("Ab3.json")),
                 Call::SyncFile(prepare.join("Ab3.json")),
                 Call::Write(prepare.join(INDEX_BASENAME)),
@@ -1414,6 +1421,27 @@ mod tests {
             "recovery wrote for an unrecovered store: {calls:?}"
         );
         assert_eq!(scratch.listing(), before);
+    }
+
+    /// The state's own name may have reached the disk or not: an interruption can
+    /// fall between the rename that made it and the fsync that follows.
+    #[test]
+    fn recovery_makes_the_state_it_found_durable_before_it_acts_on_it() {
+        use crate::store::fs::call_record::{Call, take};
+
+        for state in JOURNAL_STATES {
+            let scratch = Scratch::seeded();
+            the_batch_staged(&scratch, state);
+
+            take();
+            recover(&scratch.directory()).expect("one state is recoverable");
+
+            assert_eq!(
+                take().first(),
+                Some(&Call::SyncDirectory(scratch.directory())),
+                "{state}"
+            );
+        }
     }
 
     #[test]
@@ -1674,7 +1702,7 @@ mod tests {
         recover(&directory).expect("the commit state is replayable");
         let calls = take();
 
-        let mut expected = Vec::new();
+        let mut expected = vec![Call::SyncDirectory(directory.clone())];
         for basename in ["Ab3.json", STAGED_UID, INDEX_BASENAME] {
             let temporary = directory.join(crate::store::fs::temporary_name(basename));
 

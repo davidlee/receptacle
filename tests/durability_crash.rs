@@ -410,58 +410,37 @@ fn assert_rolls_forward(scratch: &Scratch) {
 // ── the commit path, interrupted at every named boundary (§4.3, EX-5) ─────────
 
 #[test]
-fn interrupted_before_the_first_commit() {
+fn an_interrupted_first_write_leaves_a_store_the_next_one_can_use() {
     if is_child() {
         run_child();
     }
 
-    let scratch = Scratch::new();
+    for (boundary, left) in [
+        (Boundary::InitialisationParentSynced, vec![]),
+        (Boundary::FirstCommitParentSynced, vec![LOCK_BASENAME]),
+    ] {
+        let scratch = Scratch::new();
 
-    abort_at(
-        "interrupted_before_the_first_commit",
-        Boundary::InitialisationParentSynced,
-        scratch.path(),
-        "declare",
-    );
+        abort_at(
+            "an_interrupted_first_write_leaves_a_store_the_next_one_can_use",
+            boundary,
+            scratch.path(),
+            "declare",
+        );
 
-    assert!(
-        scratch.store_dir().is_dir(),
-        "the directory was created before its parent fsync"
-    );
-    assert_eq!(
-        scratch.tree(),
-        BTreeMap::new(),
-        "an interrupted initialisation published nothing"
-    );
+        assert!(scratch.store_dir().is_dir(), "{boundary:?}");
+        assert_eq!(scratch.store_entries(), left, "{boundary:?}");
 
-    scratch
-        .store()
-        .run(&mut Batch::of(WriteSet {
-            put: vec![entity("gamma", "new")],
-            remove: Vec::new(),
-        }))
-        .expect("the next declare initialises and commits");
+        scratch
+            .store()
+            .run(&mut Batch::of(WriteSet {
+                put: vec![entity("gamma", "new")],
+                remove: Vec::new(),
+            }))
+            .expect("the next declare commits");
 
-    let snapshot = scratch.store().load().expect("a healthy store");
-    let basename = snapshot
-        .index()
-        .basename(&Id::new("gamma"))
-        .expect("the first declaration's entity is indexed")
-        .to_owned();
-    let expected = BTreeMap::from([
-        (LOCK_BASENAME.to_owned(), Vec::new()),
-        (
-            INDEX_BASENAME.to_owned(),
-            index_bytes(&[("gamma", &basename)]),
-        ),
-        (basename, entity_bytes(&entity("gamma", "new"))),
-    ]);
-
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the first declaration published its whole batch"
-    );
+        assert_store_holds(&scratch, &[(GAMMA_FILE, entity("gamma", "new"))]);
+    }
 }
 
 /// The file `gamma` is stored in when the commit path names it; the staging
@@ -534,7 +513,8 @@ fn assert_left_and_converges(
 fn left_by_the_commit(boundary: Boundary) -> Option<Left> {
     match boundary {
         // Reached only by a store's first write.
-        Boundary::InitialisationParentSynced => None,
+        Boundary::InitialisationParentSynced | Boundary::FirstCommitParentSynced => None,
+        Boundary::JournalAbsenceSynced => Some((None, 0)),
         Boundary::StagedPutWritten
         | Boundary::StagedPutSynced
         | Boundary::StagedIndexWritten
@@ -548,7 +528,8 @@ fn left_by_the_commit(boundary: Boundary) -> Option<Left> {
         Boundary::IndexApplied => Some((Some(COMMIT_STATE), 3)),
         Boundary::RemovalsApplied => Some((Some(COMMIT_STATE), WHOLE)),
         Boundary::DoneRenamed | Boundary::CleanupRemoved => Some((Some(DONE_STATE), WHOLE)),
-        Boundary::RecoveryTemporariesRemoved
+        Boundary::RecoveryStateSynced
+        | Boundary::RecoveryTemporariesRemoved
         | Boundary::RecoveryPrepareDiscarded
         | Boundary::RecoveryCommitValidated
         | Boundary::RecoveryPutReplayed
@@ -623,6 +604,7 @@ fn failed_batch(boundary: Boundary) -> (Scratch, receptacle::error::Error) {
 #[test]
 fn a_failed_step_before_the_decision_is_pre_commit() {
     for boundary in [
+        Boundary::JournalAbsenceSynced,
         Boundary::StagedPutWritten,
         Boundary::StagedPutSynced,
         Boundary::StagedIndexWritten,
@@ -845,6 +827,7 @@ fn left_by_recovery(boundary: Boundary) -> (Option<&'static str>, Left) {
     let from = |state, steps| (Some(state), (Some(state), steps));
 
     match boundary {
+        Boundary::RecoveryStateSynced => from(COMMIT_STATE, 0),
         Boundary::RecoveryTemporariesRemoved => (None, (None, 0)),
         Boundary::RecoveryPrepareDiscarded => from(PREPARE_STATE, 0),
         Boundary::RecoveryCommitValidated => from(COMMIT_STATE, 0),
@@ -854,6 +837,8 @@ fn left_by_recovery(boundary: Boundary) -> (Option<&'static str>, Left) {
         Boundary::RecoveryDoneRenamed => (Some(COMMIT_STATE), (Some(DONE_STATE), WHOLE)),
         Boundary::RecoveryCleanupRemoved => from(DONE_STATE, WHOLE),
         Boundary::InitialisationParentSynced
+        | Boundary::FirstCommitParentSynced
+        | Boundary::JournalAbsenceSynced
         | Boundary::StagedPutWritten
         | Boundary::StagedPutSynced
         | Boundary::StagedIndexWritten

@@ -78,7 +78,7 @@ Fixed as proposed: serde_json `float_roundtrip` in Cargo.toml. tests/roundtrip.r
 
 [[finding]]
 id = "F-2"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Three places act on a directory entry that nothing has made durable"
 detail = """
@@ -114,10 +114,26 @@ detail = """
     `the_suite_covers_every_registered_boundary` (it demands a crash test per boundary) and
     `the_commit_orders_the_barrier_the_apply_and_the_clear_steps` (it pins the call list).
 - Status: missing fsyncs and the refusal verified by execution; power-loss results by model only"""
+disposition = "fix-now"
+response = """
+All three fsyncs added, each with its own boundary; the user accepted D1, so (c) is included.
+(a) first_commit_parent_synced: a commit that finds no index.json fsyncs the parent. (b) recovery_state_synced: recover fsyncs .receptacle/ before it acts on any journal state. (c) journal_absence_synced: every commit fsyncs .receptacle/ before it makes journal.prepare/.
+Call-order tests failed first, then passed; the crash loops cover the new boundaries. Checked with strace on the real binary: after an injected EIO on the parent fsync the retry now fsyncs the parent; after a failed fsync of the commit rename, the next get fsyncs .receptacle/ before it replays. An ordinary one-entity write now makes 10 fsyncs, one more than before. docs/store-format.md states all three (STD-001). Nothing is refused that was accepted, so no version bump (STD-002). Not rerun: the power-loss simulator, which was temporary. Real power loss is still untested.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+All three fsyncs added, each with its own boundary; the user accepted D1, so (c) is included.
+(a) first_commit_parent_synced: a commit that finds no index.json fsyncs the parent. (b) recovery_state_synced: recover fsyncs .receptacle/ before it acts on any journal state. (c) journal_absence_synced: every commit fsyncs .receptacle/ before it makes journal.prepare/.
+Call-order tests failed first, then passed; the crash loops cover the new boundaries. Checked with strace on the real binary: after an injected EIO on the parent fsync the retry now fsyncs the parent; after a failed fsync of the commit rename, the next get fsyncs .receptacle/ before it replays. An ordinary one-entity write now makes 10 fsyncs, one more than before. docs/store-format.md states all three (STD-001). Nothing is refused that was accepted, so no version bump (STD-002). Not rerun: the power-loss simulator, which was temporary. Real power loss is still untested.
+"""
 
 [[finding]]
 id = "F-3"

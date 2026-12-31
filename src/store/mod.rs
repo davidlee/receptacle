@@ -19,6 +19,12 @@ pub mod boundary {
         /// own entry durable (§5.1, DEC-003). A new store's first commit cannot
         /// begin before this completes.
         InitialisationParentSynced,
+        /// The same directory was fsynced again by the store's first commit, because
+        /// the process that made `.receptacle/` may have died before its own fsync.
+        FirstCommitParentSynced,
+        /// `.receptacle/` was fsynced before staging, so that no journal state an
+        /// earlier command removed can return beside the new one.
+        JournalAbsenceSynced,
         /// A staged entity file was written to completion.
         StagedPutWritten,
         /// A staged entity file was fsynced.
@@ -47,6 +53,9 @@ pub mod boundary {
         DoneRenamed,
         /// One journal entry was unlinked during cleanup.
         CleanupRemoved,
+        /// `.receptacle/` was fsynced before recovery acted on the journal state it
+        /// found, whose name may not have been durable.
+        RecoveryStateSynced,
         /// One protocol-owned temporary outside a journal was removed.
         RecoveryTemporariesRemoved,
         /// A `prepare` state was discarded.
@@ -65,8 +74,10 @@ pub mod boundary {
 
     impl Boundary {
         /// The commit path's boundaries, in the order the protocol reaches them.
-        pub const COMMIT_PATH: [Boundary; 15] = [
+        pub const COMMIT_PATH: [Boundary; 17] = [
             Boundary::InitialisationParentSynced,
+            Boundary::FirstCommitParentSynced,
+            Boundary::JournalAbsenceSynced,
             Boundary::StagedPutWritten,
             Boundary::StagedPutSynced,
             Boundary::StagedIndexWritten,
@@ -84,7 +95,8 @@ pub mod boundary {
         ];
 
         /// The recovery path's boundaries, in the order recovery reaches them.
-        pub const RECOVERY_PATH: [Boundary; 7] = [
+        pub const RECOVERY_PATH: [Boundary; 8] = [
+            Boundary::RecoveryStateSynced,
             Boundary::RecoveryTemporariesRemoved,
             Boundary::RecoveryPrepareDiscarded,
             Boundary::RecoveryCommitValidated,
@@ -105,6 +117,8 @@ pub mod boundary {
         pub const fn as_str(self) -> &'static str {
             match self {
                 Boundary::InitialisationParentSynced => "initialisation_parent_synced",
+                Boundary::FirstCommitParentSynced => "first_commit_parent_synced",
+                Boundary::JournalAbsenceSynced => "journal_absence_synced",
                 Boundary::StagedPutWritten => "staged_put_written",
                 Boundary::StagedPutSynced => "staged_put_synced",
                 Boundary::StagedIndexWritten => "staged_index_written",
@@ -119,6 +133,7 @@ pub mod boundary {
                 Boundary::RemovalsApplied => "removals_applied",
                 Boundary::DoneRenamed => "done_renamed",
                 Boundary::CleanupRemoved => "cleanup_removed",
+                Boundary::RecoveryStateSynced => "recovery_state_synced",
                 Boundary::RecoveryTemporariesRemoved => "recovery_temporaries_removed",
                 Boundary::RecoveryPrepareDiscarded => "recovery_prepare_discarded",
                 Boundary::RecoveryCommitValidated => "recovery_commit_validated",
@@ -311,9 +326,16 @@ impl Store {
     /// The journal stages every entity file and the fresh `index.json`, makes
     /// them durable, renames the staging state to the commit state — the commit
     /// decision — and only then applies (§4.3). This is the one code path that
-    /// creates an index.
+    /// creates an index, so a store without one has never committed, and nothing
+    /// shows that its directory's own entry is durable (DEC-004).
     fn commit(&self, snapshot: &Snapshot, write_set: &WriteSet) -> Result<(), StoreError> {
-        journal::commit(&self.directory(), snapshot, write_set)
+        let directory = self.directory();
+
+        if !directory.join(INDEX_BASENAME).exists() {
+            durable::sync_directory(&self.root, Boundary::FirstCommitParentSynced)?;
+        }
+
+        journal::commit(&directory, snapshot, write_set)
     }
 }
 
@@ -1065,6 +1087,28 @@ mod store_tests {
         reset();
 
         second.expect("initialisation does not use the commit path's fsync");
+    }
+
+    /// DEC-004: whoever writes first makes the store directory's own entry durable,
+    /// even when an earlier process made the directory and died.
+    #[test]
+    fn the_first_commit_syncs_the_parent_and_later_ones_do_not() {
+        use durable::call_record::{Call, take};
+
+        let scratch = Scratch::new();
+        let store = scratch.store();
+        fs::create_dir(scratch.directory()).expect("a store directory nobody synced");
+        let parent = Call::SyncDirectory(store.root.clone());
+        let write = || {
+            take();
+            store
+                .run(&mut Probe::new(&store, true, one_put()))
+                .expect("a write");
+            take()
+        };
+
+        assert_eq!(write()[..2], [Call::Lock, parent.clone()]);
+        assert!(!write().contains(&parent));
     }
 
     #[test]

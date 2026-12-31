@@ -225,6 +225,15 @@ journal directories exists, and each rename is a state transition:
                                                                  (nothing)
 ```
 
+Three fsyncs guard names that an earlier, interrupted command may have left
+undurable:
+
+- a store's first commit, the one that finds no `index.json`, fsyncs the
+  directory that holds `.receptacle/`;
+- every commit fsyncs `.receptacle/` before it makes `journal.prepare/`, so a
+  power loss cannot bring back a cleared journal directory beside the new one;
+- recovery fsyncs `.receptacle/` before it acts on a journal directory it found.
+
 ### The replay material is durable before the decision to replay it
 
 The `prepare → commit` rename publishes **staged bytes**, not bytes written
@@ -293,9 +302,11 @@ is how a store would be bricked by its first interrupted command.
 
 1. Refuse, without modifying evidence, if more than one journal directory
    exists.
-2. Remove only protocol-owned temporaries — the narrow namespace of single path
+2. If one exists, fsync `.receptacle/`, so its name is durable before anything
+   is applied or deleted because of it.
+3. Remove only protocol-owned temporaries — the narrow namespace of single path
    components ending in `.tmp`. Nothing else is swept.
-3. `done` → finish cleanup. `prepare` → discard. `commit` → validate the
+4. `done` → finish cleanup. `prepare` → discard. `commit` → validate the
    manifest completely, then replay, then rename to `done`, fsync, and clear.
 
 Validation of a `commit` state checks, before a single byte is replayed:
