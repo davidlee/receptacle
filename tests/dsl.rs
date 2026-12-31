@@ -254,6 +254,41 @@ fn an_integer_beyond_64_bits_is_refused_wherever_a_value_is_read() {
     }
 }
 
+/// `n>=3` splits at its `=`, into a field named `n>`, which would answer empty for
+/// nearly every caller. A field that ends so is `-j`'s to compare.
+#[test]
+fn an_equals_that_spells_a_range_is_refused_naming_its_operator() {
+    let range = |token: &str| {
+        let refusal = dsl::compile(&Line {
+            tokens: &[token.to_owned()],
+            flags: Flags::default(),
+        })
+        .expect_err(token);
+
+        refusal.to_string()
+    };
+
+    for (token, spelling, operator) in [
+        ("n>=3", ">=", "$gte"),
+        ("n<=3", "<=", "$lte"),
+        ("n>=1,2", ">=", "$gte"),
+        ("n<=", "<=", "$lte"),
+        ("n >= 3", ">=", "$gte"),
+    ] {
+        assert_eq!(
+            range(token),
+            format!(
+                "cannot read \"{token}\": the short form has no {spelling}; use -j, with {operator}"
+            )
+        );
+    }
+
+    // Only `=` completes a range, so the other operators still compare the field named.
+    equals("n>!=3", json!({"where": {"n>": {"$ne": 3}}}));
+    equals("n>~x", json!({"where": {"n>": {"$contains": "x"}}}));
+    equals("n=>3", json!({"where": {"n": {"$eq": ">3"}}}));
+}
+
 /// The shell has already split the line, so whitespace inside a word was quoted and is
 /// meant: the value is that text, and never the literal beside it.
 #[test]

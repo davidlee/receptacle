@@ -230,6 +230,38 @@ fn a_store_that_cannot_be_reached_is_not_reported_absent() {
     assert_eq!(empty.code, 0, "{}", empty.stderr);
 }
 
+/// No entity can have an empty id, so one in a request is a mistake, and is refused
+/// before the store is looked for.
+#[test]
+fn an_empty_id_is_refused_wherever_a_request_gives_one() {
+    let scratch = Scratch::new();
+
+    for arguments in [
+        &["get", ""][..],
+        &["get", "a", ""],
+        &["get", "", "--field", "f"],
+        &["delete", "a", ""],
+        &["append", "", "f", "text"],
+        &["append", "", "f", "--refs", "a"],
+        &["replace", "", "f", r#"{"old":"a","new":"b"}"#],
+        &["q", ""],
+        &["r", "a", ""],
+        &["query", r#"{"from":""}"#],
+        &["render", r#"{"from":["a",""]}"#],
+        &["declare", r#"{"rec_id":""}"#],
+    ] {
+        let ran = receptacle(&scratch, arguments);
+
+        assert_eq!(ran.code, 2, "{arguments:?}: {}", ran.stderr);
+        assert_eq!(ran.stdout, "", "{arguments:?}");
+        assert_eq!(
+            ran.stderr,
+            "receptacle: invalid rec_id: an empty string, and rec_id must be a nonempty string\n",
+            "{arguments:?}"
+        );
+    }
+}
+
 #[test]
 fn render_against_an_absent_store_exits_one_and_creates_nothing() {
     let scratch = Scratch::new();
@@ -1445,6 +1477,18 @@ fn following_a_refusals_advice_answers_the_question() {
                 "-j",
                 r#"{"where":{"$or":[{"t":{"$contains":"x"}},{"t":{"$contains":"y"}}]}}"#,
             ],
+            &["a", "b"],
+        ),
+        (
+            &["q", "n>=2"],
+            "use -j, with $gte",
+            &["q", "-j", r#"{"where":{"n":{"$gte":2}}}"#],
+            &["b", "c"],
+        ),
+        (
+            &["r", "n<=2"],
+            "use -j, with $lte",
+            &["q", "-j", r#"{"where":{"n":{"$lte":2}}}"#],
             &["a", "b"],
         ),
         (

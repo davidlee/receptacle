@@ -7,7 +7,7 @@ title = "The DSL refuses only what the specification cannot spell, and voices re
 record_kind = "decision"
 status = "accepted"
 created = "2026-11-02"
-updated = "2026-11-03"
+updated = "2026-12-31"
 tags = []
 
 [facet]                         # every field typed; seeded empty (captured later)

@@ -139,6 +139,9 @@ $ receptacle query '{"where":{"$or":[{"type":"question","status":"open"},{"type"
 {"dangling":[],"missing":[],"objects":[{"rec_id":"d-escape","type":"decision"},{"rec_id":"q-query","type":"question"}],"truncated":false,"truncation_reasons":[]}
 ```
 
+`priority>=3` and `priority<=3` are refused with exit 2, naming `$gte` and `$lte`.
+`priority>3` is read as a root id, and reported in `missing`.
+
 A comma list covers "one of a list on one field", which is the common case. An object
 or array to compare with has no short form either: the value rule keeps
 `tags~{"k":1}` as text, so it matches no array member. Both are `receptacle query`'s.
@@ -616,8 +619,8 @@ and a drawing has no room for either — which is the reason the renderer inside
   a later release. `--format` is the only surface still promising one (Mermaid,
   in 1.0).
 - **`--` reaches an opaque id.** Ids are opaque, case-sensitive strings and may
-  begin with a hyphen. `--` ends flag parsing, so `receptacle get -- -weird-id` reaches
-  that id and nothing else does. Without `--` the word is read as flags:
+  begin with a hyphen. An empty one is refused with exit 2. `--` ends flag parsing, so
+  `receptacle get -- -weird-id` reaches that id and nothing else does. Without `--` the word is read as flags:
   `-weird-id` is a usage error, but on `q` and `r` a word such as `-jane` is read
   as `-j ane`, and on `r` a word such as `-title` is read as `-t itle` without an
   error.

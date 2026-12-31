@@ -35,3 +35,15 @@ The choice's last clause said every DSL-only refusal "points at `receptacle quer
 form is reachable through two verbs, `q` and `r`, so the refusals name `-j` — the escape on the same
 verb — and no verb (DEC-045). `receptacle query` is still the complete surface; it is no longer the
 pointer.
+
+
+## Amendment — 2026-12-31 (RV-040 F-7; the user accepted D4)
+
+One refusal goes beyond "only what the specification cannot spell". `=` after a field name that ends
+in `>` or `<` is refused with exit 2, although JSON can name such a field. `priority>=3` used to
+compare a field named `priority>` with 3, and for a caller who meant a range it answered empty at
+exit 0. The refusal quotes the token and names `$gte` or `$lte` after `-j`.
+
+A field that is really named `priority>` is compared through `-j`: `{"where":{"priority>":3}}`. Only
+`=` is affected: `priority>!=3` and `priority>~x` still compare the field `priority>`, and
+`priority>3` is a root id, reported in `missing`.

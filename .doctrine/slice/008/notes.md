@@ -1386,6 +1386,10 @@ reconcile. All verified by diff inspection, not by the handback.
   phase's failure class, and because no fixture in the crate can produce a non-`NotFound`
   error for a genuinely absent layer.
 
+  *Amended 2026-12-31 (RV-040 F-24; the user accepted D6).* A project whose `.config` is a regular
+  file, or a symlink to one, has no project layer: such a file belongs to another tool, as
+  Kconfig's does. The rest of the ruling stands, for the paths below `.config` and for the user layer.
+
   *Gap B — EX-4 supplies no order between two undecodable names, and this is the item that
   needed a ruling rather than an implementation.* EX-4 says each layer is sorted by name with
   `None` last, and that "sorting is by the decoded name only". Two entries whose names are

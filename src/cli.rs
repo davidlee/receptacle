@@ -596,6 +596,7 @@ fn invocation(
             refs,
             compact,
         } => {
+            let id = Id::parse(id)?;
             let addition = match refs {
                 Some(raw) => Addition::References(
                     dsl::flag_ids("--refs", &raw)?
@@ -607,7 +608,7 @@ fn invocation(
             };
 
             Ok(Invocation::Request(Request::Append(Append {
-                append: append::Append::new(Id::new(id), field, addition)?,
+                append: append::Append::new(id, field, addition)?,
                 compact,
             })))
         }
@@ -617,10 +618,11 @@ fn invocation(
             json,
             compact,
         } => {
+            let id = Id::parse(id)?;
             let input = operand(json.as_deref(), stdin_is_terminal, stdin)?;
 
             Ok(Invocation::Request(Request::Replace(Replace {
-                replace: replace::Replace::new(Id::new(id), field, input)?,
+                replace: replace::Replace::new(id, field, input)?,
                 compact,
             })))
         }
@@ -657,13 +659,13 @@ fn invocation(
             })))
         }
         Sub::Get { ids, field: None } => {
-            Ok(Invocation::Request(Request::Get(Get { ids: ids_of(ids) })))
+            Ok(Invocation::Request(Request::Get(Get { ids: ids_of(ids)? })))
         }
         Sub::Get {
             ids,
             field: Some(field),
         } => {
-            let [id] = <[Id; 1]>::try_from(ids_of(ids)).map_err(|_| Reject::FieldOfSeveral)?;
+            let [id] = <[Id; 1]>::try_from(ids_of(ids)?).map_err(|_| Reject::FieldOfSeveral)?;
 
             Ok(Invocation::Request(Request::GetField(GetField {
                 id,
@@ -672,7 +674,7 @@ fn invocation(
         }
         Sub::Census => Ok(Invocation::Request(Request::Census(Census))),
         Sub::Delete { ids } => Ok(Invocation::Request(Request::Delete(Delete {
-            ids: ids_of(ids),
+            ids: ids_of(ids)?,
         }))),
     }
 }
@@ -818,8 +820,8 @@ fn heading_level_of(found: &str) -> Result<u8, Reject> {
 
 /// Ids stay in the order and the multiplicity they were given: deduplication is
 /// the core's, and first-occurrence order is part of the delete contract.
-fn ids_of(ids: Vec<String>) -> Vec<Id> {
-    ids.into_iter().map(Id::new).collect()
+fn ids_of(ids: Vec<String>) -> Result<Vec<Id>, Reject> {
+    ids.into_iter().map(Id::parse).collect()
 }
 
 /// The canonical stdout bytes of a response: one compact line, ending in exactly

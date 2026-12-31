@@ -287,7 +287,7 @@ response = """
 
 [[finding]]
 id = "F-7"
-status = "open"
+status = "answered"
 severity = "minor"
 title = '`priority>=3` should not answer "nothing"; it filters on a field named `priority>`'
 detail = """
@@ -299,10 +299,24 @@ detail = """
   of 3 domains.
 - Repair: refuse `=` after a field ending in `<` or `>`, naming `$gte`/`$lte` after `-j`. Amend DEC-039.
 - Status: verified by execution; the change is the user's decision"""
+disposition = "fix-now"
+response = """
+D4 accepted. `=` after a field that ends in `>` or `<` is refused with exit 2: `cannot read "n>=3": the short form has no >=; use -j, with $gte`. Tests failed first; the advice is followed in `following_a_refusals_advice_answers_the_question`. The guide and docs/cli.md state it, and DEC-039 is amended. A field named `priority>` is still compared through -j.
+Left as they are, and still silent: `n>~x`, `n>!=3`, `'n> =3'` (a field named with the `>`), and `n=>3`, which compares with the text ">3".
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+D4 accepted. `=` after a field that ends in `>` or `<` is refused with exit 2: `cannot read "n>=3": the short form has no >=; use -j, with $gte`. Tests failed first; the advice is followed in `following_a_refusals_advice_answers_the_question`. The guide and docs/cli.md state it, and DEC-039 is amended. A field named `priority>` is still compared through -j.
+Left as they are, and still silent: `n>~x`, `n>!=3`, `'n> =3'` (a field named with the `>`), and `n=>3`, which compares with the text ">3".
+"""
 
 [[finding]]
 id = "F-8"
@@ -814,7 +828,7 @@ A blank heading field gives no heading, so the id shows. In the short form, whit
 
 [[finding]]
 id = "F-23"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "An empty id is refused in some arguments and reported missing in others"
 detail = """
@@ -822,14 +836,26 @@ detail = """
 - Severity: lowered. Nothing is lost, and the reply does report the empty id, as it does any unknown one.
 - Repair: if the user wants one rule, refuse everywhere. No entity can have an empty id, so no valid call breaks.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = """
+D5 accepted. `Id::parse` is the one rule for an id that a request gives: get, get --field, delete, append, replace and JSON `from`, which every root of q, r, query and render reaches. It uses the existing `InvalidId` refusal, exit 2, and wins over an absent store. `--from=`, `--refs`, `--refers` and `$refers` already refused an empty id and keep messages that name what was typed. `rec_id=` compares a value, so it is not refused. Test failed first.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+D5 accepted. `Id::parse` is the one rule for an id that a request gives: get, get --field, delete, append, replace and JSON `from`, which every root of q, r, query and render reaches. It uses the existing `InvalidId` refusal, exit 2, and wins over an absent store. `--from=`, `--refs`, `--refers` and `$refers` already refused an empty id and keep messages that name what was typed. `rec_id=` compares a value, so it is not refused. Test failed first.
+"""
+
 [[finding]]
 id = "F-24"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "A checkout whose `.config` is a file cannot use `conventions`"
 detail = """
@@ -838,10 +864,22 @@ detail = """
   such as Linux. The ruling did not consider that such a `.config` is legitimate.
 - Repair: treat the layer as absent only when `.config` itself is not a directory.
 - Status: verified by execution; the change is the user's decision"""
+disposition = "fix-now"
+response = """
+D6 accepted. A project whose `.config` is a regular file, or a symlink to one, has no project layer. A file at .config/receptacle or .config/receptacle/conventions, an unreadable .config and the user layer still fail with exit 1. Test failed first. SL-008's notes, Gap A, are amended.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+D6 accepted. A project whose `.config` is a regular file, or a symlink to one, has no project layer. A file at .config/receptacle or .config/receptacle/conventions, an unreadable .config and the user layer still fail with exit 1. Test failed first. SL-008's notes, Gap A, are amended.
+"""
 
 [[finding]]
 id = "F-25"

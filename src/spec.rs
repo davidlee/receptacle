@@ -171,11 +171,11 @@ pub fn parse(input: &Value) -> Result<Spec, Reject> {
 
 fn parse_roots(value: &Value) -> Result<Vec<Id>, Reject> {
     match value {
-        Value::String(id) => Ok(vec![Id::new(id.clone())]),
+        Value::String(id) => Ok(vec![Id::parse(id.clone())?]),
         Value::Array(items) => items
             .iter()
             .map(|item| match item {
-                Value::String(id) => Ok(Id::new(id.clone())),
+                Value::String(id) => Id::parse(id.clone()),
                 _ => Err(invalid("from", "a string or an array of strings")),
             })
             .collect(),

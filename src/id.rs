@@ -16,12 +16,27 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::error::Reject;
+
 /// An entity's public id: opaque, case-sensitive text, unnormalised.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct Id(String);
 
 impl Id {
-    /// Wraps a public id.
+    /// The id a request gives. An empty one is refused, because no entity can have it.
+    pub fn parse(value: impl Into<String>) -> Result<Self, Reject> {
+        let value = value.into();
+
+        if value.is_empty() {
+            return Err(Reject::InvalidId {
+                found: "an empty string".to_owned(),
+            });
+        }
+
+        Ok(Id(value))
+    }
+
+    /// Wraps an id already known to be valid.
     pub fn new(value: impl Into<String>) -> Self {
         Id(value.into())
     }

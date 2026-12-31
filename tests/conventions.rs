@@ -1408,6 +1408,38 @@ fn an_unreadable_layer_exits_one() {
     );
 }
 
+/// Kconfig projects keep a regular file named `.config`, so there it means only that
+/// the project has no sets. A file at either name below it is a malformed layer.
+#[test]
+fn a_config_file_is_no_project_layer_and_a_file_below_it_is_refused() {
+    let scratch = Scratch::new();
+    let kconfig = scratch.repository("kconfig");
+    fs::write(kconfig.join(".config"), "CONFIG_X=y\n").expect("a Kconfig file");
+
+    let listed = scratch.receptacle_in(&kconfig, &["conventions"]);
+    assert_eq!(listed.code, 0, "{}", listed.stderr);
+    assert!(
+        listed.stdout.starts_with("hygiene  binary"),
+        "{}",
+        listed.stdout
+    );
+
+    for file in [".config/receptacle", ".config/receptacle/conventions"] {
+        let work = scratch.repository(&file.replace('/', "-"));
+        let path = work.join(file);
+        fs::create_dir_all(path.parent().expect("a parent")).expect("the directories above");
+        fs::write(&path, "").expect("a file in the layer's place");
+
+        let refused = scratch.receptacle_in(&work, &["conventions"]);
+        assert_eq!(refused.code, 1, "{file}: {}", refused.stderr);
+        assert!(
+            refused.stderr.contains("reading the conventions layer"),
+            "{file}: {}",
+            refused.stderr
+        );
+    }
+}
+
 // Reddens if a listing that reports a broken file exits non-zero, or if it hides
 // the reason behind a word that would not tell a reader what to fix.
 #[test]

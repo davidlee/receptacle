@@ -263,9 +263,10 @@ Short form
   What the short form cannot say is not a gap in the store: grouping, $or of
   groups, $not, $some, any range bound but --since's, a field name or a value
   holding =, ~ or a comma, and a string that looks like a number are all for -j,
-  or receptacle query: receptacle query takes the full specification and is the
-  complete surface. receptacle q adds a short spelling of the hot paths and does
-  not replace it.
+  or receptacle query. priority>=3 and priority<=3 are refused, naming $gte and
+  $lte; priority>3 is read as a root id. receptacle query takes the full
+  specification and is the complete surface. receptacle q adds a short spelling of
+  the hot paths and does not replace it.
   These are the five queries the short form exists for, each shorter than the
   JSON it replaces:
     receptacle q title~graph
@@ -546,7 +547,8 @@ Rendering
   diagram arrives in 1.0.
 
 Opaque ids
-  Ids are opaque, case-sensitive strings and may begin with a hyphen. -- ends
+  Ids are opaque, case-sensitive strings and may begin with a hyphen. An empty one
+  is refused. -- ends
   flag parsing, so 'receptacle get -- -weird-id' reaches that id and nothing else does.
   delete removes the entities you name in one batch and leaves incoming
   references untouched: a container keeps its reference to an entity that is

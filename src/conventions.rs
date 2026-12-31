@@ -420,7 +420,8 @@ fn binary_layer(kind: &str) -> Vec<Entry> {
 /// Each layer is sorted by decoded name before it concatenates, and within a
 /// layer an undecodable name sorts last. De-duplication is still not this
 /// function's: a name two layers hold is [`set_in_force`]'s question. An absent
-/// layer contributes no entries and is not a failure.
+/// layer contributes no entries and is not a failure. A project whose `.config` is a
+/// regular file has no layer either.
 ///
 /// The answer is a `Result` because reading a layer is a filesystem step: an
 /// absent layer is not a failure and a layer that exists and cannot be read is
@@ -432,7 +433,12 @@ fn binary_layer(kind: &str) -> Vec<Entry> {
 /// [`read_layer`] reads `.md` files and parses each as a conventions set, whatever the
 /// kind. A kind with another file format needs a reader of its own (IMP-021).
 pub fn load(roots: &Roots, kind: &str) -> Result<Vec<Entry>, Error> {
-    let mut entries = read_layer(Layer::Project, kind, roots.project.join(kind))?;
+    // A regular file named `.config` is another tool's, as Kconfig's is, and the project
+    // then has no layer. Any other obstacle is a layer that cannot be read.
+    let mut entries = match roots.project.parent().is_some_and(Path::is_file) {
+        true => Vec::new(),
+        false => read_layer(Layer::Project, kind, roots.project.join(kind))?,
+    };
     sort_layer(&mut entries);
 
     if let Some(user) = &roots.user {

@@ -125,6 +125,13 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
                     ));
                 }
 
+                if let Some((range, operator)) = spelled_range(field, spelling) {
+                    return Err(unreadable(
+                        token,
+                        format!("the short form has no {range}; use -j, with {operator}"),
+                    ));
+                }
+
                 let raw = &token[at + spelling.len()..];
 
                 filter.add_token(field, spelling, key, raw, token)?;
@@ -316,6 +323,19 @@ const AT_LEAST: &str = "$gte";
 const IN: &str = "$in";
 /// The operator that carries a comma list, spelled as the caller types it.
 const EQUALS: &str = "=";
+
+/// The range spelling and its JSON operator, when `field` ends in the character that
+/// makes a range of the `=` after it.
+///
+/// `n>=3` would otherwise compare a field named `n>`, and answer empty for a caller who
+/// meant a range. `-j` still compares such a field.
+fn spelled_range(field: &str, spelling: &str) -> Option<(&'static str, &'static str)> {
+    match field.chars().next_back() {
+        Some('>') if spelling == EQUALS => Some((">=", "$gte")),
+        Some('<') if spelling == EQUALS => Some(("<=", "$lte")),
+        _ => None,
+    }
+}
 
 /// The operators that take one value each, so a comma list on them is a list this
 /// surface has no spelling for, and how the JSON spells it.
