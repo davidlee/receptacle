@@ -5,10 +5,10 @@ id = 3
 slug = "receptacle-01x-silent-loss-chronology-and-legibility-fixes-from-first-real-use"
 title = "receptacle 0.1.x — silent loss, chronology and legibility fixes from first real use"
 kind = "improvement"
-status = "open"
-resolution = ""                 # seeded empty so `backlog edit` sets it in place
+status = "resolved"
+resolution = "done"
 created = "2026-11-01"
-updated = "2026-11-01"
+updated = "2026-12-31"
 tags = []
 
 # outbound-only. Cross-kind structural edges (e.g. references with a role

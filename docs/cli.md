@@ -283,6 +283,19 @@ Exit codes: `0` success, including reported missing ids and a truncated result;
 cannot be recorded; `2` invalid input or usage. Output goes to stdout, diagnostics
 go to stderr, and a failure never prints a success envelope.
 
+**What no query can ask.** These have no spelling in JSON either:
+
+- Compare two fields of one entity, test one value inside an embedded object, match a
+  regular expression, or ignore case.
+- Count or sum. A reply holds entities, so select the fields and finish the work
+  yourself. The largest value of a field needs no such work: `order` it `desc` with
+  `limit` 1.
+- Follow a different relation at each hop of a walk. That takes a call per hop; `$some`
+  only tests such a chain.
+
+`$contains` depends on the field: on a string it is a substring test, on an array an exact
+member test, and the reply does not say which ran.
+
 ## Surveying a store
 
 `census` lists the names a store uses, with counts. Run it before querying a store you

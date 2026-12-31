@@ -116,3 +116,13 @@ these two the guide sentence supplements a fix and does not replace it.
 The guide and `docs/cli.md` now say that a contradiction between `$and` clauses, or inside
 an `$or`, is not refused. The guide already said that a field no entity carries fails every
 operator. What remains here is the list of what the query surface cannot do.
+
+## Closed 2026-12-31
+
+The guide's "Querying" section and `docs/cli.md` now list what no query can ask. Each
+limit was checked against the current build. Of the four stops above, range operators
+(DEC-058) and `$some` (DEC-059) removed two. The text covers the other two, the
+`$contains` case, and `order` with `limit` 1 for a largest value.
+
+The guide also sent callers to `receptacle query` for regular expressions and nested
+paths, which it does not have. That is corrected, and a test holds it.

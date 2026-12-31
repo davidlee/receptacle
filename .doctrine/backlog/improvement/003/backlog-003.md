@@ -97,3 +97,17 @@ document boundaries remain.
 
 **2026-12-31:** cluster 1 is finished. The `"DROP"` part became **ISS-011**, now fixed.
 Readable filenames and weak document boundaries (cluster 3) are what remains.
+
+## Closed 2026-12-31
+
+Checked against the current build:
+
+- **Silent loss:** done. `DROP` on an entity that is not stored is refused (ISS-011),
+  `append --refs` extends a list (IMP-023), and `previous` shows what an array replaced.
+- **Time:** done (IMP-026).
+- **References under `--show-fields`:** done (DEC-049).
+- **Readable file names:** not done, and now **IMP-029**.
+- **Weak document boundaries:** not carried on. A stored body that opens with `# ` still
+  looks like a heading receptacle wrote. DEC-009 prints a body verbatim and accepts that
+  stored Markdown can alter how later entities render; fencing or indenting it would
+  break that. `--show-ids` marks each entity where the boundary matters.

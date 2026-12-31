@@ -248,11 +248,11 @@ Short form
   hyphen-led id always goes after --, because a word such as -title is read as
   -t itle without an error.
   What the short form cannot say is not a gap in the store: grouping, $or of
-  groups, $not, $some, any range bound but --since's, regular expressions, nested
-  paths, a field name or a value holding =, ~ or a comma, and an unlimited result
-  are all for -j, or receptacle query: receptacle query takes the full specification and
-  is the complete surface. receptacle q adds a short spelling of the hot paths
-  and does not replace it.
+  groups, $not, $some, any range bound but --since's, a field name or a value
+  holding =, ~ or a comma, and an unlimited result are all for -j,
+  or receptacle query: receptacle query takes the full specification and is the
+  complete surface. receptacle q adds a short spelling of the hot paths and does
+  not replace it.
   These are the five queries the short form exists for, each shorter than the
   JSON it replaces:
     receptacle q title~graph
@@ -339,6 +339,15 @@ Querying
   or the wrong direction, matches every entity at exit 0. Run the clause without
   $not first: if it matches nothing, check the name and the direction in
   receptacle census.
+  Some questions have no query. A predicate cannot compare two fields of one
+  entity, test one value inside an embedded object, match a regular expression or
+  ignore case. A reply holds entities and not counts or sums. For any of these,
+  select the fields and finish the work yourself. For the largest value of a
+  field, order it desc with limit 1; \"truncated\" is then true whenever more than
+  one entity matched. A walk follows the same fields at every hop, so following a
+  different relation at each hop takes a call per hop; $some only tests such a
+  chain. $contains depends on the field: on a string it is a substring test, on
+  an array an exact member test, and the reply does not say which ran.
 
 Traversal
   follow is the outgoing direction: the references an entity stores. backlinks
@@ -867,6 +876,31 @@ mod tests {
             guide().contains("check the name and the direction in receptacle census"),
             "the warning points at the command that lists the relations in use"
         );
+    }
+
+    /// IMP-012: the limits a caller would otherwise meet as an empty answer.
+    #[test]
+    fn querying_says_what_no_query_can_ask() {
+        let section = flattened_section("\nQuerying\n", "\nTraversal\n");
+
+        for limit in [
+            "compare two fields of one entity",
+            "test one value inside an embedded object",
+            "match a regular expression",
+            "A reply holds entities and not counts or sums",
+            "order it desc with limit 1",
+            "A walk follows the same fields at every hop",
+            "on a string it is a substring test, on an array an exact member test",
+        ] {
+            assert!(section.contains(limit), "Querying omits: {limit}");
+        }
+
+        for impossible in ["regular expressions", "nested paths"] {
+            assert!(
+                !short_form().contains(impossible),
+                "the short form sends {impossible} to receptacle query, which refuses it"
+            );
+        }
     }
 
     /// DEC-060: only an absent name is evidence, so the guide says which absences are.
