@@ -268,6 +268,48 @@ fn a_symlinked_index_is_refused_rather_than_followed() {
     assert_eq!(Error::Store(error).exit_code(), 1);
 }
 
+#[test]
+fn an_entry_that_is_not_a_file_is_refused_naming_it() {
+    for name in ["index.json", "Ab3.json"] {
+        let scratch = Scratch::new();
+        scratch.write("index.json", INDEX);
+        scratch.write("Ab3.json", ENTITY);
+        fs::remove_file(scratch.store_dir().join(name)).expect("the file");
+        fs::create_dir(scratch.store_dir().join(name)).expect("a directory in its place");
+
+        let error = scratch.store().load().expect_err(name);
+
+        assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
+        assert!(error.to_string().contains(name), "{error}");
+        assert_eq!(Error::Store(error).exit_code(), 1);
+    }
+}
+
+#[test]
+fn a_duplicate_key_is_refused_naming_the_file_and_the_key() {
+    let nested = "{\"rec_id\":\"alpha\",\"list\":[{\"s\":\"ours\",\"s\":\"theirs\"}]}";
+    let index =
+        "{\"format_version\":3,\"objects\":{\"alpha\":\"Ab3.json\",\"alpha\":\"Ab3.json\"}}";
+
+    for (index, entity, named) in [
+        (
+            INDEX,
+            "{\"rec_id\":\"alpha\",\"s\":\"ours\",\"s\":\"theirs\"}",
+            ["Ab3.json", "\"s\""],
+        ),
+        (INDEX, nested, ["Ab3.json", "\"s\""]),
+        (index, ENTITY, ["index.json", "\"alpha\""]),
+    ] {
+        let error = refuse(&[("index.json", index), ("Ab3.json", entity)]);
+
+        assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
+        for name in named {
+            assert!(error.to_string().contains(name), "{error}");
+        }
+        assert_eq!(Error::Store(error).exit_code(), 1);
+    }
+}
+
 // ── VT-1: an identity below the root is validated eagerly ────────────────────
 //
 // Every object below the root is asked `reference_id`, all the way down: an

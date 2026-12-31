@@ -3,10 +3,6 @@
 //! Every write, fsync, rename and unlink the protocol performs goes through this
 //! module, so each durable step has one implementation and no caller open-codes
 //! an fsync.
-//!
-//! The temporary namespace is deliberately narrow (§4.1, §4.4): the protocol
-//! writes `<basename>.tmp` beside `<basename>` and nothing else, so recovery can
-//! delete exactly those and never an arbitrary `*.tmp` file.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -14,9 +10,7 @@ use std::path::Path;
 
 use crate::error::StoreError;
 use crate::store::boundary::Boundary;
-
-/// The suffix of every temporary the protocol writes.
-const TEMPORARY_SUFFIX: &str = ".tmp";
+use crate::store::names::temporary_name;
 
 /// Run one durable step at `at`: the seam may fail it before it runs, and `at` is
 /// reached only once the whole of `action` has completed.
@@ -105,25 +99,6 @@ pub fn remove_directory(path: &Path, at: Boundary) -> Result<(), StoreError> {
 
         Ok(())
     })
-}
-
-/// The temporary name the protocol writes for `basename`: `<basename>.tmp`.
-pub fn temporary_name(basename: &str) -> String {
-    format!("{basename}{TEMPORARY_SUFFIX}")
-}
-
-/// Whether `name` is a temporary in the protocol's narrow namespace: a single
-/// path component ending in `.tmp` whose stem is not itself a temporary.
-pub fn is_protocol_temporary(name: &str) -> bool {
-    let Some(stem) = name.strip_suffix(TEMPORARY_SUFFIX) else {
-        return false;
-    };
-
-    !stem.is_empty()
-        && stem != "."
-        && stem != ".."
-        && !stem.ends_with(TEMPORARY_SUFFIX)
-        && !stem.contains(['/', '\\'])
 }
 
 /// A short write is retried, never taken for completion: bytes staged before the
@@ -262,28 +237,6 @@ mod tests {
 
         write_file(&path, b"{}", Boundary::StagedPutWritten).expect("the rewrite");
         assert_eq!(fs::read(&path).expect("read back"), b"{}");
-    }
-
-    #[test]
-    fn the_temporary_namespace_is_narrow() {
-        for name in [
-            temporary_name("Ab3.json").as_str(),
-            "index.json.tmp",
-            "manifest.json.tmp",
-        ] {
-            assert!(is_protocol_temporary(name), "{name} is protocol-owned");
-        }
-
-        for name in [
-            ".tmp",
-            "..tmp",
-            "a/b.tmp",
-            "Ab3.json",
-            "Ab3.json.tmp.tmp",
-            "",
-        ] {
-            assert!(!is_protocol_temporary(name), "{name} is not protocol-owned");
-        }
     }
 
     #[test]

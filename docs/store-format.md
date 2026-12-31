@@ -304,16 +304,19 @@ is how a store would be bricked by its first interrupted command.
    exists.
 2. If one exists, fsync `.receptacle/`, so its name is durable before anything
    is applied or deleted because of it.
-3. Remove only protocol-owned temporaries — the narrow namespace of single path
-   components ending in `.tmp`. Nothing else is swept.
+3. Remove only protocol-owned temporaries: `<name>.tmp`, where `<name>` does not
+   itself end in `.tmp`. Nothing else is swept, so `x.tmp.tmp` stays and is then
+   refused as an unexplained entry. A temporary whose name is not UTF-8 is not one
+   the protocol writes, and the command fails with exit 1.
 4. `done` → finish cleanup. `prepare` → discard. `commit` → validate the
    manifest completely, then replay, then rename to `done`, fsync, and clear.
 
 Validation of a `commit` state checks, before a single byte is replayed:
-manifest format version; every basename safe; entries unique; `puts` and
-`removes` disjoint; reserved names excluded; every listed put present in the
-staging directory and a regular file; every staged file listed. Any failure is
-a refusal, never a repair.
+the manifest present, a regular file, and JSON with no duplicate key; manifest
+format version; every basename safe; entries unique; `puts` and `removes`
+disjoint; `index.json` among the `puts`; every other reserved name excluded; every
+listed put present in the staging directory and a regular file; every staged file
+listed. Any failure is a refusal, never a repair.
 
 Replay is a total re-execution: each staged file is written to `<name>.tmp`,
 fsynced, and renamed over its target; each removal is unlinked again. Nothing is
@@ -332,11 +335,12 @@ publishes no index of its own.
 
 ## Corruption
 
-A malformed index, a missing indexed file, a duplicated path mapping, an
-identity/content disagreement, an unsafe basename, a symlinked entry, an unknown
-format version, a malformed nested identity and an unexplained entry in `.receptacle/`
-are each an explicit inconsistency error, reported on stderr, naming the entry
-where the entry is the evidence, with exit 1. A few, as the build prints them:
+A malformed index, a missing indexed file, a duplicated path mapping, a duplicate
+key in a stored document, an identity/content disagreement, an unsafe basename, a
+symlinked entry, an entry that is not a regular file, an unknown format version, a
+malformed nested identity and an unexplained entry in `.receptacle/` are each an
+explicit inconsistency error, reported on stderr, naming the entry where the entry
+is the evidence, with exit 1. A few, as the build prints them:
 
 ```
 receptacle: the store index has format_version 2, and this build reads only 3
@@ -345,6 +349,8 @@ receptacle: O3f_kqMsmwQgzx6nfOhc2.json is not a valid store entry: the index map
 receptacle: the entity file O3f_kqMsmwQgzx6nfOhc2.json holds "b" under rec_id, and the index maps it to a
 receptacle: the entity file O3f_kqMsmwQgzx6nfOhc2.json holds nothing under rec_id, and the index maps it to a
 receptacle: O3f_kqMsmwQgzx6nfOhc2.json is not a valid store entry: identity at $["payload"]["tags"][2]["rec_id"] must be a nonempty string
+receptacle: O3f_kqMsmwQgzx6nfOhc2.json is not a valid store entry: one object gives the key "title" twice
+receptacle: O3f_kqMsmwQgzx6nfOhc2.json is not a valid store entry: it is not a regular file
 receptacle: unexpected entry in the store: stray.json is not explained by the index, and is never adopted or repaired
 receptacle: the store entry Zq7pR4KsmwQgzx6nfOhc2.json is a symlink, and the store never follows one
 receptacle: more than one journal state is present (journal.commit, journal.prepare), and recovery never guesses which one to apply
@@ -354,6 +360,19 @@ receptacle: invalid rec_id: a number, and rec_id must be a nonempty string
 Only the last line is not corruption: a malformed *request* identity is a usage
 error at exit 2, while a malformed *stored* identity is corruption at exit 1. No
 refusal here prints a success envelope.
+
+### A duplicate key is corruption
+
+No object in `index.json`, an entity file or a journal manifest gives a key twice.
+`receptacle` never writes one, but a version-control merge that keeps both sides of a
+changed line does. Reading such a file would drop one of the values, and the next
+write would erase it, so the file is refused until an editor removes one of them.
+
+### Only a regular file is read
+
+`index.json`, an entity file, a manifest or a staged file that is a directory, a FIFO
+or anything else but a regular file is refused, and is not opened. The journal states
+are directories, and `lock` is not read.
 
 ### Nested identity is corruption
 
@@ -440,7 +459,9 @@ already make.
 `flock` is advisory. It excludes cooperating `receptacle` commands and nothing else: a
 process that does not take the lock — an editor, `cat >`, a stray script — is
 not excluded, and the store's consistency does not survive edits made that way.
-Nothing is promised to a process that does not take the lock.
+Nothing is promised to a process that does not take the lock. `lock` is the one
+entry opened through a symlink: if it is one, the file it leads to is created if
+absent, and is what gets locked.
 
 `fsync` is assumed to do what it is documented to do on the filesystem the store
 lives on. The interruption tests assert the *order* of the protocol's steps by

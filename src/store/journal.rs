@@ -20,7 +20,11 @@ use crate::id::{HYPHEN_FREE, Id, MAX_CANDIDATES};
 use crate::store::boundary::Boundary;
 use crate::store::fs as durable;
 use crate::store::index::Index;
-use crate::store::{INDEX_BASENAME, JOURNAL_STATES, MANIFEST_BASENAME, Snapshot};
+use crate::store::names::{
+    INDEX_BASENAME, JOURNAL_STATES, MANIFEST_BASENAME, is_protocol_temporary, store_files,
+    unsafe_basename,
+};
+use crate::store::{Snapshot, failure, holds_file, parse_entry, read_entry};
 
 /// The staging state: staged bytes, commitment unknown (§4.3).
 pub const PREPARE_STATE: &str = JOURNAL_STATES[0];
@@ -52,10 +56,6 @@ const UID_LENGTH: usize = 21;
 /// The longest id that names its own file: `<id>.json.tmp` stays well under the
 /// 255 bytes a file system allows a name.
 const PLAIN_ID_LIMIT: usize = 100;
-
-/// The temporary suffix §4.1 reserves, whether or not the protocol generates the
-/// name.
-const TEMPORARY_SUFFIX: &str = ".tmp";
 
 /// The write set, named in basename space: what the staged directory holds.
 ///
@@ -107,8 +107,7 @@ impl Manifest {
 
     /// Parse a manifest's bytes, refusing every document §4.7 calls unreadable.
     pub fn parse(bytes: &[u8]) -> Result<Self, StoreError> {
-        let document: Value = serde_json::from_slice(bytes)
-            .map_err(|error| corrupt(format!("malformed JSON: {error}")))?;
+        let document = parse_entry(MANIFEST_BASENAME, bytes)?;
         let fields = document
             .as_object()
             .ok_or_else(|| corrupt("a manifest must be a JSON object"))?;
@@ -147,12 +146,15 @@ impl Manifest {
     }
 
     /// Validate the names §4.4 requires before anything is replayed: safe, not
-    /// reserved, and unique across both lists — which is disjointness too.
+    /// reserved, and unique across both lists — which is disjointness too. The one
+    /// reserved name a manifest holds is `index.json`, which every commit puts.
     pub fn validate(&self) -> Result<(), StoreError> {
         let mut seen = BTreeSet::new();
 
         for basename in self.puts.iter().chain(self.removes.iter()) {
-            if let Some(reason) = reserved_basename(basename) {
+            if basename != INDEX_BASENAME
+                && let Some(reason) = unsafe_basename(basename)
+            {
                 return Err(StoreError::UnsafeBasename {
                     basename: basename.clone(),
                     reason,
@@ -163,6 +165,12 @@ impl Manifest {
                     "{basename} appears more than once in the write set"
                 )));
             }
+        }
+
+        if !self.puts.iter().any(|basename| basename == INDEX_BASENAME) {
+            return Err(corrupt(format!(
+                "it does not put {INDEX_BASENAME}, which every commit stages"
+            )));
         }
 
         Ok(())
@@ -205,7 +213,7 @@ pub fn translate(
     let mut taken: BTreeSet<String> = names(directory)?.into_iter().collect();
 
     taken.extend(snapshot.index().basenames().map(str::to_owned));
-    taken.extend([INDEX_BASENAME, MANIFEST_BASENAME].map(str::to_owned));
+    taken.extend(store_files().map(str::to_owned));
 
     let removed: BTreeSet<&Id> = write_set.remove.iter().collect();
     let mut files = Vec::new();
@@ -599,7 +607,7 @@ fn present_states(directory: &Path) -> Result<Vec<State>, StoreError> {
 /// and renaming it cannot turn a recoverable store into a refused one.
 fn remove_temporaries(directory: &Path) -> Result<(), StoreError> {
     for name in names(directory)? {
-        if durable::is_protocol_temporary(&name) {
+        if is_protocol_temporary(&name) {
             durable::remove_file(&directory.join(&name), Boundary::RecoveryTemporariesRemoved)?;
         }
     }
@@ -610,7 +618,9 @@ fn remove_temporaries(directory: &Path) -> Result<(), StoreError> {
 /// Validate a `commit` state completely, then replay it totally (§4.4).
 fn replay_commit(directory: &Path) -> Result<(), StoreError> {
     let state = directory.join(COMMIT_STATE);
-    let manifest = Manifest::parse(&read_staged(&state.join(MANIFEST_BASENAME))?)?;
+    let bytes = read_entry(&state, MANIFEST_BASENAME)?
+        .ok_or_else(|| corrupt("the committed journal does not hold it"))?;
+    let manifest = Manifest::parse(&bytes)?;
 
     manifest.validate()?;
     validate_staged(&state, &manifest)?;
@@ -618,7 +628,7 @@ fn replay_commit(directory: &Path) -> Result<(), StoreError> {
     durable::step(Boundary::RecoveryCommitValidated, &state, || Ok(()))?;
 
     for basename in manifest.puts() {
-        let bytes = read_staged(&state.join(basename))?;
+        let bytes = read_entry(&state, basename)?.ok_or_else(|| not_staged(basename))?;
 
         durable::publish(directory, basename, &bytes, Boundary::RecoveryPutReplayed)?;
     }
@@ -648,27 +658,8 @@ fn validate_staged(state: &Path, manifest: &Manifest) -> Result<(), StoreError> 
     let listed: BTreeSet<&str> = manifest.puts().iter().map(String::as_str).collect();
 
     for basename in manifest.puts() {
-        let path = state.join(basename);
-        let metadata = std::fs::symlink_metadata(&path).map_err(|source| {
-            if source.kind() == io::ErrorKind::NotFound {
-                corrupt(format!(
-                    "it puts {basename}, which the staging directory does not hold"
-                ))
-            } else {
-                failure("read_staged", &path, source)
-            }
-        })?;
-
-        if metadata.file_type().is_symlink() {
-            return Err(StoreError::SymlinkedEntry {
-                entry: basename.clone(),
-            });
-        }
-        if !metadata.is_file() {
-            return Err(StoreError::Corrupt {
-                entry: basename.clone(),
-                reason: "a staged entry is a file".to_owned(),
-            });
+        if !holds_file(state, basename)? {
+            return Err(not_staged(basename));
         }
     }
 
@@ -684,57 +675,10 @@ fn validate_staged(state: &Path, manifest: &Manifest) -> Result<(), StoreError> 
     Ok(())
 }
 
-/// Read one staged file, refusing to resolve a symlink (§4.4).
-fn read_staged(path: &Path) -> Result<Vec<u8>, StoreError> {
-    let metadata =
-        std::fs::symlink_metadata(path).map_err(|source| failure("read_staged", path, source))?;
-
-    if metadata.file_type().is_symlink() {
-        return Err(StoreError::SymlinkedEntry {
-            entry: file_name(path),
-        });
-    }
-    if !metadata.is_file() {
-        return Err(StoreError::Corrupt {
-            entry: file_name(path),
-            reason: "a staged entry is a file".to_owned(),
-        });
-    }
-
-    std::fs::read(path).map_err(|source| failure("read_staged", path, source))
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
-/// Why `basename` may not appear in a manifest (§4.1, §4.4).
-fn reserved_basename(basename: &str) -> Option<&'static str> {
-    if basename.is_empty() {
-        return Some("a basename cannot be empty");
-    }
-    if basename.contains(['/', '\\']) {
-        return Some("a basename cannot hold a path separator");
-    }
-    if basename == "." || basename == ".." {
-        return Some("a basename cannot be `.` or `..`");
-    }
-    if basename == crate::store::LOCK_BASENAME {
-        return Some("the store's lock is a reserved name");
-    }
-    if basename == MANIFEST_BASENAME {
-        return Some("a journal manifest is a reserved name");
-    }
-    if JOURNAL_STATES.contains(&basename) {
-        return Some("a journal state is a reserved name");
-    }
-    if basename.ends_with(TEMPORARY_SUFFIX) {
-        return Some("the protocol's temporary namespace is reserved");
-    }
-
-    None
+fn not_staged(basename: &str) -> StoreError {
+    corrupt(format!(
+        "it puts {basename}, which the staging directory does not hold"
+    ))
 }
 
 fn corrupt(reason: impl Into<String>) -> StoreError {
@@ -747,14 +691,6 @@ fn corrupt(reason: impl Into<String>) -> StoreError {
 fn invalid(reason: impl Into<String>) -> StoreError {
     StoreError::InvalidWriteSet {
         reason: reason.into(),
-    }
-}
-
-fn failure(step: &'static str, path: &Path, source: io::Error) -> StoreError {
-    StoreError::FileSystem {
-        step,
-        path: path.to_path_buf(),
-        source,
     }
 }
 
@@ -1289,7 +1225,8 @@ mod tests {
         let prepare = directory.join(PREPARE_STATE);
         let commit_state = directory.join(COMMIT_STATE);
         let done = directory.join(DONE_STATE);
-        let temporary = |basename: &str| directory.join(crate::store::fs::temporary_name(basename));
+        let temporary =
+            |basename: &str| directory.join(crate::store::names::temporary_name(basename));
 
         assert_eq!(
             calls,
@@ -1563,57 +1500,90 @@ mod tests {
         );
     }
 
-    /// One commit state that recovery must refuse: what is wrong with it, its
-    /// manifest bytes, and the files staged beside that manifest.
+    /// One commit state that recovery must refuse: what is wrong with it, what the
+    /// refusal says, its manifest bytes, and the files staged beside that manifest.
     struct Disagreeing {
         what: &'static str,
+        says: &'static str,
         manifest: Vec<u8>,
         staged: Vec<(&'static str, Vec<u8>)>,
     }
 
     fn disagreeing() -> Vec<Disagreeing> {
-        let entity = entity_bytes(json!({"rec_id": "alpha", "body": "changed"}));
-        let staged = |name: &'static str| vec![(name, entity.clone())];
+        let staged_index = || (INDEX_BASENAME, snapshot().index().to_bytes().into_bytes());
+        let staged_entity = |name| {
+            (
+                name,
+                entity_bytes(json!({"rec_id": "alpha", "body": "changed"})),
+            )
+        };
 
         vec![
             Disagreeing {
                 what: "a listed put is not staged",
+                says: "it puts Ab3.json",
                 manifest: manifest_json(&["Ab3.json", INDEX_BASENAME], &[]),
-                staged: Vec::new(),
+                staged: vec![staged_index()],
             },
             Disagreeing {
                 what: "a staged file is not listed",
-                manifest: manifest_json(&[], &[]),
-                staged: staged("Ab3.json"),
+                says: "the manifest does not list",
+                manifest: manifest_json(&[INDEX_BASENAME], &[]),
+                staged: vec![staged_entity("Ab3.json"), staged_index()],
             },
             Disagreeing {
                 what: "an entry appears twice",
-                manifest: manifest_json(&["Ab3.json", "Ab3.json"], &[]),
-                staged: staged("Ab3.json"),
+                says: "Ab3.json appears more than once",
+                manifest: manifest_json(&["Ab3.json", "Ab3.json", INDEX_BASENAME], &[]),
+                staged: vec![staged_entity("Ab3.json"), staged_index()],
             },
             Disagreeing {
                 what: "a put and a removal overlap",
-                manifest: manifest_json(&["Ab3.json"], &["Ab3.json"]),
-                staged: staged("Ab3.json"),
+                says: "Ab3.json appears more than once",
+                manifest: manifest_json(&["Ab3.json", INDEX_BASENAME], &["Ab3.json"]),
+                staged: vec![staged_entity("Ab3.json"), staged_index()],
             },
             Disagreeing {
                 what: "a basename escapes the store",
-                manifest: manifest_json(&["../escape.json"], &[]),
-                staged: Vec::new(),
+                says: "path separator",
+                manifest: manifest_json(&["../escape.json", INDEX_BASENAME], &[]),
+                staged: vec![staged_index()],
             },
             Disagreeing {
                 what: "a basename is reserved",
-                manifest: manifest_json(&["lock"], &[]),
-                staged: Vec::new(),
+                says: "the store's lock",
+                manifest: manifest_json(&["lock", INDEX_BASENAME], &[]),
+                staged: vec![staged_index()],
             },
             Disagreeing {
                 what: "a basename is a temporary",
-                manifest: manifest_json(&["Ab3.json.tmp"], &[]),
-                staged: Vec::new(),
+                says: "temporary namespace",
+                manifest: manifest_json(&["Ab3.json.tmp", INDEX_BASENAME], &[]),
+                staged: vec![staged_index()],
             },
             Disagreeing {
                 what: "the manifest version is unknown",
-                manifest: br#"{"format_version":1,"puts":[],"removes":[]}"#.to_vec(),
+                says: "format_version 1",
+                manifest: br#"{"format_version":1,"puts":["index.json"],"removes":[]}"#.to_vec(),
+                staged: vec![staged_index()],
+            },
+            Disagreeing {
+                what: "the manifest gives a key twice",
+                says: "\"puts\"",
+                manifest: br#"{"format_version":3,"puts":[],"puts":["index.json"],"removes":[]}"#
+                    .to_vec(),
+                staged: vec![staged_index()],
+            },
+            Disagreeing {
+                what: "the index is not put",
+                says: "it does not put index.json",
+                manifest: manifest_json(&["Ab3.json"], &[]),
+                staged: vec![staged_entity("Ab3.json")],
+            },
+            Disagreeing {
+                what: "the index is removed",
+                says: "it does not put index.json",
+                manifest: manifest_json(&[], &[INDEX_BASENAME, "Ab3.json"]),
                 staged: Vec::new(),
             },
         ]
@@ -1642,6 +1612,7 @@ mod tests {
                 ),
                 "{name}: {error}"
             );
+            assert!(error.to_string().contains(case.says), "{name}: {error}");
             assert_eq!(scratch.listing(), before, "{name}: evidence was modified");
             assert_eq!(
                 scratch.loaded().entities()[&Id::new("alpha")]["body"],
@@ -1649,6 +1620,17 @@ mod tests {
                 "{name}: something was replayed before the refusal"
             );
         }
+    }
+
+    #[test]
+    fn recovery_refuses_a_commit_state_without_a_manifest_as_corruption() {
+        let scratch = Scratch::seeded();
+        fs::create_dir(scratch.directory().join(COMMIT_STATE)).expect("a commit state");
+
+        let error = recover(&scratch.directory()).expect_err("nothing says what to replay");
+
+        assert!(matches!(error, StoreError::Corrupt { .. }), "{error}");
+        assert!(error.to_string().contains(MANIFEST_BASENAME), "{error}");
     }
 
     #[cfg(unix)]
@@ -1664,11 +1646,14 @@ mod tests {
         write_state(
             &scratch,
             COMMIT_STATE,
-            &manifest_json(&["Ab3.json", STAGED_UID], &[]),
-            &[(
-                "Ab3.json",
-                &entity_bytes(json!({"rec_id": "alpha", "body": "changed"})),
-            )],
+            &manifest_json(&["Ab3.json", STAGED_UID, INDEX_BASENAME], &[]),
+            &[
+                (
+                    "Ab3.json",
+                    &entity_bytes(json!({"rec_id": "alpha", "body": "changed"})),
+                ),
+                (INDEX_BASENAME, snapshot().index().to_bytes().as_bytes()),
+            ],
         );
         std::os::unix::fs::symlink(
             &outside,
@@ -1704,7 +1689,7 @@ mod tests {
 
         let mut expected = vec![Call::SyncDirectory(directory.clone())];
         for basename in ["Ab3.json", STAGED_UID, INDEX_BASENAME] {
-            let temporary = directory.join(crate::store::fs::temporary_name(basename));
+            let temporary = directory.join(crate::store::names::temporary_name(basename));
 
             expected.extend([
                 Call::Write(temporary.clone()),

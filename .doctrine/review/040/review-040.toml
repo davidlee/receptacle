@@ -164,7 +164,7 @@ role = "raiser"
 
 [[finding]]
 id = "F-4"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "A duplicate key in a stored entity file should be refused; one value is dropped and the next write erases it"
 detail = """
@@ -181,10 +181,24 @@ detail = """
   file kinds through it. In `fix/` no test failed because of this. STD-002's proof: every build writes from a map, which cannot
   hold a duplicate. STD-001: add the case to Corruption.
 - Status: verified by execution, repair included"""
+disposition = "fix-now"
+response = """
+The strict visitor moved to the leaf module src/strict_json.rs. Requests, entity files, the index and manifests all go through it. Tests failed first, and cover a root key, a nested key, the index and a manifest. On the real binary `get` and `declare` refuse the merged file with exit 1, name the file and the key, and leave both values in place.
+docs/store-format.md changed with it (STD-001). STD-002: every build since format 3 writes all three kinds from a map, and both scripts write from Python dicts, so no build could have written a duplicate. No version bump. A file already damaged by hand is refused after the upgrade, as D2 intends.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+The strict visitor moved to the leaf module src/strict_json.rs. Requests, entity files, the index and manifests all go through it. Tests failed first, and cover a root key, a nested key, the index and a manifest. On the real binary `get` and `declare` refuse the merged file with exit 1, name the file and the key, and leave both values in place.
+docs/store-format.md changed with it (STD-001). STD-002: every build since format 3 writes all three kinds from a map, and both scripts write from Python dicts, so no build could have written a duplicate. No version bump. A file already damaged by hand is refused after the upgrade, as D2 intends.
+"""
 
 [[finding]]
 id = "F-5"
@@ -360,7 +374,7 @@ response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redun
 
 [[finding]]
 id = "F-13"
-status = "open"
+status = "answered"
 severity = "minor"
 title = 'One "read a store file" rule expected; three copies exist and have already diverged'
 detail = """
@@ -376,14 +390,28 @@ detail = """
   replayed becomes refusable. A `commit` state with no manifest now reads as corruption, not as an I/O
   failure; the exit code stays 1. No test covers that message.
 - Status: verified by execution (step C)"""
+disposition = "fix-now"
+response = """
+`holds_file`, with `read_entry` on top, is the only reader of store files; the journal uses both, and `read_staged` and the second `failure` are gone. Tests failed first. On the real binary a FIFO in place of an entity file is refused at once, exit 1. A commit state without a manifest is now reported as corruption, with a test.
+docs/store-format.md changed with it (STD-001). STD-002: recovery already refused a staged non-file, and no build creates one, so no version bump.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+`holds_file`, with `read_entry` on top, is the only reader of store files; the journal uses both, and `read_staged` and the second `failure` are gone. Tests failed first. On the real binary a FIFO in place of an entity file is refused at once, exit 1. A commit state without a manifest is now reported as corruption, with a test.
+docs/store-format.md changed with it (STD-001). STD-002: recovery already refused a staged non-file, and no build creates one, so no version bump.
+"""
+
 [[finding]]
 id = "F-14"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "The store's reserved names should have one owner; two copies must agree and two more lists follow them"
 detail = """
@@ -402,10 +430,24 @@ detail = """
   their parent. Leave the allocation policy (`is_plain`, `is_free`, `fresh_basename`) in `journal`, against
   STRUCT: only `translate` uses it, and it touches the disk and entropy, which the names do not.
 - Status: verified by execution (step B)"""
+disposition = "fix-now"
+response = """
+New leaf module src/store/names.rs owns the constants, one table of store files with their reasons, the temporary suffix and the rules on names. Both copied lists are gone, and `translate` takes its list from the table.
+Differs from the proposed repair: `unsafe_basename` covers index.json, and `Manifest::validate` makes the one exception, so a new store file is one table row. `is_explained` keeps its own list, because it answers another question. No behaviour change.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+New leaf module src/store/names.rs owns the constants, one table of store files with their reasons, the temporary suffix and the rules on names. Both copied lists are gone, and `translate` takes its list from the table.
+Differs from the proposed repair: `unsafe_basename` covers index.json, and `Manifest::validate` makes the one exception, so a new store file is one table row. `is_explained` keeps its own list, because it answers another question. No behaviour change.
+"""
 
 [[finding]]
 id = "F-15"
@@ -499,7 +541,7 @@ role = "raiser"
 
 [[finding]]
 id = "F-19"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "Three kinds of damage that no build produces are handled worse than documented"
 detail = '''
@@ -517,10 +559,28 @@ detail = '''
 - Severity: 1 and 2 lowered from minor. The journal is transient, git cannot store a FIFO, and accidental damage would have to leave
   valid JSON that lacks exactly the index. Both are cheap when the file is open anyway.
 - Status: verified by execution; repairs 1 and 2 included'''
+disposition = "fix-now"
+response = """
+1. `Manifest::validate` requires index.json among the puts. The manifest that emptied the store is refused with exit 1. STD-002: in every revision of journal.rs since format 3 (4ed59c8) `translate` is the only source of a manifest and always puts the index; so does scripts/rename-entity-files. No version bump.
+2. Fixed by F-13.
+3. docs/store-format.md states the narrow rule for `.tmp` names. The code is unchanged, so a non-UTF-8 `.tmp` name still reports "No such file or directory", exit 1.
+Only one of the three named tests needed a new fixture: names are checked before the index, shown by mutation. The table of refused manifests now gives each case one fault and checks the text of each refusal.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+1. `Manifest::validate` requires index.json among the puts. The manifest that emptied the store is refused with exit 1. STD-002: in every revision of journal.rs since format 3 (4ed59c8) `translate` is the only source of a manifest and always puts the index; so does scripts/rename-entity-files. No version bump.
+2. Fixed by F-13.
+3. docs/store-format.md states the narrow rule for `.tmp` names. The code is unchanged, so a non-UTF-8 `.tmp` name still reports "No such file or directory", exit 1.
+Only one of the three named tests needed a new fixture: names are checked before the index, shown by mutation. The table of refused manifests now gives each case one fault and checks the text of each refusal.
+"""
 
 [[finding]]
 id = "F-20"
@@ -605,7 +665,7 @@ role = "raiser"
 
 [[finding]]
 id = "F-25"
-status = "open"
+status = "answered"
 severity = "nit"
 title = "The format document should state that a symlinked `lock` is followed"
 detail = """
@@ -614,10 +674,22 @@ detail = """
   corruption without exception.
 - Repair: one sentence in store-format.md.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = """
+docs/store-format.md, Portability, says that `lock` is the one entry opened through a symlink, and what happens then. Checked on the real binary.
+"""
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+docs/store-format.md, Portability, says that `lock` is the one entry opened through a symlink, and what happens then. Checked on the real binary.
+"""
 
 [[finding]]
 id = "F-26"

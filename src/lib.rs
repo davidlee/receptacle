@@ -28,5 +28,6 @@ pub(crate) mod replace;
 pub mod select;
 pub mod spec;
 pub mod store;
+pub(crate) mod strict_json;
 pub mod timestamp;
 pub(crate) mod walk;

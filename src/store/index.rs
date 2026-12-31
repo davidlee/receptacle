@@ -21,51 +21,14 @@ use serde_json::{Map, Value};
 use crate::entity::{Form, serialise};
 use crate::error::StoreError;
 use crate::id::Id;
-use crate::store::fs;
-use crate::store::{INDEX_BASENAME, JOURNAL_STATES, LOCK_BASENAME, MANIFEST_BASENAME, read_entry};
+use crate::store::names::{INDEX_BASENAME, unsafe_basename};
+use crate::store::{parse_entry, read_entry};
 
 /// The index format this build reads and writes.
 pub const FORMAT_VERSION: u64 = 3;
 
-/// The temporary suffix §4.1 reserves, whether or not the protocol generates the
-/// name: `fs::is_protocol_temporary` is the narrower namespace it writes.
-const TEMPORARY_SUFFIX: &str = ".tmp";
-
 const FORMAT_VERSION_KEY: &str = "format_version";
 const OBJECTS_KEY: &str = "objects";
-
-/// Why `basename` is not one safe path component inside `.receptacle/`, if it is not.
-///
-/// Safe means: a single component, not `.` or `..`, not one of the store's own
-/// names, and not in the protocol's temporary namespace (§4.1).
-fn unsafe_basename(basename: &str) -> Option<&'static str> {
-    if basename.is_empty() {
-        return Some("a basename cannot be empty");
-    }
-    if basename.contains(['/', '\\']) {
-        return Some("a basename cannot hold a path separator");
-    }
-    if basename == "." || basename == ".." {
-        return Some("a basename cannot be `.` or `..`");
-    }
-    if basename == LOCK_BASENAME {
-        return Some("the store's lock is a reserved name");
-    }
-    if basename == INDEX_BASENAME {
-        return Some("the store index is a reserved name");
-    }
-    if basename == MANIFEST_BASENAME {
-        return Some("a journal manifest is a reserved name");
-    }
-    if JOURNAL_STATES.contains(&basename) {
-        return Some("a journal state is a reserved name");
-    }
-    if fs::is_protocol_temporary(basename) || basename.ends_with(TEMPORARY_SUFFIX) {
-        return Some("the protocol's temporary namespace is reserved");
-    }
-
-    None
-}
 
 /// The committed index: every public id, and the basename that holds it.
 ///
@@ -102,8 +65,7 @@ impl Index {
 
     /// Parse the index's bytes, refusing every document §5.2 calls corrupt.
     pub fn parse(bytes: &[u8]) -> Result<Self, StoreError> {
-        let document: Value = serde_json::from_slice(bytes)
-            .map_err(|error| corrupt(format!("malformed JSON: {error}")))?;
+        let document = parse_entry(INDEX_BASENAME, bytes)?;
         let fields = document
             .as_object()
             .ok_or_else(|| corrupt("the index must be a JSON object"))?;
@@ -365,13 +327,6 @@ mod tests {
                 matches!(read, StoreError::UnsafeBasename { .. }),
                 "{basename}: {read}"
             );
-        }
-    }
-
-    #[test]
-    fn the_ordinary_uid_shape_is_a_safe_basename() {
-        for basename in ["Ab3xK.json", "a.json", "_we-ird.json"] {
-            assert_eq!(unsafe_basename(basename), None, "{basename}");
         }
     }
 

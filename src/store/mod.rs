@@ -192,11 +192,7 @@ impl Store {
                 entry: basename.to_owned(),
                 reason: "the index maps it, and the file is not there".to_owned(),
             })?;
-            let entity: Value =
-                serde_json::from_slice(&bytes).map_err(|error| StoreError::Corrupt {
-                    entry: basename.to_owned(),
-                    reason: format!("malformed JSON: {error}"),
-                })?;
+            let entity = parse_entry(basename, &bytes)?;
 
             if !entity.is_object() {
                 return Err(StoreError::Corrupt {
@@ -417,27 +413,53 @@ pub trait Command {
     fn prepare_output(&self, value: Self::Value) -> String;
 }
 
-/// Read one store entry, refusing to resolve a symlink.
+/// Whether `directory` holds a file named `basename`, refusing anything else there.
 ///
-/// `Ok(None)` means the entry is not there. A symlink is refused rather than
-/// followed, so no entry can lead outside `.receptacle/` (§4.1, §5.2).
-fn read_entry(directory: &Path, basename: &str) -> Result<Option<Vec<u8>>, StoreError> {
+/// A symlink is refused rather than followed, so no entry can lead outside
+/// `.receptacle/` (§4.1, §5.2). No other kind is opened either: opening a FIFO waits
+/// for a writer, and this runs under the lock.
+fn holds_file(directory: &Path, basename: &str) -> Result<bool, StoreError> {
     let path = directory.join(basename);
-    let metadata = match std::fs::symlink_metadata(&path) {
-        Ok(metadata) => metadata,
-        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(None),
+    let kind = match std::fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata.file_type(),
+        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(source) => return Err(failure("read_entry", &path, source)),
     };
 
-    if metadata.file_type().is_symlink() {
+    if kind.is_symlink() {
         return Err(StoreError::SymlinkedEntry {
             entry: basename.to_owned(),
         });
     }
+    if !kind.is_file() {
+        return Err(StoreError::Corrupt {
+            entry: basename.to_owned(),
+            reason: "it is not a regular file".to_owned(),
+        });
+    }
+
+    Ok(true)
+}
+
+/// Read the file `basename` in `directory`, or `None` when nothing is there.
+fn read_entry(directory: &Path, basename: &str) -> Result<Option<Vec<u8>>, StoreError> {
+    if !holds_file(directory, basename)? {
+        return Ok(None);
+    }
+
+    let path = directory.join(basename);
 
     std::fs::read(&path)
         .map(Some)
         .map_err(|source| failure("read_entry", &path, source))
+}
+
+/// Parse the bytes of the store entry `basename` as one JSON value.
+fn parse_entry(basename: &str, bytes: &[u8]) -> Result<Value, StoreError> {
+    strict_json::parse(bytes).map_err(|defect| StoreError::Corrupt {
+        entry: basename.to_owned(),
+        reason: defect.to_string(),
+    })
 }
 
 /// Refuse any entry in `.receptacle/` that the store does not explain (§5.2).
@@ -470,7 +492,7 @@ fn is_explained(name: &str, index: &Index) -> bool {
     name == LOCK_BASENAME
         || name == INDEX_BASENAME
         || JOURNAL_STATES.contains(&name)
-        || durable::is_protocol_temporary(name)
+        || is_protocol_temporary(name)
         || index.basenames().any(|basename| basename == name)
 }
 
@@ -671,23 +693,12 @@ mod tests {
 /// The store directory beside the working directory (§4.1).
 pub const STORE_DIRECTORY: &str = ".receptacle";
 
-/// The permanent lock inode: created once, never replaced, renamed or unlinked.
-pub const LOCK_BASENAME: &str = "lock";
-
-/// The committed index, the only entry that explains an entity file.
-pub const INDEX_BASENAME: &str = "index.json";
-
-/// A journal state's manifest, named inside the state directory.
-pub const MANIFEST_BASENAME: &str = "manifest.json";
-
-/// The three journal states; the state is the directory name (DEC-003).
-pub const JOURNAL_STATES: [&str; 3] = ["journal.prepare", "journal.commit", "journal.done"];
-
 #[cfg(feature = "fault-injection")]
 pub mod fault;
 pub(crate) mod fs;
 pub mod index;
 pub mod journal;
+mod names;
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -702,6 +713,10 @@ use crate::error::{Error, StoreError};
 use crate::store::boundary::Boundary;
 use crate::store::fs as durable;
 use crate::store::index::Index;
+use crate::store::names::is_protocol_temporary;
+use crate::strict_json;
+
+pub use crate::store::names::{INDEX_BASENAME, JOURNAL_STATES, LOCK_BASENAME, MANIFEST_BASENAME};
 
 #[cfg(test)]
 mod store_tests {

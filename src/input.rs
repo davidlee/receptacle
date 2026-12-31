@@ -1,14 +1,12 @@
-//! Ingress: the one operand, or stdin, and the strict JSON parse behind it.
+//! Ingress: the one operand, or stdin, and what a request that is not JSON is told.
 
-use std::cell::RefCell;
-use std::fmt;
 use std::io::Read;
 use std::path::PathBuf;
 
-use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Number, Value};
+use serde_json::Value;
 
 use crate::error::{Error, Reject, StoreError};
+use crate::strict_json::{self, Defect};
 
 /// What the shell does about a command's one input (DEC-008).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,123 +51,12 @@ pub fn read_stdin(reader: &mut dyn Read) -> Result<String, Error> {
 }
 
 /// Parses one JSON value from `text`, refusing a duplicate key as it is read.
-///
-/// The duplicate check is inside the visitor, not a scan of the built value: each
-/// object's keys are checked as `next_key` yields them, so the second assignment
-/// is refused before any `Value` holds the first one. It recurses, because every
-/// nested value is deserialized with the same seed.
 pub fn parse(text: &str) -> Result<Value, Reject> {
-    let duplicate = RefCell::new(None);
-    let mut deserializer = serde_json::Deserializer::from_str(text);
-
-    let seed = Strict {
-        duplicate: &duplicate,
-    };
-
-    let value = match seed.deserialize(&mut deserializer) {
-        Ok(value) => value,
-        Err(error) => {
-            return Err(match duplicate.into_inner() {
-                Some(key) => Reject::DuplicateKey { key },
-                None => Reject::MalformedJson {
-                    reason: error.to_string(),
-                },
-            });
-        }
-    };
-
-    deserializer.end().map_err(|_| Reject::TrailingInput)?;
-
-    Ok(value)
-}
-
-/// A JSON value's deserializer, carrying the object key that turned out to be a
-/// duplicate out of serde's error type.
-struct Strict<'a> {
-    duplicate: &'a RefCell<Option<String>>,
-}
-
-impl<'de> DeserializeSeed<'de> for Strict<'_> {
-    type Value = Value;
-
-    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
-        deserializer.deserialize_any(self)
-    }
-}
-
-impl<'de> Visitor<'de> for Strict<'_> {
-    type Value = Value;
-
-    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a JSON value")
-    }
-
-    fn visit_bool<E: de::Error>(self, value: bool) -> Result<Value, E> {
-        Ok(Value::Bool(value))
-    }
-
-    fn visit_i64<E: de::Error>(self, value: i64) -> Result<Value, E> {
-        Ok(Value::Number(Number::from(value)))
-    }
-
-    fn visit_u64<E: de::Error>(self, value: u64) -> Result<Value, E> {
-        Ok(Value::Number(Number::from(value)))
-    }
-
-    fn visit_f64<E: de::Error>(self, value: f64) -> Result<Value, E> {
-        Number::from_f64(value)
-            .map(Value::Number)
-            .ok_or_else(|| de::Error::custom("a JSON number is finite"))
-    }
-
-    fn visit_str<E: de::Error>(self, value: &str) -> Result<Value, E> {
-        Ok(Value::String(value.to_owned()))
-    }
-
-    fn visit_string<E: de::Error>(self, value: String) -> Result<Value, E> {
-        Ok(Value::String(value))
-    }
-
-    fn visit_none<E: de::Error>(self) -> Result<Value, E> {
-        Ok(Value::Null)
-    }
-
-    fn visit_unit<E: de::Error>(self) -> Result<Value, E> {
-        Ok(Value::Null)
-    }
-
-    fn visit_some<D: Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
-        deserializer.deserialize_any(self)
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut access: A) -> Result<Value, A::Error> {
-        let duplicate = self.duplicate;
-        let mut items = Vec::new();
-
-        while let Some(item) = access.next_element_seed(Strict { duplicate })? {
-            items.push(item);
-        }
-
-        Ok(Value::Array(items))
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Value, A::Error> {
-        let duplicate = self.duplicate;
-        let mut fields = Map::new();
-
-        while let Some(key) = access.next_key::<String>()? {
-            if fields.contains_key(&key) {
-                *duplicate.borrow_mut() = Some(key);
-
-                return Err(de::Error::custom("a duplicate key"));
-            }
-
-            let value = access.next_value_seed(Strict { duplicate })?;
-            fields.insert(key, value);
-        }
-
-        Ok(Value::Object(fields))
-    }
+    strict_json::parse(text.as_bytes()).map_err(|defect| match defect {
+        Defect::DuplicateKey { key } => Reject::DuplicateKey { key },
+        Defect::TrailingInput { .. } => Reject::TrailingInput,
+        Defect::Malformed { reason } => Reject::MalformedJson { reason },
+    })
 }
 
 #[cfg(test)]
