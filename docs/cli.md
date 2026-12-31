@@ -214,6 +214,7 @@ Before relying on either answer:
 | command | what it does |
 | --- | --- |
 | `receptacle declare [JSON] [-c\|--compact]` | record or amend entities; the only command that creates a store |
+| `receptacle mint [COUNT]` | print new ids, one by default and 1000 at most; stores nothing and needs no store |
 | `receptacle append <ID> <FIELD> [TEXT] [-c\|--compact]` | add text to one field of a stored entity, after a blank line |
 | `receptacle append <ID> <FIELD> --refs ID[,ID]` | add references to one field, skipping any it already lists |
 | `receptacle replace <ID> <FIELD> [JSON] [-c\|--compact]` | change part of one text field: `{"old": TEXT, "new": TEXT}`, or an array of them |
@@ -295,6 +296,27 @@ go to stderr, and a failure never prints a success envelope.
 
 `$contains` depends on the field: on a string it is a substring test, on an array an exact
 member test, and the reply does not say which ran.
+
+## Linking entities under generated ids
+
+`declare` generates an id for a top-level object that has none, but you learn that id
+only from the reply, too late to refer to it in the same call. `mint` gives you the ids
+first:
+
+```sh
+receptacle mint 2
+# {"generated":["5SRULQst","iLYEcEot"]}
+```
+
+Then one declaration writes the whole graph, cycles included:
+
+```console
+$ receptacle declare -c '[{"rec_id":"5SRULQst","title":"Which cap?","answered-by":{"rec_id":"iLYEcEot"}},{"rec_id":"iLYEcEot","title":"100","answers":{"rec_id":"5SRULQst"}}]'
+{"counts":{"created":2,"unchanged":0,"updated":0},"generated":[],"missing":[]}
+```
+
+`mint` neither reads a store nor reserves the ids. They are random, so one that is
+already taken is not expected; if it happened, the declaration would amend that entity.
 
 ## Surveying a store
 

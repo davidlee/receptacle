@@ -114,11 +114,10 @@ $ receptacle mint 3
 - An id has the shape `declare` generates, from the same source.
 - It neither needs nor reads a store, creates nothing and reserves nothing.
 
-### Not settled
+### Largest count
 
-- **A largest count.** None was discussed, and without one a mistyped count could run for a
-  long time or exhaust memory. Suggested: refuse more than 1000 with exit 2. Ask David
-  before building it.
+More than 1000 is refused with exit 2. David chose the limit on 2026-12-31, before the
+build.
 
 ### Where it lands
 
@@ -139,3 +138,11 @@ $ receptacle mint 3
 - Existing tests pass unedited, except pins that list the commands, the guide's sections,
   or the commands that need no store.
 - `just check` is clean and ISS-003 is resolved.
+
+## Built, 2026-12-31
+
+As agreed. `mint` in `src/cli.rs` draws from `Generated` through `Occupied::generate`, and
+clap checks the range, so every bad count, `-1` included, gets one form of message. The
+guide teaches it in a paragraph under "Declaring"; its section names are unchanged. The
+guide's "need no store" pin changed, and three lists of command names gained `mint`; no
+other existing test was edited. Tests: `tests/mint.rs`.

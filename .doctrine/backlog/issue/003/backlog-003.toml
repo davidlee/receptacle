@@ -5,10 +5,10 @@ id = 3
 slug = "generated-ids-are-drawn-only-for-top-level-declarations-so-a-connected-graph-takes-two-batches"
 title = "Generated ids are drawn only for top-level declarations, so a connected graph takes two batches"
 kind = "issue"
-status = "open"
-resolution = ""                 # seeded empty so `backlog edit` sets it in place
+status = "resolved"
+resolution = "done"
 created = "2026-11-01"
-updated = "2026-11-01"
+updated = "2026-12-31"
 tags = ["authoring", "data-model", "ids"]
 
 # outbound-only. Cross-kind structural edges (e.g. references with a role

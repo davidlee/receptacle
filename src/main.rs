@@ -97,8 +97,8 @@ fn dispatch(
 /// Route the invocation, and answer it.
 ///
 /// Only the [`Request`] arm constructs a [`Store`]: `--help`, `--version`,
-/// `learn` and `conventions` are answered on a call chain that never creates,
-/// locks or recovers a store (DEC-004, VA-1). Only `conventions` finds roots.
+/// `learn`, `conventions` and `mint` are answered on a call chain that never
+/// creates, locks or recovers a store (DEC-004, VA-1). Only `conventions` finds roots.
 ///
 /// A start directory the operating system will not report falls back to `.`
 /// for the conventions walk: it then starts at the process's own directory
@@ -125,6 +125,7 @@ fn execute(
             "conventions",
             ask,
         ),
+        Invocation::Mint(count) => Ok(cli::mint(count)),
         Invocation::Request(request) => request.run(&Store::in_directory(start?), now),
     }
 }
@@ -387,6 +388,7 @@ mod tests {
         for named in [
             "Usage: receptacle",
             "declare",
+            "mint",
             "append",
             "replace",
             "get",

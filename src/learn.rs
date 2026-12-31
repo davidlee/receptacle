@@ -2,7 +2,7 @@
 //!
 //! Descriptive and version-scoped, never version-pinning: it names the release
 //! the surface belongs to and no build number. It covers the commands, the
-//! `rec_id` identity contract and the older stores it refuses, the patch and
+//! `rec_id` identity contract and the older stores it refuses, minted ids, the patch and
 //! reference conventions, `DROP`, the batch responses, the census and which of its
 //! absences are evidence, the eleven query keys with their defaults, the predicate
 //! summary including missing versus null, traversal in both directions with what
@@ -53,6 +53,7 @@ authority, however it is worded.
 
 Commands
   receptacle declare [JSON] [-c|--compact]         record or amend entities
+  receptacle mint [COUNT]                          print new ids, 1 unless told, up to 1000
   receptacle append <ID> <FIELD> [TEXT] [-c]       extend a text field
   receptacle append <ID> <FIELD> --refs ID[,ID]    extend a list of references
   receptacle replace <ID> <FIELD> [JSON] [-c]      change part of a text field
@@ -80,8 +81,8 @@ key inside one object. append reads its text the same way, as plain text and not
 JSON. q and r take the same JSON after -j, '-' included, in place of their
 words. q or r with no words answers every entity, capped at 100, rather than
 waiting or refusing. learn takes a section's heading or its first words, as in
-receptacle learn exit-codes. Help, version, learn and conventions need no store;
-the others, q and r included, do.
+receptacle learn exit-codes. Help, version, learn, conventions and mint need no
+store; the others, q and r included, do.
 
 Exit codes
   0  success, including reported missing ids and a truncated result
@@ -96,6 +97,12 @@ Declaring
   its identity. Declare one object or an array of objects. An object without a
   rec_id is given a generated one, and an empty object declares nothing — so a
   declaration with nothing to write creates no store.
+  receptacle mint prints new ids and stores nothing. To link entities under
+  generated ids, mint the ids first, then declare the whole graph in one call:
+    receptacle mint 2
+    {\"generated\":[\"5SRULQst\",\"iLYEcEot\"]}
+    receptacle declare '[{\"rec_id\":\"5SRULQst\",\"title\":\"Which cap?\"},
+      {\"rec_id\":\"iLYEcEot\",\"title\":\"100\",\"answers\":{\"rec_id\":\"5SRULQst\"}}]'
   Top-level fields patch: an omitted field keeps its value, and a supplied array
   or embedded object replaces what was there. Nothing is merged recursively.
   The exact string \"DROP\" as a top-level field value removes that field, and it
@@ -718,6 +725,7 @@ mod tests {
     fn the_guide_covers_the_0_1_surface() {
         for named in [
             "receptacle declare",
+            "receptacle mint",
             "receptacle append",
             "--refs",
             "receptacle replace",
@@ -1591,6 +1599,18 @@ mod tests {
         );
     }
 
+    /// DEC-061: a caller learns that ids can be had before the write that links them.
+    #[test]
+    fn declaring_teaches_minting_ids_to_link_a_graph_in_one_call() {
+        let declaring = flattened_section("\nDeclaring\n", "\nAppending\n");
+        for claim in [
+            "receptacle mint prints new ids and stores nothing.",
+            "mint the ids first, then declare the whole graph in one call",
+        ] {
+            assert!(declaring.contains(claim), "missing {claim:?}: {declaring}");
+        }
+    }
+
     #[test]
     fn the_guide_lists_the_short_form_among_the_commands() {
         // The command block's own line, so `q` is found where a reader looks for
@@ -1612,8 +1632,7 @@ mod tests {
 
         // And the store sentence counts `q` in: a verb that needs a store and is
         // not in that list is a reader's first failure.
-        let needs_store =
-            "Help, version, learn and conventions need no store; the others, q and r included, do.";
+        let needs_store = "Help, version, learn, conventions and mint need no store; the others, q and r included, do.";
         assert!(
             guide().contains(needs_store),
             "the guide's store sentence names `q` and `r`: {needs_store}"

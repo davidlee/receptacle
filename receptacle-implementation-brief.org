@@ -14,6 +14,7 @@ Use Rust and concrete JSON values. Prefer straightforward modules and existing l
 * Commands
 #+begin_example
 receptacle declare [<json>] [--compact]
+receptacle mint [<count>]
 receptacle append <id> <field> [<text>] [--compact]
 receptacle append <id> <field> --refs <id>[,<id>...] [--compact]
 receptacle replace <id> <field> [<json>] [--compact]
@@ -32,7 +33,7 @@ Declare, query and render accept one JSON argument or one complete JSON value fr
 
 Query/render inputs are query specifications, not entity declarations. Reads never upsert. Render executes the same selection pipeline as query; it does not accept query response envelopes in v1.
 
-Machine commands emit JSON on stdout; render emits text; learn emits embedded instructions. Diagnostics go to stderr. Exit codes: 0 success (including reported missing IDs or truncation), 2 invalid input/usage, 1 storage/runtime failure. On failure emit no success envelope. Help/version/learn require no store.
+Machine commands emit JSON on stdout; render emits text; learn emits embedded instructions. Diagnostics go to stderr. Exit codes: 0 success (including reported missing IDs or truncation), 2 invalid input/usage, 1 storage/runtime failure. On failure emit no success envelope. Help/version/learn/conventions/mint require no store.
 
 * Entity and reference conventions
 - An entity is a JSON object with a nonempty string =rec_id=.
@@ -69,6 +70,9 @@ Previous values are captured once per affected entity from the state before the 
 #+end_src
 
 =counts= gives the number of entities per status, zeros included, counting each declared entity once (nested declarations too). =generated= lists generated IDs in top-level input order; supplied IDs are not echoed. =missing= lists unresolved =rec_id=-only references after the proposed batch, uniquely in encounter order. This does not reject the batch. =previous= holds the full pre-batch value of each updated entity, without =rec_created= and =rec_updated=, in deterministic first-encounter order, and is printed last so a reply cut short loses it before =missing=. =--compact= omits =previous= and nothing else (DEC-047).
+
+* Mint
+=receptacle mint= prints new IDs as ={"generated": [...]}=, so a graph under generated IDs is one declaration (DEC-061). The count is a whole number from 1 to 1000, default 1; anything else is refused with exit 2. The IDs in one reply differ and have the shape declare generates. It neither reads nor creates a store and reserves nothing: an ID taken before the declaration would be amended by it.
 
 * Append
 Append extends one top-level field of one stored entity in one locked write and answers with declare's receipt (DEC-048). Text joins existing text with exactly one blank line, line breaks at the join trimmed. =--refs= adds =rec_id=-only references, skipping any the field already lists; a single stored reference becomes an array when another joins it. An absent field is created. An unknown entity, =rec_id= itself, empty text, a field of any other shape, and a result of exactly "DROP" are refused with exit 2. It never creates a store or an entity.

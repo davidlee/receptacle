@@ -16,7 +16,7 @@ use std::time::SystemTime;
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{CommandFactory, Parser, Subcommand};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::append::{self, Addition};
 use crate::census;
@@ -25,7 +25,7 @@ use crate::declare::{self, Batch, Entities};
 use crate::dsl::{self, Flags, Line};
 use crate::entity::Form;
 use crate::error::{Error, Reject};
-use crate::id::{HYPHEN_FREE, Id, IdSource};
+use crate::id::{HYPHEN_FREE, Id, IdSource, Occupied};
 use crate::input::{self, Action};
 use crate::learn;
 use crate::plain::plain;
@@ -64,6 +64,8 @@ pub enum Invocation {
     /// caller typed — answered against the layers, so nothing here has read a
     /// filesystem (§9.1).
     Conventions(conventions::Ask),
+    /// This many fresh ids, answered without a store by [`mint`].
+    Mint(u16),
     /// A command that runs the pipeline against the store.
     Request(Request),
 }
@@ -514,6 +516,16 @@ enum Sub {
         #[arg(long, short = 'c')]
         compact: bool,
     },
+    /// Print new ids to declare entities under; nothing is stored or reserved.
+    Mint {
+        /// How many, from 1 to 1000.
+        #[arg(
+            default_value_t = 1,
+            value_parser = clap::value_parser!(u16).range(1..=MINT_LIMIT),
+            allow_negative_numbers = true
+        )]
+        count: u16,
+    },
     /// Extend one field of a stored entity, with text or with references.
     Append {
         /// The entity, which must exist; `--` ends flags, so an id may begin with `-`.
@@ -652,6 +664,7 @@ fn invocation(
                 ids: Generated,
             })))
         }
+        Sub::Mint { count } => Ok(Invocation::Mint(count)),
         Sub::Append {
             id,
             field,
@@ -912,9 +925,24 @@ fn serialise(value: &Value) -> String {
 /// this; ids are opaque and nothing validates a declared one against it.
 const ID_LENGTH: usize = 8;
 
-/// The shell's only entropy: a NanoID candidate for a declaration that omits an
-/// id, drawn at [`ID_LENGTH`] from [`HYPHEN_FREE`]. The core draws until the
-/// candidate is unoccupied, within [`crate::id::MAX_CANDIDATES`] (DEC-001 rule 3).
+/// The most ids one `mint` prints: far more than one declaration links, and few
+/// enough that a mistyped count is refused rather than run (DEC-061).
+const MINT_LIMIT: i64 = 1000;
+
+/// `mint`: `count` different ids, checked against no store (DEC-061).
+pub fn mint(count: u16) -> String {
+    let mut drawn = Occupied::new();
+    let ids: Vec<String> = (0..count)
+        .map(|_| drawn.generate(&mut Generated).to_string())
+        .collect();
+
+    serialise(&json!({ "generated": ids }))
+}
+
+/// The shell's only entropy: a NanoID candidate for `mint`, or for a declaration
+/// that omits an id, drawn at [`ID_LENGTH`] from [`HYPHEN_FREE`]. The core draws
+/// until the candidate is unoccupied, within [`crate::id::MAX_CANDIDATES`]
+/// (DEC-001 rule 3).
 struct Generated;
 
 impl IdSource for Generated {
@@ -928,7 +956,6 @@ mod tests {
     use super::*;
 
     use clap::error::ErrorKind as ClapKind;
-    use serde_json::json;
 
     fn parse_of(arguments: &[&str]) -> Result<Invocation, Error> {
         let arguments: Vec<OsString> = arguments.iter().map(OsString::from).collect();
@@ -1067,6 +1094,7 @@ mod tests {
 
         for named in [
             "declare",
+            "mint",
             "append",
             "get",
             "census",
