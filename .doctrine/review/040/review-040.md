@@ -73,6 +73,9 @@ The review recommends yes to each.
 
 The user accepted all six as recommended on 2026-12-31 ("I'll take all 6 as recommended").
 
+Step 4 was scoped above as a slice. The user waived the slice on 2026-12-31 ("yeah i'd waive the slice"), in reply to a
+proposal to do step 4 as a direct commit on `main` and then steps 5 to 8 with one commit each.
+
 **Not examined:** real power loss, macOS and case-insensitive file systems, a full disk, performance on large stores.
 
 **Haiku**
