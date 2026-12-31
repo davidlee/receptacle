@@ -6,7 +6,7 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: 2026-12-30 · audit · f1b6000 plus the audit commit
+fresh-as-of: 2026-12-31 · close · reconciled per RV-039
 
 ### Produced
 

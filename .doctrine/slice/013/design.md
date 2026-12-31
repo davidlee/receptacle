@@ -109,7 +109,7 @@ Add an optional string to the shared selection arguments and DSL flags for q and
 
 Accept exactly `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SSZ`. Check ASCII widths, separators and real Gregorian dates using the same calendar module as the writer. Hours run from 00 through 23 and seconds from 00 through 59. Reject invalid dates, local datetime strings, offsets, fractions, whitespace and trailing text before store access with exit 2 and both accepted shapes in the diagnostic. Expand a date to midnight and emit a string operand. The JSON operators take ordinary strings verbatim.
 
-Insert the bound alongside the other conditions in `dsl::Filter`. For example, `--has rec_updated --since 2026-12-29` emits one field object containing both `$exists: true` and `$gte`. Reuse the existing repeat and conflict diagnostics. DEC-046 routes the combined filter to `where` for an ordinary query and `keep` for a walk. A walk can therefore reach a recently changed child through an older parent. The new flag spends no traversal budget of its own.
+Insert the bound alongside the other conditions in `dsl::Filter`. For example, `--has rec_updated --since 2026-12-29` emits one field object containing both `$exists: true` and `$gte`. The argument parser refuses a repeated `--since` with exit 2, before store access. Reuse the filter's existing diagnostics for a conflict with another condition on the field. DEC-046 routes the combined filter to `where` for an ordinary query and `keep` for a walk. A walk can therefore reach a recently changed child through an older parent. The new flag spends no traversal budget of its own.
 
 ### Range semantics
 
@@ -136,7 +136,8 @@ Extend the existing per-field contradiction check under DEC-027. Preserve its de
 Filtering and ordering use the complete stored map. Apply visibility only to the final response. Share a field-selection helper between JSON projection and Markdown. With no field list, it admits identity and all ordinary fields. With a list, it admits identity and each named field that exists. Never strip keys recursively.
 
 - Plain get and query use the default projection. Explicit selection can return either time. Selecting only a missing time leaves the id. A direct field read retains the existing absent-field refusal.
-- Markdown enumerates attributes independently. Suppress implicit time attributes even when showing fields. Naming a time as the heading counts as an explicit request for that heading only. An explicit selection still limits the heading. TSV keeps its existing id default and emits an empty cell for a requested missing field.
+- Markdown enumerates attributes independently. Suppress implicit time attributes even when showing fields. Naming a time as the heading counts as an explicit request for that heading only. An explicit selection still limits the heading. TSV keeps its existing default of id and `title`, and emits an empty cell for a requested missing field.
+- A traversal's `edges` name the field each reference sits under, reserved or not. Only a store that already used a reserved name can show one there, because receptacle's own values hold no references.
 - Ordering, existence and range predicates never add output fields. Keep the envelope and compact behaviour under DEC-019. Leave the stored entity untouched when constructing projections and receipts.
 
 ### Query witnesses

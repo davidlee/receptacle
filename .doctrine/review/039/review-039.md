@@ -84,3 +84,26 @@ covers each assertion it replaced.
 None. ADR-001 was amended by REV-004 and DEC-047 by its dated note, and the code
 matches both. STD-001 is met: `docs/store-format.md` changed with the format, and
 this audit extended it (F-1, F-6).
+
+## Reconciliation Outcome
+
+### Direct edits applied
+
+All in `.doctrine/slice/013/design.md` sec-3, locked and amended in place. The design
+run was not resumed.
+
+- "Which values reach the caller": a traversal's `edges` name the field a reference sits
+  under, reserved or not, and only a store that already used the name can show one (F-1).
+- The same list: TSV's default is id and `title` (F-3).
+- "One predicate for both interfaces": the argument parser refuses a repeated `--since`;
+  the filter's diagnostics cover a conflict with another condition (F-3).
+
+### REVs completed
+
+None needed.
+
+### Resolved without a reconcile write
+
+- F-2: aligned. The code follows the design.
+- F-4: tolerated. macOS is unproven until CI runs after a push; read that job then.
+- F-5, F-6: fixed during the audit, in `8a57a3e`.
