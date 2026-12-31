@@ -137,7 +137,7 @@ Pipeline: select roots -> breadth-first traverse -> deduplicate -> keep -> order
 {"where":{"type":"question","$or":[{"status":"open"},{"status":"blocked"}]}}
 #+end_src
 
-Ordinary field conditions and Boolean clauses at the same level are ANDed. Support $and/$or arrays of predicate objects and $not with one predicate. Empty AND is true; empty OR is false.
+Ordinary field conditions and Boolean clauses at the same level are ANDed. Support $and/$or arrays of predicate objects and $not with one predicate. Empty AND is true; empty OR is false. A $not of a predicate every entity matches, such as {"$not":{}}, is refused with exit 2.
 
 Plain values imply structural equality. An object containing operator keys is an operator expression; use $eq explicitly to compare a literal object containing such keys. Multiple field operators are ANDed. Reject unknown operators/mixed literal-and-operator objects.
 

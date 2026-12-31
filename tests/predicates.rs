@@ -22,7 +22,7 @@ use receptacle::spec;
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, hand_built, parse, receptacle, store};
+use common::{Scratch, assert_refused, hand_built, parse, receptacle, store, stored};
 
 fn selected<'a>(selection: &'a Selection<'a>) -> Vec<&'a str> {
     selection.ids.iter().map(|id| id.as_str()).collect()
@@ -517,6 +517,57 @@ fn a_malformed_predicate_rejects_the_whole_request_before_any_store_is_opened() 
             refused.stderr.contains(contradiction),
             "the refusal names `{contradiction}` for {specification}: {}",
             refused.stderr
+        );
+    }
+}
+
+/// Predicates that require something true of every entity to be false. No field is at
+/// fault, so the refusal names none (DEC-030).
+#[test]
+fn a_not_of_what_every_entity_satisfies_is_refused_without_naming_a_field() {
+    let scratch = stored(json!([{"rec_id": "a", "y": 2}]));
+
+    for predicate in [
+        r#"{"$not":{}}"#,
+        r#"{"$not":{"$and":[]}}"#,
+        r#"{"$not":{"$and":[{},{}]}}"#,
+        r#"{"$not":{"$or":[{"y":1},{}]}}"#,
+        r#"{"$not":{"$not":{"$not":{}}}}"#,
+        r#"{"$and":[{"$not":{}},{"y":2}]}"#,
+        r#"{"y":2,"$not":{}}"#,
+    ] {
+        for key in ["where", "keep"] {
+            assert_refused(
+                &scratch,
+                &["query", &format!(r#"{{"{key}":{predicate}}}"#)],
+                "receptacle: $not cannot be satisfied: every entity matches the predicate it negates\n",
+            );
+        }
+    }
+}
+
+/// The neighbours of that refusal: each has an answer, or is an `$or` that must hold,
+/// which DEC-027 leaves unanalysed.
+#[test]
+fn a_not_that_some_entity_could_satisfy_is_accepted() {
+    let entities = [
+        json!({"rec_id": "a", "y": 2}),
+        json!({"rec_id": "b", "y": 3}),
+    ];
+
+    for (predicate, expected) in [
+        (json!({}), vec!["a", "b"]),
+        (json!({"$and": []}), vec!["a", "b"]),
+        (json!({"$or": []}), vec![]),
+        (json!({"$not": {"$or": []}}), vec!["a", "b"]),
+        (json!({"$not": {"$not": {}}}), vec!["a", "b"]),
+        (json!({"$not": {"$and": [{}, {"y": 2}]}}), vec!["b"]),
+        (json!({"$or": [{"$not": {}}, {"y": 2}]}), vec!["a"]),
+    ] {
+        assert_eq!(
+            selected_ids(&entities, json!({"where": predicate})),
+            expected,
+            "{predicate}"
         );
     }
 }

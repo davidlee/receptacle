@@ -170,6 +170,9 @@ pub enum Reject {
         /// Which conditions conflict, for the message.
         contradiction: String,
     },
+    /// A predicate requires something true of every entity to be false, as
+    /// `{"$not": {}}` does. No field is at fault, so none is named (DEC-030).
+    NegatedTautology,
     /// A short-form word beginning with `{` is refused rather than split. The
     /// check is the first character alone, so it cannot tell the two escapes apart:
     /// a JSON specification goes after `-j` (or to `receptacle query`), and a `{`-led id
@@ -529,6 +532,10 @@ impl fmt::Display for Reject {
                 formatter,
                 "field {field} cannot be satisfied: {contradiction}"
             ),
+            Reject::NegatedTautology => write!(
+                formatter,
+                "$not cannot be satisfied: every entity matches the predicate it negates"
+            ),
             Reject::JsonOperand => write!(
                 formatter,
                 "a word beginning with {{ is not read as a token: a JSON specification goes \
@@ -821,7 +828,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 36] = [
+        let cases: [(Error, u8); 37] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -911,6 +918,7 @@ mod tests {
                 .into(),
                 INVALID_INPUT,
             ),
+            (Reject::NegatedTautology.into(), INVALID_INPUT),
             (
                 Reject::NothingToDrop {
                     id: "a".to_owned(),

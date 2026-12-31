@@ -140,7 +140,8 @@ impl Operator {
 /// Keys are examined in the object's own (lexical) order, and sibling keys are
 /// ANDed, so a predicate object with more than one defect always reports the same
 /// one. Once the AST is built, a field whose conditions cannot all hold is
-/// refused — but only where the predicate demands that field (§2).
+/// refused — but only where the predicate demands that field (§2) — and so is a
+/// `$not` of what every entity satisfies.
 pub fn parse(key: &str, value: &Value) -> Result<Predicate, Reject> {
     let members = value
         .as_object()
@@ -423,12 +424,15 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
         .map(|((_, operator), _)| format!("{operator} is not satisfied by any value $in lists"))
 }
 
-/// Walks the parsed predicate carrying whether it must hold, and judges a
-/// [`Predicate::Field`] only where it is demanded (§2).
+/// Walks the parsed predicate carrying whether it must hold, and returns why it
+/// cannot meet that demand, judging a [`Predicate::Field`] only where it must hold (§2).
 ///
 /// Demand is propagated, never inferred from `$not` parity: `And` passes it to
 /// every child, `Not` flips it, and `Or` determines its children only when the
 /// `Or` itself must not hold — so a false disjunct is left to the others.
+///
+/// An `And` that must *not* hold needs one false child, so it is refused only when no
+/// child can be false. An `And` of nothing is the base case: it is always true.
 fn refusal(predicate: &Predicate, demanded: bool) -> Option<Reject> {
     match predicate {
         Predicate::Field(field, conditions) if demanded => {
@@ -441,7 +445,17 @@ fn refusal(predicate: &Predicate, demanded: bool) -> Option<Reject> {
         Predicate::And(children) if demanded => {
             children.iter().find_map(|child| refusal(child, true))
         }
-        Predicate::And(_) => None,
+        Predicate::And(children) => {
+            let refusals: Option<Vec<Reject>> =
+                children.iter().map(|child| refusal(child, false)).collect();
+
+            refusals.map(|refusals| {
+                refusals
+                    .into_iter()
+                    .next()
+                    .unwrap_or(Reject::NegatedTautology)
+            })
+        }
         Predicate::Or(children) if !demanded => {
             children.iter().find_map(|child| refusal(child, false))
         }
@@ -1219,5 +1233,54 @@ mod tests {
         refused(impossible.clone());
         parse(&json!({ "$not": impossible })).expect("one negation undemands the field");
         refused(json!({ "$not": { "$not": impossible } }));
+    }
+}
+
+#[cfg(test)]
+mod properties {
+    use super::*;
+    use proptest::prelude::*;
+    use serde_json::json;
+
+    /// Predicate objects built from the clauses, over leaves that are true of every
+    /// entity, of some and of none.
+    fn predicate() -> impl Strategy<Value = Value> {
+        let leaf = prop_oneof![
+            Just(json!({})),
+            Just(json!({"y": 1})),
+            Just(json!({"z": 1})),
+            Just(json!({"y": {"$eq": 1, "$ne": 1}})),
+        ];
+
+        leaf.prop_recursive(4, 24, 3, |inner| {
+            let operands = prop::collection::vec(inner.clone(), 0..3);
+
+            prop_oneof![
+                operands.clone().prop_map(|all| json!({"$and": all})),
+                operands.prop_map(|any| json!({"$or": any})),
+                inner.prop_map(|negated| json!({"$not": negated})),
+            ]
+        })
+    }
+
+    proptest! {
+        /// DEC-027's soundness claim: no refused predicate has an answer.
+        #[test]
+        fn a_refused_predicate_holds_of_no_entity(value in predicate()) {
+            let members = value.as_object().expect("a predicate is an object");
+            let predicate = parse_predicate(members).expect("the predicate is well formed");
+
+            if refusal(&predicate, true).is_some() {
+                for entity in [
+                    json!({}),
+                    json!({"y": 1}),
+                    json!({"y": 2}),
+                    json!({"z": 1}),
+                    json!({"y": 1, "z": 1}),
+                ] {
+                    prop_assert!(!predicate.holds(&entity), "{value} holds of {entity}");
+                }
+            }
+        }
     }
 }

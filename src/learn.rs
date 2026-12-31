@@ -276,7 +276,8 @@ Querying
   so limit counts kept entities. The walk still passes through an entity keep
   drops. With no walk the two select the same. A predicate, in either, is an
   object whose keys are $and, $or, $not or a field name, where $and of [] is
-  true and $or of [] is false. A field condition with no $ key is a literal and
+  true and $or of [] is false. A $not of a predicate every entity matches, as
+  {\"$not\":{}}, is refused, because nothing could match it. A field condition with no $ key is a literal and
   means $eq; one with only $ keys is an operator object and its operators are
   ANDed; a value mixing the two is refused, naming the field. The field
   operators are $eq, $ne, $in, $exists, $contains, $refers, $gt, $gte, $lt and
@@ -793,8 +794,13 @@ mod tests {
     }
 
     #[test]
-    fn the_guide_states_what_drop_refuses() {
-        assert!(guide().contains("DROP on an entity the store does not hold is refused"));
+    fn the_guide_states_what_drop_and_not_refuse() {
+        for taught in [
+            "DROP on an entity the store does not hold is refused",
+            "A $not of a predicate every entity matches, as {\"$not\":{}}, is refused",
+        ] {
+            assert!(guide().contains(taught), "the guide omits {taught}");
+        }
     }
 
     #[test]

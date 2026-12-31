@@ -20,3 +20,10 @@ rule is partial, but that the boundary it draws is undocumented here.
 deliberately to select nothing (they would write `{"from":[]}`).
 
 Pre-existing and unchanged by SL-005; the delta moved nothing here. Capture only.
+
+**2026-12-31, on 0.6.0:** still true. `{"$or":[]}` also selects nothing at exit 0, but on
+purpose: the guide says it is false, and a test in `src/predicate.rs` keeps it legal. A
+refusal of `{"$not":{}}` has to say why the two differ.
+
+**Fixed 2026-12-31:** `where` and `keep` refuse it at exit 2, naming `$not` and no field.
+DEC-027 records the rule and why `{"$or":[]}` stays legal.

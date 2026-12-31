@@ -469,6 +469,8 @@ and a drawing has no room for either — which is the reason the renderer inside
 - **Two conditions can match nothing without being an error**: bounds that cross
   with no `$eq` or `$in`, as `{"n":{"$gt":8,"$lt":2}}`, and an `$in` whose members
   each satisfy a different condition, as `{"n":{"$in":[1,9],"$gt":2,"$lt":8}}`.
+  `{"$or":[]}` is legal too, and false. A `$not` of a predicate every entity
+  matches, as `{"$not":{}}`, is refused with exit 2.
 - **Appending text twice adds it twice.** `declare` can be repeated safely and
   `append` with text cannot, so read the field before repeating an interrupted
   call. `--refs` skips a reference the field already lists.

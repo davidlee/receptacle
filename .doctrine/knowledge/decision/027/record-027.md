@@ -65,6 +65,24 @@ Seven, and every one is false for every store:
 
 Nothing else is checked, and a contradiction spanning `$and` clauses is out of scope.
 
+## Amended 2026-12-31: a `$not` of what every entity satisfies
+
+Added by ISS-005 (`{"$not":{}}` answered empty at exit 0), agreed with the operator.
+The rules above judge fields, and this shape has none:
+
+    receptacle: $not cannot be satisfied: every entity matches the predicate it negates
+
+An `And` that must not hold needs one false child. It is refused when no child can be
+false, and an `And` of nothing, which is always true, is the base case. So
+`{"$not":{"$and":[{},{"y":2}]}}` is accepted: its second child can be false. The rule is
+also sound for a double negation of a contradiction inside a negated `$and`, which it
+refuses naming the field.
+
+`{"$or":[]}` stays legal although it too selects nothing. This check never looks inside
+an `$or` that must hold, and that boundary is part of this decision; it already walks
+through `$not`, so nothing excused the silence there. That a program may build an empty
+list does not separate the two: an empty `$in` is refused.
+
 ## Why refuse rather than diagnose
 
 The alternatives were a diagnostic member on the envelope and a warning on stderr.

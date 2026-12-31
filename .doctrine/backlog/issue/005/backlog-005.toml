@@ -5,10 +5,10 @@ id = 5
 slug = "a-constant-false-predicate-not-empties-the-query-at-exit-0-indistinguishably-from-a-genuine-empty"
 title = 'A constant-false predicate {"$not":{}} empties the query at exit 0, indistinguishably from a genuine empty result'
 kind = "issue"
-status = "open"
-resolution = ""                 # seeded empty so `backlog edit` sets it in place
+status = "resolved"
+resolution = "fixed"
 created = "2026-11-02"
-updated = "2026-11-02"
+updated = "2026-12-31"
 tags = []
 
 # outbound-only. Cross-kind structural edges (e.g. references with a role
