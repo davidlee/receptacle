@@ -1102,25 +1102,10 @@ fn both_reasons_appear_once_in_the_order_they_can_occur() {
         "both reasons are real omissions: {document}"
     );
 
-    let reasons = document["truncation_reasons"]
-        .as_array()
-        .unwrap_or_else(|| panic!("the reasons are an array: {document}"));
     assert_eq!(
         document["truncation_reasons"],
         json!(["traversal_budget", "result_limit"]),
         "the ordered reasons: {document}"
-    );
-
-    let mut distinct: Vec<&str> = reasons
-        .iter()
-        .map(|reason| reason.as_str().expect("a reason is a string"))
-        .collect();
-    distinct.sort_unstable();
-    distinct.dedup();
-    assert_eq!(
-        distinct.len(),
-        reasons.len(),
-        "one entry per reason, no repeats: {document}"
     );
 
     assert_eq!(

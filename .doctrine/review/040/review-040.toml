@@ -308,7 +308,7 @@ role = "raiser"
 
 [[finding]]
 id = "F-12"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "A reader should find one durable write path; `fs.rs` holds a second one that only tests call"
 detail = """
@@ -329,10 +329,18 @@ detail = """
 - Repair: delete `publish_file` and its two tests (do not re-point them, as DUP suggests). Fold each pair
   into one function over `step(at, path, action)`. Narrow the thirteen modules. Delete `Track`.
 - Status: verified by execution (step A; `Track` by reading and by the compiler probe)"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). publish_file, its tests and Track are gone. The outer/inner pairs in src/store/fs.rs are now one-line functions over step(at, path, action), and publish is one of them. Twelve modules and store::fs are pub(crate); clippy reports no dead code."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). publish_file, its tests and Track are gone. The outer/inner pairs in src/store/fs.rs are now one-line functions over step(at, path, action), and publish is one of them. Twelve modules and store::fs are pub(crate); clippy reports no dead code."
 
 [[finding]]
 id = "F-13"
@@ -669,7 +677,7 @@ role = "raiser"
 
 [[finding]]
 id = "F-30"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Recovery should be tested to be durable before it drops its replay material; removing its directory fsyncs passes"
 detail = """
@@ -678,14 +686,22 @@ detail = """
 - Consequence: a later edit could lose a committed batch if power fails just after a recovery. Nothing would report it.
 - Repair: test 1 in section 4, the twin of `the_commit_orders_the_barrier_the_apply_and_the_clear_steps`.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). recovery_makes_the_replay_durable_before_it_drops_the_commit_state pins the exact call order."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). recovery_makes_the_replay_durable_before_it_drops_the_commit_state pins the exact call order."
+
 [[finding]]
 id = "F-31"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "The tests should check the names a manifest removes, not only those it writes"
 detail = """
@@ -694,14 +710,22 @@ detail = """
 - Consequence: the guard against deleting files outside the store can disappear unnoticed.
 - Repair: run the existing name list through both arrays (test 2).
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The name list now runs through both puts and removes."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The name list now runs through both puts and removes."
+
 [[finding]]
 id = "F-32"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "That the lock is exclusive and covers recovery and commit should be tested without a race"
 detail = """
@@ -710,14 +734,22 @@ detail = """
 - Consequence: a lock regression is caught by chance, and one named test proves nothing.
 - Repair: test 3. Delete the termination test.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). recovery_and_commit_happen_under_the_lock reads the call log; a held lock also refuses a shared lock. The termination test is deleted."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). recovery_and_commit_happen_under_the_lock reads the call log; a held lock also refuses a shared lock. The termination test is deleted."
+
 [[finding]]
 id = "F-33"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "The hand-written JSON visitor should be tested on negative and very large integers"
 detail = """
@@ -726,14 +758,22 @@ detail = """
 - Consequence: silent corruption of stored numbers would pass. No test sends a negative integer through the parser and checks the value.
 - Repair: two assertions in `one_json_value_parses_with_its_types_intact` (test 4).
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). Both integer extremes are asserted in the input.rs parse test."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). Both integer extremes are asserted in the input.rs parse test."
+
 [[finding]]
 id = "F-34"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Number comparison and sorting should be tested for the right answer, not only for consistency"
 detail = """
@@ -742,14 +782,22 @@ detail = """
 - Consequence: a wrong `order` or a wrong bound (`$gt` and the like) passes.
 - Repair: tests 5 and 6.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). compare_agrees_with_exact_arithmetic, the fixed fraction and subnormal cases, two present nulls, and two keys in opposite directions."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). compare_agrees_with_exact_arithmetic, the fixed fraction and subnormal cases, two present nulls, and two keys in opposite directions."
+
 [[finding]]
 id = "F-35"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Four query rules should each have a test that fails when the rule breaks"
 detail = """
@@ -758,14 +806,22 @@ detail = """
 - Consequence: a valid query is refused, a non-ASCII token panics, or a reason goes missing.
 - Repair: test 7. For the predicate, widening the random generator is not enough: I tried it and 256 cases still missed the fault. An exhaustive loop over pairs of operators catches it.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). One test per rule; the predicate rule is an exhaustive loop over operator pairs."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). One test per rule; the predicate rule is an exhaustive loop over operator pairs."
+
 [[finding]]
 id = "F-36"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Conventions sets outside the shipped one should be tested end to end"
 detail = """
@@ -774,14 +830,22 @@ detail = """
 - Consequence: a user's own set could overwrite the shipped set's entity, or not be found under the default configuration directory.
 - Repair: test 8.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). All five wrong changes named in the finding now have an assertion."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). All five wrong changes named in the finding now have an assertion."
+
 [[finding]]
 id = "F-37"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Tests of the guide should notice a missing section and leave its wording free; they do the reverse"
 detail = """
@@ -790,14 +854,22 @@ detail = """
 - Consequence: edits to prose cost test edits, while lost content passes.
 - Repair: test 9, then the deletions and the rewrite in section 3. Drop the "0.2" pin and the checks that a message lacks "0.1" or "0.2".
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). Every section must have content, and every command and q flag must appear. Eleven sentence tests became one table, each_section_keeps_its_warnings, holding only sentences whose loss misleads a caller. The stale '0.2' left the guide, and no test mentions a release number."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). Every section must have content, and every command and q flag must appear. Eleven sentence tests became one table, each_section_keeps_its_warnings, holding only sentences whose loss misleads a caller. The stale '0.2' left the guide, and no test mentions a release number."
+
 [[finding]]
 id = "F-38"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "The README's jq exporter should be checked; its test skips when the program is broken"
 detail = """
@@ -806,14 +878,22 @@ detail = """
 - Consequence: users copy a program that does not run.
 - Repair: skip only when starting jq fails with `NotFound` (test 10).
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The jq test skips only when jq is not installed."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The jq test skips only when jq is not installed."
+
 [[finding]]
 id = "F-39"
-status = "open"
+status = "answered"
 severity = "minor"
 title = 'Crash tests named "applied" should stop after the step; they stop inside its first write'
 detail = """
@@ -822,14 +902,22 @@ detail = """
 - Consequence: the suite claims crash points that it never reaches. The risk is limited, because replay repeats every step.
 - Repair: arrive at the applied boundaries only after the rename, and assert the published bytes. See REWRITE in section 3.
 - Status: verified by reading"""
+disposition = "fix-now"
+response = "publish is one step that reaches its boundary after the rename, and replay's pre-rename fsync no longer reports done_renamed. Two loops over COMMIT_PATH and RECOVERY_PATH replace the 22 wrappers and the source search: each compares the exact published files, and an exhaustive match makes a new boundary a compile error until it is covered. Putting either old arrival back fails them. initialisation_parent_synced keeps its own test, because only a store's first write reaches it."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "publish is one step that reaches its boundary after the rename, and replay's pre-rename fsync no longer reports done_renamed. Two loops over COMMIT_PATH and RECOVERY_PATH replace the 22 wrappers and the source search: each compares the exact published files, and an exhaustive match makes a new boundary a compile error until it is covered. Putting either old arrival back fails them. initialisation_parent_synced keeps its own test, because only a store's first write reaches it."
+
 [[finding]]
 id = "F-40"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "Some tests cannot fail for the reason they state"
 detail = """
@@ -838,14 +926,22 @@ detail = """
 - Consequence: the names and comments claim guards that do not exist.
 - Repair: sections 3 DELETE and REWRITE.
 - Status: verified by execution (spec, dsl order, fs); the rest by reading"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The remaining REWRITE entries are applied: the spec key test no longer claims exclusivity, the dsl repeat loop and byte pin are gone, and the redundant render, traversal and conventions assertions are removed."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
 
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The remaining REWRITE entries are applied: the spec key test no longer claims exclusivity, the dsl repeat loop and byte pin are gone, and the redundant render, traversal and conventions assertions are removed."
+
 [[finding]]
 id = "F-41"
-status = "open"
+status = "answered"
 severity = "minor"
 title = "One fact should be tested at one level; most are tested at two or three"
 detail = """
@@ -854,10 +950,18 @@ detail = """
 - Consequence: a change of behaviour or wording has to be made in several tests. This is the largest avoidable cost in the suite.
 - Repair: the deletion list.
 - Status: verified by execution"""
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). 181 tests deleted. The unreachable repeat guard in src/walk.rs is gone too."
 
 [[finding.turn]]
 act = "raise"
 role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). 181 tests deleted. The unreachable repeat guard in src/walk.rs is gone too."
 
 # Findings are append-only `[[finding]]` tables, added by `review raise`.
 # Empty here at creation — a fresh review is Active, awaiting the raiser.

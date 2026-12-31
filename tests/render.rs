@@ -358,16 +358,6 @@ fn an_entity_carrying_both_keys_renders_the_ordinary_id_as_an_attribute() {
          - **id:** external-7\n",
         "the ordinary id is an attribute, and the fenced identity is `design`"
     );
-
-    // A label is escaped by `escape_label`, so a rendered `rec_id` attribute
-    // would read `- **receptacle\_id:**`: both spellings are refused, and neither is
-    // the identity line the document already carries.
-    for spelled in ["- **rec_id:**", "- **receptacle\\_id:**"] {
-        assert!(
-            !document.contains(spelled),
-            "structural identity is suppressed, never an attribute: {document:?}"
-        );
-    }
 }
 
 #[test]

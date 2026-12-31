@@ -269,25 +269,15 @@ fn stored_entity<'a>(store: &'a Entities, id: &Id) -> &'a Value {
 ///
 /// [`scan_refs`] reports object keys lexically and array items positionally, so
 /// grouping by a named field list is the walker's job: the requested labels are
-/// iterated in query order and each one filters the scan (§7.4). A duplicate
-/// label collapses into its first occurrence, which never reorders the pairs.
+/// iterated in query order and each one filters the scan (§7.4). [`Fields`] holds no
+/// repeated label.
 fn requested_refs<'e>(entity: &'e Value, fields: &Fields) -> Vec<(&'e str, &'e str)> {
     match fields {
         Fields::All => scan_refs(entity).collect(),
-        Fields::Named(labels) => {
-            let mut pairs = Vec::new();
-            let mut asked: BTreeSet<&str> = BTreeSet::new();
-
-            for label in labels {
-                if !asked.insert(label.as_str()) {
-                    continue;
-                }
-
-                pairs.extend(scan_refs(entity).filter(|(found, _)| *found == label.as_str()));
-            }
-
-            pairs
-        }
+        Fields::Named(labels) => labels
+            .iter()
+            .flat_map(|label| scan_refs(entity).filter(move |(found, _)| *found == label.as_str()))
+            .collect(),
     }
 }
 

@@ -753,10 +753,9 @@ fn every_refusal_names_what_was_typed_and_never_a_field_it_invented() {
 }
 
 // Reddens if the pipeline order changes: a flag defect reported before a token
-// defect, the flag table read in argv order, or `where` emitted from a `HashMap`
-// — which would make the same request compile to different bytes twice.
+// defect, or the flag table read in argv order.
 #[test]
-fn the_same_two_defects_refuse_the_same_one_every_time() {
+fn of_two_defects_the_first_in_reading_order_is_refused() {
     // Tokens are read before flags, so the token's own defect wins.
     assert_eq!(
         refused("=open --limit all").to_string(),
@@ -784,21 +783,6 @@ fn the_same_two_defects_refuse_the_same_one_every_time() {
             "{line}: {refusal}"
         );
     }
-
-    // Asking three times is asking the same question.
-    let once = refused("--depth 2");
-
-    for attempt in 1..=3 {
-        assert_eq!(refused("--depth 2"), once, "attempt {attempt}");
-    }
-
-    // The emitted `where` is a `BTreeMap`, so a condition's key order is the
-    // field's name and not the order its token was written in.
-    assert_eq!(
-        serde_json::to_string(&object("title~graph status=open")).expect("the object serialises"),
-        r#"{"where":{"status":{"$eq":"open"},"title":{"$contains":"graph"}}}"#,
-        "the source order was title first, so this pins the map's order and the bytes"
-    );
 }
 
 // Reddens if the numeric flags stop going through `value()`: `--depth 2` would

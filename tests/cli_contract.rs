@@ -404,7 +404,7 @@ fn learn_prints_the_guide_on_stdout_and_touches_no_store() {
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert!(ran.stderr.is_empty(), "{}", ran.stderr);
-    for named in ["receptacle declare", "DROP", "--compact", "0.2"] {
+    for named in ["receptacle declare", "DROP", "--compact"] {
         assert!(ran.stdout.contains(named), "the guide omits {named}");
     }
     assert!(ran.stdout.ends_with('\n'), "{:?}", ran.stdout);
@@ -517,11 +517,6 @@ fn a_rejected_specification_exits_two_and_names_the_offending_operator() {
     assert_eq!(refused.code, 2, "{}", refused.stderr);
     assert_eq!(refused.stdout, "");
     assert!(refused.stderr.contains("$in"), "{}", refused.stderr);
-    assert!(
-        !refused.stderr.contains("0.2"),
-        "a malformed operand is not a named future key: {}",
-        refused.stderr
-    );
 }
 
 // ── VT-2: the delete contract ────────────────────────────────────────────────
@@ -682,12 +677,6 @@ fn a_wildcard_array_element_is_refused_naming_the_string_form() {
                 ran.stderr
             );
         }
-        assert!(
-            !ran.stderr.contains("0.2"),
-            "{specification}: the wildcard is spelled as the string on its own, so this is not \
-             a key deferred to a release: {}",
-            ran.stderr
-        );
     }
 }
 
@@ -778,11 +767,6 @@ fn a_bad_depth_is_refused_before_any_store_access() {
             "{specification}: the refusal describes the accepted value shape: {}",
             ran.stderr
         );
-        assert!(
-            !ran.stderr.contains("0.2"),
-            "{specification}: a malformed value is not a key deferred to a later release: {}",
-            ran.stderr
-        );
     }
 }
 
@@ -793,7 +777,7 @@ fn a_malformed_budget_is_refused_before_any_store_access() {
     // §5 "a negative or zero limit/budget … rejects with exit 2 before the store
     // is opened, locked or created" and "Depth and budget are unsigned": a
     // zero, negative, fractional, stringly or beyond-`u64` budget is a malformed
-    // value, not a key deferred to a later release, so no refusal may name 0.2.
+    // value.
     //
     // A fresh scratch per case: there is no store to reach, so a refusal that
     // opened one would leave it behind and the exit code would be the "no store"
@@ -829,16 +813,11 @@ fn a_malformed_budget_is_refused_before_any_store_access() {
             "{specification}: the refusal describes the accepted value shape: {}",
             ran.stderr
         );
-        assert!(
-            !ran.stderr.contains("0.2"),
-            "{specification}: a malformed value is not a key deferred to a later release: {}",
-            ran.stderr
-        );
     }
 }
 
 #[test]
-fn an_unknown_key_stays_unknown_and_names_no_release() {
+fn an_unknown_key_stays_unknown() {
     // §5 "Unknown keys stay unknown": `FUTURE_KEYS` retired with `where` in
     // PHASE-03, so `sort` is reported plainly rather than promised to a release
     // — and `budget`'s arrival must not turn every unrecognised key into a
@@ -851,11 +830,6 @@ fn an_unknown_key_stays_unknown_and_names_no_release() {
     assert!(
         ran.stderr.contains("sort"),
         "the refusal names the key: {}",
-        ran.stderr
-    );
-    assert!(
-        !ran.stderr.contains("0.2"),
-        "an unknown key is not deferred to a release: {}",
         ran.stderr
     );
 }

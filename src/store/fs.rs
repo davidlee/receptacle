@@ -18,88 +18,93 @@ use crate::store::boundary::Boundary;
 /// The suffix of every temporary the protocol writes.
 const TEMPORARY_SUFFIX: &str = ".tmp";
 
-/// Write `bytes` to `path` completely, creating or truncating it.
+/// Run one durable step at `at`: the seam may fail it before it runs, and `at` is
+/// reached only once the whole of `action` has completed.
 ///
-/// A short write is retried, never taken for completion: bytes staged before the
-/// commit decision must be whole.
-pub fn write_file(path: &Path, bytes: &[u8], at: Boundary) -> Result<(), StoreError> {
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::checkpoint(at).map_err(|source| failure(at, path, source))?;
+/// `path` is what a failure names.
+pub fn step(
+    at: Boundary,
+    path: &Path,
+    action: impl FnOnce() -> io::Result<()>,
+) -> Result<(), StoreError> {
+    let failure = |source| StoreError::FileSystem {
+        step: at.as_str(),
+        path: path.to_path_buf(),
+        source,
+    };
 
-    write_completely(path, bytes, at)?;
+    #[cfg(feature = "fault-injection")]
+    crate::store::fault::checkpoint(at).map_err(failure)?;
+
+    action().map_err(failure)?;
 
     #[cfg(feature = "fault-injection")]
     crate::store::fault::arrive(at);
 
     Ok(())
+}
+
+/// Write `bytes` to `path` completely, creating or truncating it.
+pub fn write_file(path: &Path, bytes: &[u8], at: Boundary) -> Result<(), StoreError> {
+    step(at, path, || write_completely(path, bytes, at))
 }
 
 /// Fsync `path`, a file, so the bytes already written to it are durable.
 pub fn sync_file(path: &Path, at: Boundary) -> Result<(), StoreError> {
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::checkpoint(at).map_err(|source| failure(at, path, source))?;
-
-    fsync_file(path, at)?;
-
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::arrive(at);
-
-    Ok(())
+    step(at, path, || fsync(path))
 }
 
 /// Fsync `path`, a directory, so the entries it holds are durable.
 pub fn sync_directory(path: &Path, at: Boundary) -> Result<(), StoreError> {
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::checkpoint(at).map_err(|source| failure(at, path, source))?;
-
-    fsync_directory(path, at)?;
-
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::arrive(at);
-
-    Ok(())
+    step(at, path, || fsync(path))
 }
 
 /// Rename `from` onto `to`.
 pub fn rename(from: &Path, to: &Path, at: Boundary) -> Result<(), StoreError> {
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::checkpoint(at).map_err(|source| failure(at, to, source))?;
+    step(at, to, || rename_entry(from, to))
+}
 
-    rename_entry(from, to, at)?;
+/// Publish `bytes` as `basename` in `directory`, as one step: write its temporary,
+/// fsync it, rename it over the target. The directory fsync is the caller's, once
+/// per phase.
+pub fn publish(
+    directory: &Path,
+    basename: &str,
+    bytes: &[u8],
+    at: Boundary,
+) -> Result<(), StoreError> {
+    let target = directory.join(basename);
+    let temporary = directory.join(temporary_name(basename));
 
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::arrive(at);
-
-    Ok(())
+    step(at, &target, || {
+        write_completely(&temporary, bytes, at)?;
+        fsync(&temporary)?;
+        rename_entry(&temporary, &target)
+    })
 }
 
 /// Unlink `path`.
 pub fn remove_file(path: &Path, at: Boundary) -> Result<(), StoreError> {
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::checkpoint(at).map_err(|source| failure(at, path, source))?;
+    step(at, path, || {
+        fs::remove_file(path)?;
 
-    unlink(path, at)?;
+        #[cfg(test)]
+        call_record::record(call_record::Call::Remove(path.to_path_buf()));
 
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::arrive(at);
-
-    Ok(())
+        Ok(())
+    })
 }
 
 /// Unlink `path`, a directory that holds nothing.
 pub fn remove_directory(path: &Path, at: Boundary) -> Result<(), StoreError> {
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::checkpoint(at).map_err(|source| failure(at, path, source))?;
+    step(at, path, || {
+        fs::remove_dir(path)?;
 
-    fs::remove_dir(path).map_err(|source| failure(at, path, source))?;
+        #[cfg(test)]
+        call_record::record(call_record::Call::RemoveDirectory(path.to_path_buf()));
 
-    #[cfg(test)]
-    call_record::record(call_record::Call::RemoveDirectory(path.to_path_buf()));
-
-    #[cfg(feature = "fault-injection")]
-    crate::store::fault::arrive(at);
-
-    Ok(())
+        Ok(())
+    })
 }
 
 /// The temporary name the protocol writes for `basename`: `<basename>.tmp`.
@@ -121,21 +126,15 @@ pub fn is_protocol_temporary(name: &str) -> bool {
         && !stem.contains(['/', '\\'])
 }
 
-fn failure(at: Boundary, path: &Path, source: io::Error) -> StoreError {
-    StoreError::FileSystem {
-        step: at.as_str(),
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
-fn write_completely(path: &Path, bytes: &[u8], at: Boundary) -> Result<(), StoreError> {
+/// A short write is retried, never taken for completion: bytes staged before the
+/// commit decision must be whole. `at` is only where the seam shortens a write.
+#[cfg_attr(not(feature = "fault-injection"), allow(unused_variables))]
+fn write_completely(path: &Path, bytes: &[u8], at: Boundary) -> io::Result<()> {
     let mut file = OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
-        .open(path)
-        .map_err(|source| failure(at, path, source))?;
+        .open(path)?;
     let mut remaining = bytes;
 
     while !remaining.is_empty() {
@@ -144,12 +143,10 @@ fn write_completely(path: &Path, bytes: &[u8], at: Boundary) -> Result<(), Store
         #[cfg(not(feature = "fault-injection"))]
         let length = remaining.len();
 
-        let written = file
-            .write(&remaining[..length])
-            .map_err(|source| failure(at, path, source))?;
+        let written = file.write(&remaining[..length])?;
 
         if written == 0 {
-            return Err(failure(at, path, io::ErrorKind::WriteZero.into()));
+            return Err(io::ErrorKind::WriteZero.into());
         }
 
         #[cfg(test)]
@@ -161,45 +158,27 @@ fn write_completely(path: &Path, bytes: &[u8], at: Boundary) -> Result<(), Store
     Ok(())
 }
 
-fn fsync_file(path: &Path, at: Boundary) -> Result<(), StoreError> {
-    File::open(path)
-        .and_then(|file| file.sync_all())
-        .map_err(|source| failure(at, path, source))?;
+fn fsync(path: &Path) -> io::Result<()> {
+    File::open(path)?.sync_all()?;
 
     #[cfg(test)]
-    call_record::record(call_record::Call::SyncFile(path.to_path_buf()));
+    call_record::record(if path.is_dir() {
+        call_record::Call::SyncDirectory(path.to_path_buf())
+    } else {
+        call_record::Call::SyncFile(path.to_path_buf())
+    });
 
     Ok(())
 }
 
-fn fsync_directory(path: &Path, at: Boundary) -> Result<(), StoreError> {
-    File::open(path)
-        .and_then(|directory| directory.sync_all())
-        .map_err(|source| failure(at, path, source))?;
-
-    #[cfg(test)]
-    call_record::record(call_record::Call::SyncDirectory(path.to_path_buf()));
-
-    Ok(())
-}
-
-fn rename_entry(from: &Path, to: &Path, at: Boundary) -> Result<(), StoreError> {
-    fs::rename(from, to).map_err(|source| failure(at, to, source))?;
+fn rename_entry(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)?;
 
     #[cfg(test)]
     call_record::record(call_record::Call::Rename {
         from: from.to_path_buf(),
         to: to.to_path_buf(),
     });
-
-    Ok(())
-}
-
-fn unlink(path: &Path, at: Boundary) -> Result<(), StoreError> {
-    fs::remove_file(path).map_err(|source| failure(at, path, source))?;
-
-    #[cfg(test)]
-    call_record::record(call_record::Call::Remove(path.to_path_buf()));
 
     Ok(())
 }

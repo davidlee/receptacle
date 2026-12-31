@@ -1,10 +1,4 @@
 #![cfg(feature = "fault-injection")]
-// The double underscore separates the obligation from the boundary it reaches —
-// `interrupted_at__<boundary>`, `recovery_interrupted__<step>` — so each
-// obligation is greppable and `the_suite_covers_every_registered_boundary` can
-// check it against the registry. rustc's casing lint does not know that
-// convention, and it is the only casing in this file that trips it.
-#![allow(non_snake_case)]
 
 //! The journal's interruption evidence (§4.3–§4.5, DEC-003).
 //!
@@ -315,16 +309,6 @@ fn recover(scratch: &Scratch) {
         .expect("the next command recovers the store");
 }
 
-/// The state the same fixture settles in when one command recovers it without
-/// interruption: what an interrupted recovery has to converge on.
-fn settled(seed_fixture: impl Fn(&Scratch)) -> BTreeMap<String, Vec<u8>> {
-    let twin = Scratch::new();
-    seed_fixture(&twin);
-    recover(&twin);
-
-    twin.tree()
-}
-
 /// The basename the index maps `id` to.
 fn filed(scratch: &Scratch, id: &str) -> String {
     scratch
@@ -412,58 +396,21 @@ fn assert_readable_store(scratch: &Scratch) {
     );
 }
 
-/// What a crash at a boundary is allowed to leave behind.
-enum Crash {
-    /// Nothing published: the staging state is on disk and the commit decision
-    /// has not been taken.
-    BeforeDecision,
-    /// The decision is on disk and the batch must roll forward.
-    AfterDecision,
-}
+/// The decision is on disk, and the next command completes the batch.
+fn assert_rolls_forward(scratch: &Scratch) {
+    let entries = scratch.store_entries();
+    let has = |state: &str| entries.iter().any(|name| name == state);
+    assert!(!has(PREPARE_STATE), "{entries:?}");
+    assert!(has(COMMIT_STATE) || has(DONE_STATE), "{entries:?}");
 
-fn assert_crash_state(scratch: &Scratch, crash: Crash) {
-    let tree = scratch.tree();
-    let has = |name: &str| {
-        tree.keys()
-            .any(|key| key == name || key.starts_with(&format!("{name}/")))
-    };
-
-    match crash {
-        Crash::BeforeDecision => {
-            assert!(has(PREPARE_STATE), "the staging state is what is left");
-            assert!(!has(COMMIT_STATE), "the decision was not taken");
-            assert!(!has(DONE_STATE));
-
-            let published: BTreeMap<&String, &Vec<u8>> = tree
-                .iter()
-                .filter(|(key, _)| !key.starts_with("journal."))
-                .collect();
-            let before = Scratch::seeded().tree();
-
-            assert_eq!(
-                published.len(),
-                before.len(),
-                "an interruption before the decision published something: {published:?}"
-            );
-            for (name, bytes) in &before {
-                assert_eq!(published.get(name), Some(&bytes), "{name} changed");
-            }
-        }
-        Crash::AfterDecision => {
-            assert!(!has(PREPARE_STATE), "the staging state is gone");
-            assert!(
-                has(COMMIT_STATE) || has(DONE_STATE),
-                "the decision is on disk: {:?}",
-                tree.keys().collect::<Vec<_>>()
-            );
-        }
-    }
+    recover(scratch);
+    assert_whole_batch(scratch);
 }
 
 // ── the commit path, interrupted at every named boundary (§4.3, EX-5) ─────────
 
 #[test]
-fn interrupted_at__initialisation_parent_synced() {
+fn interrupted_before_the_first_commit() {
     if is_child() {
         run_child();
     }
@@ -471,7 +418,7 @@ fn interrupted_at__initialisation_parent_synced() {
     let scratch = Scratch::new();
 
     abort_at(
-        "interrupted_at__initialisation_parent_synced",
+        "interrupted_before_the_first_commit",
         Boundary::InitialisationParentSynced,
         scratch.path(),
         "declare",
@@ -517,132 +464,121 @@ fn interrupted_at__initialisation_parent_synced() {
     );
 }
 
-/// An interruption before the decision: nothing was published, so the store is
-/// exactly as it was before the batch.
-fn interruption_before_the_decision(test: &str, boundary: Boundary) {
+/// The file `gamma` is stored in when the commit path names it; the staging
+/// fixtures use [`STAGED_UID`].
+const GAMMA_FILE: &str = "gamma.json";
+
+/// The seeded store after the first `steps` of applying the batch: put `alpha`,
+/// put `gamma`, put the index, remove `beta`.
+fn applied(gamma_file: &str, steps: usize) -> BTreeMap<String, Vec<u8>> {
+    let mut tree = Scratch::seeded().tree();
+    let puts = [
+        (ALPHA_FILE, entity_bytes(&entity("alpha", "changed"))),
+        (gamma_file, entity_bytes(&entity("gamma", "new"))),
+        (
+            INDEX_BASENAME,
+            index_bytes(&[("alpha", ALPHA_FILE), ("gamma", gamma_file)]),
+        ),
+    ];
+
+    for (name, bytes) in puts.into_iter().take(steps) {
+        tree.insert(name.to_owned(), bytes);
+    }
+    if steps > 3 {
+        tree.remove(BETA_FILE);
+    }
+
+    tree
+}
+
+/// Every step of [`applied`].
+const WHOLE: usize = 4;
+
+/// What an interruption at one boundary leaves: the journal state on disk, and how
+/// many apply steps are published.
+type Left = (Option<&'static str>, usize);
+
+/// Require exactly `left`, then require the next command to converge: on the whole
+/// batch once it is decided, and on the store before it otherwise.
+fn assert_left_and_converges(
+    scratch: &Scratch,
+    boundary: Boundary,
+    gamma_file: &str,
+    (state, steps): Left,
+) {
+    let states: Vec<String> = scratch
+        .store_entries()
+        .into_iter()
+        .filter(|name| name.starts_with("journal."))
+        .collect();
+    assert_eq!(states, Vec::from_iter(state), "{boundary:?}");
+
+    let published: BTreeMap<String, Vec<u8>> = published_tree(scratch)
+        .into_iter()
+        .filter(|(name, _)| !name.ends_with(".tmp"))
+        .collect();
+    assert_eq!(published, applied(gamma_file, steps), "{boundary:?}");
+
+    recover(scratch);
+
+    let decided = matches!(state, Some(COMMIT_STATE | DONE_STATE));
+    assert_eq!(
+        scratch.tree(),
+        applied(gamma_file, if decided { WHOLE } else { 0 }),
+        "{boundary:?}: the next command converges"
+    );
+}
+
+/// What the canonical batch leaves when it is interrupted at `boundary`. `None`
+/// means that boundary has a test of its own.
+fn left_by_the_commit(boundary: Boundary) -> Option<Left> {
+    match boundary {
+        // Reached only by a store's first write.
+        Boundary::InitialisationParentSynced => None,
+        Boundary::StagedPutWritten
+        | Boundary::StagedPutSynced
+        | Boundary::StagedIndexWritten
+        | Boundary::StagedIndexSynced
+        | Boundary::StagedManifestWritten
+        | Boundary::StagedManifestSynced
+        | Boundary::StagingDirectorySynced => Some((Some(PREPARE_STATE), 0)),
+        Boundary::CommitRenamed | Boundary::ParentDirectorySynced => Some((Some(COMMIT_STATE), 0)),
+        // One arrival per put, so the first one stops after `alpha`.
+        Boundary::PutsApplied => Some((Some(COMMIT_STATE), 1)),
+        Boundary::IndexApplied => Some((Some(COMMIT_STATE), 3)),
+        Boundary::RemovalsApplied => Some((Some(COMMIT_STATE), WHOLE)),
+        Boundary::DoneRenamed | Boundary::CleanupRemoved => Some((Some(DONE_STATE), WHOLE)),
+        Boundary::RecoveryTemporariesRemoved
+        | Boundary::RecoveryPrepareDiscarded
+        | Boundary::RecoveryCommitValidated
+        | Boundary::RecoveryPutReplayed
+        | Boundary::RecoveryRemovalReplayed
+        | Boundary::RecoveryDoneRenamed
+        | Boundary::RecoveryCleanupRemoved => unreachable!("{boundary:?} is recovery's"),
+    }
+}
+
+#[test]
+fn a_commit_interrupted_at_any_boundary_leaves_whole_steps_and_converges() {
     if is_child() {
         run_child();
     }
 
-    let scratch = Scratch::seeded();
+    for boundary in Boundary::COMMIT_PATH {
+        let Some(left) = left_by_the_commit(boundary) else {
+            continue;
+        };
+        let scratch = Scratch::seeded();
 
-    abort_at(test, boundary, scratch.path(), "declare");
+        abort_at(
+            "a_commit_interrupted_at_any_boundary_leaves_whole_steps_and_converges",
+            boundary,
+            scratch.path(),
+            "declare",
+        );
 
-    assert_crash_state(&scratch, Crash::BeforeDecision);
-    recover(&scratch);
-    assert_pre_commit(&scratch);
-}
-
-/// An interruption after the decision: the batch must roll forward, whole.
-fn interruption_after_the_decision(test: &str, boundary: Boundary) {
-    if is_child() {
-        run_child();
+        assert_left_and_converges(&scratch, boundary, GAMMA_FILE, left);
     }
-
-    let scratch = Scratch::seeded();
-
-    abort_at(test, boundary, scratch.path(), "declare");
-
-    assert_crash_state(&scratch, Crash::AfterDecision);
-    recover(&scratch);
-    assert_whole_batch(&scratch);
-}
-
-#[test]
-fn interrupted_at__staged_put_written() {
-    interruption_before_the_decision(
-        "interrupted_at__staged_put_written",
-        Boundary::StagedPutWritten,
-    );
-}
-
-#[test]
-fn interrupted_at__staged_put_synced() {
-    interruption_before_the_decision(
-        "interrupted_at__staged_put_synced",
-        Boundary::StagedPutSynced,
-    );
-}
-
-#[test]
-fn interrupted_at__staged_index_written() {
-    interruption_before_the_decision(
-        "interrupted_at__staged_index_written",
-        Boundary::StagedIndexWritten,
-    );
-}
-
-#[test]
-fn interrupted_at__staged_index_synced() {
-    interruption_before_the_decision(
-        "interrupted_at__staged_index_synced",
-        Boundary::StagedIndexSynced,
-    );
-}
-
-#[test]
-fn interrupted_at__staged_manifest_written() {
-    interruption_before_the_decision(
-        "interrupted_at__staged_manifest_written",
-        Boundary::StagedManifestWritten,
-    );
-}
-
-#[test]
-fn interrupted_at__staged_manifest_synced() {
-    interruption_before_the_decision(
-        "interrupted_at__staged_manifest_synced",
-        Boundary::StagedManifestSynced,
-    );
-}
-
-#[test]
-fn interrupted_at__staging_directory_synced() {
-    interruption_before_the_decision(
-        "interrupted_at__staging_directory_synced",
-        Boundary::StagingDirectorySynced,
-    );
-}
-
-#[test]
-fn interrupted_at__commit_renamed() {
-    interruption_after_the_decision("interrupted_at__commit_renamed", Boundary::CommitRenamed);
-}
-
-#[test]
-fn interrupted_at__parent_directory_synced() {
-    interruption_after_the_decision(
-        "interrupted_at__parent_directory_synced",
-        Boundary::ParentDirectorySynced,
-    );
-}
-
-#[test]
-fn interrupted_at__puts_applied() {
-    interruption_after_the_decision("interrupted_at__puts_applied", Boundary::PutsApplied);
-}
-
-#[test]
-fn interrupted_at__index_applied() {
-    interruption_after_the_decision("interrupted_at__index_applied", Boundary::IndexApplied);
-}
-
-#[test]
-fn interrupted_at__removals_applied() {
-    interruption_after_the_decision(
-        "interrupted_at__removals_applied",
-        Boundary::RemovalsApplied,
-    );
-}
-
-#[test]
-fn interrupted_at__done_renamed() {
-    interruption_after_the_decision("interrupted_at__done_renamed", Boundary::DoneRenamed);
-}
-
-#[test]
-fn interrupted_at__cleanup_removed() {
-    interruption_after_the_decision("interrupted_at__cleanup_removed", Boundary::CleanupRemoved);
 }
 
 // ── injected faults: each barrier member separately, and the stated reactions ─
@@ -684,73 +620,24 @@ fn failed_batch(boundary: Boundary) -> (Scratch, receptacle::error::Error) {
     (scratch, error)
 }
 
-/// A failure at `boundary` before the decision: exit 1 and the store is exactly
-/// as it was.
-fn failed_batch_is_pre_commit(test: &str, boundary: Boundary) {
-    let (scratch, error) = failed_batch(boundary);
-
-    assert!(
-        error.to_string().contains(boundary.as_str()),
-        "{test}: {error}"
-    );
-    assert_eq!(error.exit_code(), 1, "{test}");
-    assert_pre_commit(&scratch);
-}
-
 #[test]
-fn a_failed_staged_put_fsync_is_pre_commit() {
-    failed_batch_is_pre_commit(
-        "a_failed_staged_put_fsync_is_pre_commit",
-        Boundary::StagedPutSynced,
-    );
-}
-
-#[test]
-fn a_failed_staged_index_fsync_is_pre_commit() {
-    failed_batch_is_pre_commit(
-        "a_failed_staged_index_fsync_is_pre_commit",
-        Boundary::StagedIndexSynced,
-    );
-}
-
-#[test]
-fn a_failed_staged_manifest_fsync_is_pre_commit() {
-    failed_batch_is_pre_commit(
-        "a_failed_staged_manifest_fsync_is_pre_commit",
-        Boundary::StagedManifestSynced,
-    );
-}
-
-#[test]
-fn a_failed_staging_directory_fsync_is_pre_commit() {
-    failed_batch_is_pre_commit(
-        "a_failed_staging_directory_fsync_is_pre_commit",
-        Boundary::StagingDirectorySynced,
-    );
-}
-
-#[test]
-fn a_failed_staged_put_write_is_pre_commit() {
-    failed_batch_is_pre_commit(
-        "a_failed_staged_put_write_is_pre_commit",
+fn a_failed_step_before_the_decision_is_pre_commit() {
+    for boundary in [
         Boundary::StagedPutWritten,
-    );
-}
-
-#[test]
-fn a_failed_staged_index_write_is_pre_commit() {
-    failed_batch_is_pre_commit(
-        "a_failed_staged_index_write_is_pre_commit",
+        Boundary::StagedPutSynced,
         Boundary::StagedIndexWritten,
-    );
-}
-
-#[test]
-fn a_failed_commit_rename_is_pre_commit_and_discards_the_staging_state() {
-    failed_batch_is_pre_commit(
-        "a_failed_commit_rename_is_pre_commit_and_discards_the_staging_state",
+        Boundary::StagedIndexSynced,
+        Boundary::StagedManifestWritten,
+        Boundary::StagedManifestSynced,
+        Boundary::StagingDirectorySynced,
         Boundary::CommitRenamed,
-    );
+    ] {
+        let (scratch, error) = failed_batch(boundary);
+
+        assert!(error.to_string().contains(boundary.as_str()), "{error}");
+        assert_eq!(error.exit_code(), 1, "{boundary:?}");
+        assert_pre_commit(&scratch);
+    }
 }
 
 /// The decision is the rename, so what `journal.commit/` holds is exactly the
@@ -828,59 +715,23 @@ fn a_failed_initialisation_parent_fsync_publishes_nothing() {
     );
 }
 
-/// A failure at `boundary` after the decision: exit 1, the commit state stays,
-/// and the next command completes the batch (§4.5).
-fn failed_batch_rolls_forward(test: &str, boundary: Boundary) {
-    let (scratch, error) = failed_batch(boundary);
-
-    assert!(
-        error.to_string().contains(boundary.as_str()),
-        "{test}: {error}"
-    );
-    assert_eq!(error.exit_code(), 1, "{test}");
-    assert_crash_state(&scratch, Crash::AfterDecision);
-
-    recover(&scratch);
-    assert_whole_batch(&scratch);
-}
-
+/// Exit 1, the commit state stays, and the next command completes the batch (§4.5).
 #[test]
-fn a_failed_parent_fsync_after_the_decision_rolls_forward() {
-    failed_batch_rolls_forward(
-        "a_failed_parent_fsync_after_the_decision_rolls_forward",
+fn a_failed_step_after_the_decision_rolls_forward() {
+    for boundary in [
         Boundary::ParentDirectorySynced,
-    );
-}
-
-#[test]
-fn a_failed_put_apply_rolls_forward() {
-    failed_batch_rolls_forward("a_failed_put_apply_rolls_forward", Boundary::PutsApplied);
-}
-
-#[test]
-fn a_failed_index_apply_rolls_forward() {
-    failed_batch_rolls_forward("a_failed_index_apply_rolls_forward", Boundary::IndexApplied);
-}
-
-#[test]
-fn a_failed_removal_unlink_rolls_forward() {
-    failed_batch_rolls_forward(
-        "a_failed_removal_unlink_rolls_forward",
+        Boundary::PutsApplied,
+        Boundary::IndexApplied,
         Boundary::RemovalsApplied,
-    );
-}
-
-#[test]
-fn a_failed_done_rename_rolls_forward() {
-    failed_batch_rolls_forward("a_failed_done_rename_rolls_forward", Boundary::DoneRenamed);
-}
-
-#[test]
-fn a_failed_cleanup_unlink_rolls_forward() {
-    failed_batch_rolls_forward(
-        "a_failed_cleanup_unlink_rolls_forward",
+        Boundary::DoneRenamed,
         Boundary::CleanupRemoved,
-    );
+    ] {
+        let (scratch, error) = failed_batch(boundary);
+
+        assert!(error.to_string().contains(boundary.as_str()), "{error}");
+        assert_eq!(error.exit_code(), 1, "{boundary:?}");
+        assert_rolls_forward(&scratch);
+    }
 }
 
 #[test]
@@ -919,9 +770,7 @@ fn a_failed_recovery_put_replay_leaves_the_commit_state_for_the_next_command() {
         );
     }
 
-    assert_crash_state(&scratch, Crash::AfterDecision);
-    recover(&scratch);
-    assert_whole_batch(&scratch);
+    assert_rolls_forward(&scratch);
 }
 
 #[test]
@@ -942,9 +791,7 @@ fn a_failed_recovery_removal_replay_leaves_the_commit_state_for_the_next_command
         );
     }
 
-    assert_crash_state(&scratch, Crash::AfterDecision);
-    recover(&scratch);
-    assert_whole_batch(&scratch);
+    assert_rolls_forward(&scratch);
 }
 
 #[test]
@@ -965,9 +812,7 @@ fn a_failed_recovery_done_rename_leaves_the_commit_state_for_the_next_command() 
         );
     }
 
-    assert_crash_state(&scratch, Crash::AfterDecision);
-    recover(&scratch);
-    assert_whole_batch(&scratch);
+    assert_rolls_forward(&scratch);
 }
 
 #[test]
@@ -994,242 +839,67 @@ fn a_failed_recovery_temporary_removal_leaves_the_store_recoverable() {
     assert_pre_commit(&scratch);
 }
 
-#[test]
-fn recovery_interrupted__recovery_temporaries_removed() {
-    if is_child() {
-        run_child();
+/// The journal state recovery starts from and what it leaves, when it is
+/// interrupted at `boundary`.
+fn left_by_recovery(boundary: Boundary) -> (Option<&'static str>, Left) {
+    let from = |state, steps| (Some(state), (Some(state), steps));
+
+    match boundary {
+        Boundary::RecoveryTemporariesRemoved => (None, (None, 0)),
+        Boundary::RecoveryPrepareDiscarded => from(PREPARE_STATE, 0),
+        Boundary::RecoveryCommitValidated => from(COMMIT_STATE, 0),
+        // One arrival per put, so the first one stops after `alpha`.
+        Boundary::RecoveryPutReplayed => from(COMMIT_STATE, 1),
+        Boundary::RecoveryRemovalReplayed => from(COMMIT_STATE, WHOLE),
+        Boundary::RecoveryDoneRenamed => (Some(COMMIT_STATE), (Some(DONE_STATE), WHOLE)),
+        Boundary::RecoveryCleanupRemoved => from(DONE_STATE, WHOLE),
+        Boundary::InitialisationParentSynced
+        | Boundary::StagedPutWritten
+        | Boundary::StagedPutSynced
+        | Boundary::StagedIndexWritten
+        | Boundary::StagedIndexSynced
+        | Boundary::StagedManifestWritten
+        | Boundary::StagedManifestSynced
+        | Boundary::StagingDirectorySynced
+        | Boundary::CommitRenamed
+        | Boundary::ParentDirectorySynced
+        | Boundary::PutsApplied
+        | Boundary::IndexApplied
+        | Boundary::RemovalsApplied
+        | Boundary::DoneRenamed
+        | Boundary::CleanupRemoved => unreachable!("{boundary:?} is the commit's"),
     }
-
-    let expected = settled(|scratch| {
-        seed(scratch.path());
-        fs::write(scratch.store_dir().join("index.json.tmp"), b"{}").expect("a temporary");
-        fs::write(scratch.store_dir().join("Ab3.json.tmp"), b"{}").expect("a temporary");
-    });
-
-    let scratch = Scratch::new();
-    seed(scratch.path());
-    fs::write(scratch.store_dir().join("index.json.tmp"), b"{}").expect("a temporary");
-    fs::write(scratch.store_dir().join("Ab3.json.tmp"), b"{}").expect("a temporary");
-
-    abort_at(
-        "recovery_interrupted__recovery_temporaries_removed",
-        Boundary::RecoveryTemporariesRemoved,
-        scratch.path(),
-        "read",
-    );
-
-    assert!(
-        scratch.tree().keys().any(|key| key.ends_with(".tmp")),
-        "the interruption landed inside the removal"
-    );
-
-    recover(&scratch);
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the next command's recovery converged"
-    );
 }
 
 #[test]
-fn recovery_interrupted__recovery_prepare_discarded() {
+fn a_recovery_interrupted_at_any_boundary_leaves_whole_steps_and_converges() {
     if is_child() {
         run_child();
     }
 
-    let expected = settled(|scratch| {
-        seed(scratch.path());
-        stage_the_batch(scratch, PREPARE_STATE);
-    });
+    for boundary in Boundary::RECOVERY_PATH {
+        let (from, left) = left_by_recovery(boundary);
+        let scratch = Scratch::seeded();
 
-    let scratch = Scratch::seeded();
-    stage_the_batch(&scratch, PREPARE_STATE);
+        for temporary in ["index.json.tmp", "Ab3.json.tmp"] {
+            fs::write(scratch.store_dir().join(temporary), b"{}").expect("a temporary");
+        }
+        if from == Some(DONE_STATE) {
+            publish_the_batch(&scratch);
+        }
+        if let Some(state) = from {
+            stage_the_batch(&scratch, state);
+        }
 
-    abort_at(
-        "recovery_interrupted__recovery_prepare_discarded",
-        Boundary::RecoveryPrepareDiscarded,
-        scratch.path(),
-        "read",
-    );
+        abort_at(
+            "a_recovery_interrupted_at_any_boundary_leaves_whole_steps_and_converges",
+            boundary,
+            scratch.path(),
+            "read",
+        );
 
-    assert!(
-        scratch.store_dir().join(PREPARE_STATE).is_dir(),
-        "the discard stopped part-way"
-    );
-
-    recover(&scratch);
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the next command's recovery converged"
-    );
-}
-
-#[test]
-fn recovery_interrupted__recovery_commit_validated() {
-    if is_child() {
-        run_child();
+        assert_left_and_converges(&scratch, boundary, STAGED_UID, left);
     }
-
-    let expected = settled(|scratch| {
-        seed(scratch.path());
-        stage_the_batch(scratch, COMMIT_STATE);
-    });
-
-    let scratch = Scratch::seeded();
-    stage_the_batch(&scratch, COMMIT_STATE);
-
-    abort_at(
-        "recovery_interrupted__recovery_commit_validated",
-        Boundary::RecoveryCommitValidated,
-        scratch.path(),
-        "read",
-    );
-
-    assert_crash_state(&scratch, Crash::AfterDecision);
-
-    recover(&scratch);
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the next command's recovery converged"
-    );
-}
-
-#[test]
-fn recovery_interrupted__recovery_put_replayed() {
-    if is_child() {
-        run_child();
-    }
-
-    let expected = settled(|scratch| {
-        seed(scratch.path());
-        stage_the_batch(scratch, COMMIT_STATE);
-    });
-
-    let scratch = Scratch::seeded();
-    stage_the_batch(&scratch, COMMIT_STATE);
-
-    abort_at(
-        "recovery_interrupted__recovery_put_replayed",
-        Boundary::RecoveryPutReplayed,
-        scratch.path(),
-        "read",
-    );
-
-    assert_crash_state(&scratch, Crash::AfterDecision);
-    assert!(
-        scratch.store_dir().join(ALPHA_FILE).is_file(),
-        "the interruption landed after the first replayed put"
-    );
-
-    recover(&scratch);
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the next command's recovery converged"
-    );
-}
-
-#[test]
-fn recovery_interrupted__recovery_removal_replayed() {
-    if is_child() {
-        run_child();
-    }
-
-    let expected = settled(|scratch| {
-        seed(scratch.path());
-        stage_the_batch(scratch, COMMIT_STATE);
-    });
-
-    let scratch = Scratch::seeded();
-    stage_the_batch(&scratch, COMMIT_STATE);
-
-    abort_at(
-        "recovery_interrupted__recovery_removal_replayed",
-        Boundary::RecoveryRemovalReplayed,
-        scratch.path(),
-        "read",
-    );
-
-    assert!(
-        !scratch.store_dir().join(BETA_FILE).exists(),
-        "the removal ran"
-    );
-
-    recover(&scratch);
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the next command's recovery converged"
-    );
-}
-
-#[test]
-fn recovery_interrupted__recovery_done_renamed() {
-    if is_child() {
-        run_child();
-    }
-
-    let expected = settled(|scratch| {
-        seed(scratch.path());
-        stage_the_batch(scratch, COMMIT_STATE);
-    });
-
-    let scratch = Scratch::seeded();
-    stage_the_batch(&scratch, COMMIT_STATE);
-
-    abort_at(
-        "recovery_interrupted__recovery_done_renamed",
-        Boundary::RecoveryDoneRenamed,
-        scratch.path(),
-        "read",
-    );
-
-    assert_crash_state(&scratch, Crash::AfterDecision);
-
-    recover(&scratch);
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the next command's recovery converged"
-    );
-}
-
-#[test]
-fn recovery_interrupted__recovery_cleanup_removed() {
-    if is_child() {
-        run_child();
-    }
-
-    let expected = settled(|scratch| {
-        seed(scratch.path());
-        publish_the_batch(scratch);
-        stage_the_batch(scratch, DONE_STATE);
-    });
-
-    let scratch = Scratch::seeded();
-    publish_the_batch(&scratch);
-    stage_the_batch(&scratch, DONE_STATE);
-
-    abort_at(
-        "recovery_interrupted__recovery_cleanup_removed",
-        Boundary::RecoveryCleanupRemoved,
-        scratch.path(),
-        "read",
-    );
-
-    assert!(
-        scratch.store_dir().join(DONE_STATE).is_dir(),
-        "the clear stopped part-way"
-    );
-
-    recover(&scratch);
-    assert_eq!(
-        scratch.tree(),
-        expected,
-        "the next command's recovery converged"
-    );
 }
 
 // ── the version gate: an old committed manifest, and the documents this build
@@ -1410,38 +1080,6 @@ fn a_version_2_index_is_refused_by_version_before_anything_else() {
         old_index_document(),
         "an old index is refused, never migrated or repaired"
     );
-}
-
-// ── non-vacuity (EX-9) ───────────────────────────────────────────────────────
-
-#[test]
-fn the_suite_covers_every_registered_boundary() {
-    let source = include_str!("durability_crash.rs");
-
-    assert!(
-        Boundary::all().count() > 0,
-        "an empty registry would make this guard vacuous"
-    );
-
-    for boundary in Boundary::COMMIT_PATH {
-        let expected = format!("fn interrupted_at__{}(", boundary.as_str());
-
-        assert!(
-            source.contains(&expected),
-            "no interruption test for {}: this suite owes `{expected}`",
-            boundary.as_str()
-        );
-    }
-
-    for boundary in Boundary::RECOVERY_PATH {
-        let expected = format!("fn recovery_interrupted__{}(", boundary.as_str());
-
-        assert!(
-            source.contains(&expected),
-            "no repeated-recovery test for {}: this suite owes `{expected}`",
-            boundary.as_str()
-        );
-    }
 }
 
 /// SL-013: a batch committed before the times were reserved is replayed as

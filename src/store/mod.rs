@@ -663,7 +663,7 @@ pub const JOURNAL_STATES: [&str; 3] = ["journal.prepare", "journal.commit", "jou
 
 #[cfg(feature = "fault-injection")]
 pub mod fault;
-pub mod fs;
+pub(crate) mod fs;
 pub mod index;
 pub mod journal;
 

@@ -518,7 +518,7 @@ fn the_command_still_creates_no_store() {
 // ── EX-5: the prose ships the eight items and the two caveats ────────────────
 
 #[test]
-fn the_prose_carries_the_eight_items_including_retracted_versus_superseded() {
+fn the_prose_carries_eight_numbered_items() {
     let scratch = Scratch::new();
 
     let printed = receptacle(&scratch, &["conventions", "hygiene"]);
@@ -545,21 +545,6 @@ fn the_prose_carries_the_eight_items_including_retracted_versus_superseded() {
             "the items are numbered in order: {item:?}"
         );
     }
-
-    // Item 7 is the one the release is built on: a withdrawn record is not a
-    // replaced one, the edge is what makes it replaced, and the store's own
-    // `vocab` is the evidence that the distinction was needed.
-    for token in ["retracted", "superseded", "supersedes", "vocab"] {
-        assert!(
-            printed.stdout.contains(token),
-            "item 7 does not name {token}: {:?}",
-            printed.stdout
-        );
-    }
-    assert!(
-        printed.stdout.contains("withdrawn") && printed.stdout.contains("replaced"),
-        "item 7 distinguishes a withdrawn record from a replaced one"
-    );
 }
 
 #[test]

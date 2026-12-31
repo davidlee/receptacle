@@ -427,7 +427,7 @@ fn apply(directory: &Path, staged: &Staged) -> Result<(), StoreError> {
             Boundary::PutsApplied
         };
 
-        publish(directory, basename, bytes, at)?;
+        durable::publish(directory, basename, bytes, at)?;
     }
 
     for basename in staged.manifest.removes() {
@@ -435,16 +435,6 @@ fn apply(directory: &Path, staged: &Staged) -> Result<(), StoreError> {
     }
 
     durable::sync_directory(directory, Boundary::RemovalsApplied)
-}
-
-/// Publish `bytes` as `basename`: write its temporary, fsync it, rename it over
-/// the target. The directory fsync is the caller's, once per phase.
-fn publish(directory: &Path, basename: &str, bytes: &[u8], at: Boundary) -> Result<(), StoreError> {
-    let temporary = directory.join(durable::temporary_name(basename));
-
-    durable::write_file(&temporary, bytes, at)?;
-    durable::sync_file(&temporary, at)?;
-    durable::rename(&temporary, &directory.join(basename), at)
 }
 
 /// Move the decided state to `done`, make that name durable, then clear it — in
@@ -619,25 +609,19 @@ fn replay_commit(directory: &Path) -> Result<(), StoreError> {
     manifest.validate()?;
     validate_staged(&state, &manifest)?;
 
-    #[cfg(feature = "fault-injection")]
-    {
-        crate::store::fault::checkpoint(Boundary::RecoveryCommitValidated).map_err(|source| {
-            failure(Boundary::RecoveryCommitValidated.as_str(), &state, source)
-        })?;
-        crate::store::fault::arrive(Boundary::RecoveryCommitValidated);
-    }
+    durable::step(Boundary::RecoveryCommitValidated, &state, || Ok(()))?;
 
     for basename in manifest.puts() {
         let bytes = read_staged(&state.join(basename))?;
 
-        publish(directory, basename, &bytes, Boundary::RecoveryPutReplayed)?;
+        durable::publish(directory, basename, &bytes, Boundary::RecoveryPutReplayed)?;
     }
 
     for basename in manifest.removes() {
         remove_if_present(directory, basename, Boundary::RecoveryRemovalReplayed)?;
     }
 
-    durable::sync_directory(directory, Boundary::RecoveryDoneRenamed)?;
+    durable::sync_directory(directory, Boundary::RecoveryRemovalReplayed)?;
     durable::rename(
         &state,
         &directory.join(DONE_STATE),

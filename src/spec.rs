@@ -410,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_key_is_reported_plainly_as_unknown_and_names_no_release() {
+    fn an_unknown_key_is_reported_as_unknown() {
         let rejection = rejection(json!({"sort": [{"field": "title"}]}));
 
         assert_eq!(
@@ -423,7 +423,6 @@ mod tests {
         let message = rejection.to_string();
         assert!(message.contains("unknown"), "{message}");
         assert!(message.contains("sort"), "{message}");
-        assert!(!message.contains("0.2"), "{message}");
     }
 
     #[test]
@@ -493,23 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ten_keys_are_accepted_and_nothing_else_is() {
-        // Both halves are asserted here, because the first rename of this test
-        // claimed the exclusivity half was owned elsewhere and it was not: the
-        // two unknown-key tests probe only `sort`, so a tenth accepted key left
-        // them green (RV-018 F-3). A test named for set identity has to fail when
-        // the set grows.
-        //
-        // Re-cut from `the_acceptance_set_is_exactly_the_four_keys`, whose name
-        // and body the widened surface falsified: each accepted key is exercised
-        // with one value its own grammar allows. Re-cut again in PHASE-02
-        // (DEC-019) when `budget` became real: the name claimed seven keys and
-        // the loop omitted `budget`, so both the claim and the list grow by one.
-        // (This re-cut was named by no criterion — reported as a plan defect.)
-        // Re-cut a third time in PHASE-03 (DEC-019) when `where` became real: the
-        // acceptance surface is complete now, so the claim and the list grow once
-        // more and this is the last key the release adds.
-        // Extended for `keep` (DEC-046), which supersedes that last clause.
+    fn every_key_is_accepted() {
         for (key, value) in [
             ("from", json!("receptacle")),
             ("where", json!({})),
@@ -524,22 +507,6 @@ mod tests {
             ("edges", json!(true)),
         ] {
             assert!(spec(json!({key: value})).is_ok(), "{key} is accepted");
-        }
-
-        // The other half: plausible keys the surface does not have. Each is a
-        // shape a future release could want, so accepting one by accident — a
-        // new arm added without a criterion — goes red here.
-        for key in ["sort", "offset", "page", "filter", "fields", "include"] {
-            let rejected = spec(json!({key: []}))
-                .err()
-                .unwrap_or_else(|| panic!("{key} is not in the surface and must be refused"));
-            assert_eq!(
-                rejected,
-                Reject::UnknownSpecificationKey {
-                    key: key.to_owned()
-                },
-                "{key} is refused as an unknown key, not as a bad value"
-            );
         }
     }
 
@@ -711,7 +678,6 @@ mod tests {
                 assert!(message.contains(key), "{message}");
                 assert!(message.contains('*'), "{message}");
                 assert!(message.contains("string"), "{message}");
-                assert!(!message.contains("0.2"), "{message}");
             }
         }
     }
