@@ -174,16 +174,19 @@ Surveying a store
   receptacle census lists the names a store uses, with counts. Run it before querying a
   store you did not write, because a query does not refuse a misspelled type,
   field or relation. It takes no arguments and answers {\"entities\": N,
-  \"types\": [...], \"relations\": [...], \"dangling\": [...], \"values\": {...}}.
+  \"types\": [...], \"relations\": {...}, \"dangling\": [...], \"values\": {...}}.
   \"types\" gives each type's count and, under \"fields\", how many of its entities
   carry each field. rec_id, rec_created and rec_updated are left out.
-  \"relations\" counts references by source type, field and target type.
+  \"relations\" counts references by field, then source type, then target type:
+  {\"answers\": {\"answer\": {\"question\": 7}}} is 7 references from answers to
+  questions, in the field answers.
   \"dangling\" counts the references whose target is not stored, by source type
   and field; they are not in \"relations\".
   \"values\" counts the values of a field that holds a small vocabulary, such as
   status, over all types.
-  A null type stands for entities whose type is absent or not a string. The
-  lists run from the largest count down.
+  A null type stands for entities whose type is absent or not a string; as a
+  key under \"relations\" it is \"null\", which a type of that name would share.
+  The lists run from the largest count down.
   Names are complete: a type, field or relation that is not listed is not used.
   Values are not: a value holding a space is never listed, and a field appears
   only when its one-word values are used at least twice each on average. To

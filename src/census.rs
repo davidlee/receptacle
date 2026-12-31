@@ -22,8 +22,10 @@ const TYPE: &str = "type";
 /// id is never read for a type.
 type Type<'a> = Option<&'a str>;
 
-/// A reference to a stored entity, as its source type, field and target type.
-type Relation<'a> = (Type<'a>, &'a str, Type<'a>);
+/// References to stored entities, by field, then source type, then target type. They
+/// nest because a store uses few fields between many types, and a row per relation
+/// would repeat each name.
+type Relations<'a> = BTreeMap<&'a str, BTreeMap<&'a str, Counts<&'a str>>>;
 
 /// A reference to nothing stored, as its source type and field.
 type Dangling<'a> = (Type<'a>, &'a str);
@@ -38,11 +40,7 @@ pub fn census(store: &Entities) -> Value {
     json!({
         "entities": store.len(),
         "types": types(store),
-        "relations": largest_first(relations, |count| *count)
-            .map(|((source, field, target), count)| {
-                json!({"source": source, "field": field, "target": target, "count": count})
-            })
-            .collect::<Value>(),
+        "relations": relations,
         "dangling": largest_first(dangling, |count| *count)
             .map(|((source, field), count)| {
                 json!({"source": source, "field": field, "count": count})
@@ -71,8 +69,8 @@ fn types(store: &Entities) -> Value {
 }
 
 /// Every reference occurrence, counted by whether its target is stored.
-fn references(store: &Entities) -> (Counts<Relation<'_>>, Counts<Dangling<'_>>) {
-    let mut relations = Counts::new();
+fn references(store: &Entities) -> (Relations<'_>, Counts<Dangling<'_>>) {
+    let mut relations = Relations::new();
     let mut dangling = Counts::new();
 
     for entity in store.values() {
@@ -81,7 +79,11 @@ fn references(store: &Entities) -> (Counts<Relation<'_>>, Counts<Dangling<'_>>) 
         for (field, target) in scan_refs(entity) {
             let count = match store.get(target) {
                 Some(target) => relations
-                    .entry((source, field, type_of(target)))
+                    .entry(field)
+                    .or_default()
+                    .entry(type_key(source))
+                    .or_default()
+                    .entry(type_key(type_of(target)))
                     .or_default(),
                 None => dangling.entry((source, field)).or_default(),
             };
@@ -114,6 +116,11 @@ fn values(store: &Entities) -> BTreeMap<&str, Counts<&str>> {
 
 fn type_of(entity: &Value) -> Type<'_> {
     entity.get(TYPE).and_then(Value::as_str)
+}
+
+/// `type` as a JSON key, which cannot be null. A type named "null" shares the key.
+fn type_key(r#type: Type<'_>) -> &str {
+    r#type.unwrap_or("null")
 }
 
 /// An entity's top-level fields but its id and the times receptacle records.

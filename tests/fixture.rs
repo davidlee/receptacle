@@ -1303,11 +1303,17 @@ fn the_census_reports_the_fixtures_vocabulary() {
 
     assert_eq!(census["entities"], 66);
     assert_eq!(census["types"].as_array().map(Vec::len), Some(15));
-    assert_eq!(census["relations"].as_array().map(Vec::len), Some(57));
-    assert_eq!(
-        census["relations"][0],
-        json!({"source": "finding", "field": "part-of", "target": "cluster", "count": 20})
-    );
+
+    let relations = census["relations"].as_object().expect("an object");
+    let counts: Vec<u64> = relations
+        .values()
+        .flat_map(|sources| sources.as_object().expect("sources").values())
+        .flat_map(|targets| targets.as_object().expect("targets").values())
+        .map(|count| count.as_u64().expect("a count"))
+        .collect();
+    assert_eq!(counts.len(), 57);
+    assert_eq!(counts.iter().max(), Some(&20));
+    assert_eq!(census["relations"]["part-of"]["finding"]["cluster"], 20);
     assert_eq!(census["dangling"], json!([]));
     assert_eq!(
         census["values"],

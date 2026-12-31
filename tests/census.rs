@@ -61,16 +61,24 @@ fn an_absent_type_and_one_that_is_not_a_string_count_under_null() {
     );
     assert_eq!(
         reply["relations"],
-        json!([
-            {"source": null, "field": "about", "target": null, "count": 1},
-            {"source": null, "field": "about", "target": "note", "count": 1},
-            {"source": "note", "field": "about", "target": null, "count": 1},
-        ])
+        json!({"about": {"note": {"null": 1}, "null": {"note": 1, "null": 1}}})
     );
     assert_eq!(
         reply["dangling"],
         json!([{"source": null, "field": "cites", "count": 1}])
     );
+}
+
+/// A JSON key cannot be null, so under `relations` the two share a key.
+#[test]
+fn a_type_named_null_adds_to_the_untyped_relations() {
+    let reply = census(json!([
+        {"rec_id": "a", "about": {"rec_id": "b"}},
+        {"rec_id": "b", "type": "null", "about": {"rec_id": "a"}},
+    ]));
+
+    assert_eq!(reply["relations"], json!({"about": {"null": {"null": 2}}}));
+    assert_eq!(reply["types"].as_array().map(Vec::len), Some(2));
 }
 
 #[test]
@@ -88,10 +96,10 @@ fn every_reference_counts_under_the_top_level_field_that_holds_it() {
 
     assert_eq!(
         reply["relations"],
-        json!([
-            {"source": "answer", "field": "answers", "target": "question", "count": 3},
-            {"source": "answer", "field": "evidence", "target": "question", "count": 1},
-        ])
+        json!({
+            "answers": {"answer": {"question": 3}},
+            "evidence": {"answer": {"question": 1}},
+        })
     );
     assert_eq!(reply["dangling"], json!([]));
 }
@@ -105,7 +113,7 @@ fn a_reference_to_nothing_stored_is_dangling_and_not_a_relation() {
 
     assert_eq!(
         reply["relations"],
-        json!([{"source": "finding", "field": "about", "target": "finding", "count": 1}])
+        json!({"about": {"finding": {"finding": 1}}})
     );
     assert_eq!(
         reply["dangling"],
@@ -196,7 +204,7 @@ fn an_empty_store_answers_zeros_and_empty_members() {
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert_eq!(
         ran.stdout,
-        "{\"dangling\":[],\"entities\":0,\"relations\":[],\"types\":[],\"values\":{}}\n"
+        "{\"dangling\":[],\"entities\":0,\"relations\":{},\"types\":[],\"values\":{}}\n"
     );
 }
 

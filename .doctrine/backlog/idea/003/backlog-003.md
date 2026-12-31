@@ -60,6 +60,8 @@ listing by `type` can.
 
 ## Agreed design, 2026-12-31 (DEC-060), to be built without a slice
 
+The shape of `relations` below was replaced the same day: see *Amended* at the end.
+
 This section stands in for the plan. It settles the open questions above.
 
 `receptacle census` takes no arguments and prints one JSON object:
@@ -134,3 +136,20 @@ a Markdown or listing form. Add one when use shows the need.
 - The existing tests that changed are pins only: the guide's list of sections, the commands
   it names, the verbs in `--help`, and the `$not` warning, which now also has to name the
   census.
+
+## Amended 2026-12-31: `relations` nests
+
+David agreed ("yes") after the first census of metanoia (210 entities) came to 10 KB, 77%
+of it `relations`: 114 rows over only 6 fields, each repeating four keys.
+
+```json
+{"relations":{"answers":{"answer":{"question":7}}}}
+```
+
+- The order is field, source type, target type, then the count. Every count is kept, and
+  the metanoia reply falls to 4237 bytes.
+- Relations are in key order, so the largest no longer comes first.
+- A JSON key cannot be null, so an untyped entity is `"null"` here. A type named "null"
+  shares the key, and their counts add.
+- `types` and `dangling` stay lists, in the order set above.
+- A flag for a shorter reply was not added: an agent new to a store would not know to ask.

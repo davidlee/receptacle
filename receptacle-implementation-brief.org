@@ -117,16 +117,16 @@ Get performs ordered retrieval, no traversal or default query limit. Deduplicate
 #+begin_src json
 {"entities":66,
  "types":[{"type":"question","count":14,"fields":{"about":6,"body":14,"status":14}}],
- "relations":[{"source":"answer","field":"answers","target":"question","count":7}],
+ "relations":{"answers":{"answer":{"question":7}}},
  "dangling":[{"source":"finding","field":"about","count":1}],
  "values":{"status":{"answered":6,"open":8,"settled":8}}}
 #+end_src
 
 - A =type= that is absent or not a string counts under null, as a source and as a target. Nothing is inferred from IDs.
 - =fields= counts the entities of a type carrying each top-level field, a present null included, without =rec_id=, =rec_created= and =rec_updated=.
-- =relations= counts reference occurrences under the top-level field that holds them. =dangling= holds those whose target is not stored, which are not in =relations=.
+- =relations= counts reference occurrences by the top-level field that holds them, then source type, then target type. A null type is the key "null" there, shared with a type of that name. =dangling= holds those whose target is not stored, which are not in =relations=.
 - =values= is per field over the whole store. A value is a nonempty string without whitespace, either the field itself or an item of its array. A field is listed, with every such value, when their uses are at least twice the number of different ones. =type=, =rec_id= and the two times are left out.
-- The three lists run by descending count, then by name.
+- =types= and =dangling= run by descending count, then by name.
 - The guide says that names are complete and values are not.
 
 * Query contract

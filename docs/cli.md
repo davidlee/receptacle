@@ -292,20 +292,21 @@ did not write, because a query does not refuse a misspelled type, field or relat
 $ receptacle declare -c '[{"rec_id":"q-cap","type":"question","status":"open"},{"rec_id":"q-sort","type":"question","status":"open"},{"rec_id":"a-cap","type":"answer","status":"draft","answers":[{"rec_id":"q-cap"},{"rec_id":"q-sort"}]},{"rec_id":"a-tie","type":"answer","status":"draft","answers":{"rec_id":"q-tie"}}]'
 {"counts":{"created":4,"unchanged":0,"updated":0},"generated":[],"missing":["q-tie"]}
 $ receptacle census
-{"dangling":[{"count":1,"field":"answers","source":"answer"}],"entities":4,"relations":[{"count":2,"field":"answers","source":"answer","target":"question"}],"types":[{"count":2,"fields":{"answers":2,"status":2,"type":2},"type":"answer"},{"count":2,"fields":{"status":2,"type":2},"type":"question"}],"values":{"status":{"draft":2,"open":2}}}
+{"dangling":[{"count":1,"field":"answers","source":"answer"}],"entities":4,"relations":{"answers":{"answer":{"question":2}}},"types":[{"count":2,"fields":{"answers":2,"status":2,"type":2},"type":"answer"},{"count":2,"fields":{"status":2,"type":2},"type":"question"}],"values":{"status":{"draft":2,"open":2}}}
 ```
 
 | member | what it holds |
 | --- | --- |
 | `entities` | how many entities the store holds |
 | `types` | each type's count, and under `fields` how many of its entities carry each top-level field |
-| `relations` | references by source type, field and target type; an answer to two questions counts as 2 |
+| `relations` | references by field, then source type, then target type; an answer to two questions counts as 2 |
 | `dangling` | references whose target is not stored, by source type and field; they are not in `relations` |
 | `values` | for a field that holds a small vocabulary, each value and how often it is used, over all types |
 
-- It takes no arguments and always reads the whole store. The three lists run from the
-  largest count down, then by name.
-- A `null` type stands for entities whose `type` is absent or not a string. Nothing is
+- It takes no arguments and always reads the whole store. `types` and `dangling`
+  run from the largest count down, then by name.
+- A `null` type stands for entities whose `type` is absent or not a string. As a key
+  under `relations` it is `"null"`, which a type of that name would share. Nothing is
   inferred from an id.
 - `rec_id`, `rec_created` and `rec_updated` are left out of `fields` and `values`, and
   `type` is left out of `values`.
