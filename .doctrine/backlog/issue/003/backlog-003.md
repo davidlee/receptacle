@@ -93,3 +93,49 @@ What this item owes, and all it owes: the verb's contract — its name, whether 
 a count, and what its response looks like beside the existing envelopes. It is a
 separate change from the identity rename (ADR-001 / SL-004) and is not sequenced
 behind it.
+
+## Agreed design, 2026-12-31 (DEC-061), to be built without a slice
+
+This section stands in for the plan. It settles what the direction above left open: the
+name, the count and the reply. Examples earlier in this item spell identity `id`; it has
+been `rec_id` since ADR-001.
+
+```console
+$ receptacle mint 3
+{"generated":["5SRULQst","iLYEcEot","p0Wq8zRk"]}
+```
+
+### Rules
+
+- `receptacle mint [COUNT]`, one optional whole number, default 1.
+- Zero, or anything that is not a whole number, is refused with exit 2 and prints nothing
+  on stdout.
+- The reply is one line of JSON with one member, `generated`. The ids in one reply differ.
+- An id has the shape `declare` generates, from the same source.
+- It neither needs nor reads a store, creates nothing and reserves nothing.
+
+### Not settled
+
+- **A largest count.** None was discussed, and without one a mistyped count could run for a
+  long time or exhaust memory. Suggested: refuse more than 1000 with exit 2. Ask David
+  before building it.
+
+### Where it lands
+
+- `src/cli.rs`: the command, and `Generated`, the existing id source. `Occupied::generate`
+  in `src/id.rs` already draws distinct ids.
+- It is answered without a store, so it is an `Invocation` beside `Learn` and not a
+  `Request` (`execute` in `src/main.rs`).
+- `receptacle learn`, `docs/cli.md` and the brief. The guide shows the two calls, mint and
+  then one declaration that links the ids, and its sentence listing the commands that need
+  no store gains `mint`.
+
+### Done when
+
+- Tests cover the default, a count, distinct ids, their shape, each refusal, and that a
+  directory with no store stays without one.
+- A test mints ids and declares a graph with a cycle over them in one call, with `missing`
+  empty.
+- Existing tests pass unedited, except pins that list the commands, the guide's sections,
+  or the commands that need no store.
+- `just check` is clean and ISS-003 is resolved.

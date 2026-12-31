@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 61
+slug = "mint-hands-out-ids"
+title = "receptacle mint hands out ids and stores nothing, so a graph with generated ids is one write"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-31"
+updated = "2026-12-31"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "declare generates ids only for top-level objects. A graph whose entities take generated ids therefore needs two writes, one to learn the ids and one to link them (ISS-003)."
+choice = 'Add receptacle mint [COUNT], default 1, which answers {"generated":[...]} and exits 0. A count of zero, or anything that is not a whole number, is refused with exit 2. It neither needs nor reads a store, and reserves nothing.'
+alternatives = ["a placeholder bound by the reply", "a marker key that declares a nested object", "naming the command new", "checking the ids against a store"]
+rationale = "Two calls and one write, with no new reserved key in stored data. generated is the member declare already uses for ids it made up. new would suggest that an entity is created."
+consequences = ["an id could be taken between mint and declare and the declaration would then amend that entity - accepted because it is not expected to happen"]
+decided_by = "David"
+decided_on = "2026-12-31"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "ISS-003"
