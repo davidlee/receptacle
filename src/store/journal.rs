@@ -39,7 +39,7 @@ const PUTS_KEY: &str = "puts";
 const REMOVES_KEY: &str = "removes";
 
 /// The suffix of every entity file's basename (§4.1).
-const UID_SUFFIX: &str = ".json";
+const ENTITY_SUFFIX: &str = ".json";
 
 /// How many symbols a uid carries.
 ///
@@ -48,6 +48,10 @@ const UID_SUFFIX: &str = ".json";
 /// how far a collision has to be, and 21 symbols of [`HYPHEN_FREE`] put it past
 /// 10^37. The generated *shape* still differs from a public id only in length.
 const UID_LENGTH: usize = 21;
+
+/// The longest id that names its own file: `<id>.json.tmp` stays well under the
+/// 255 bytes a file system allows a name.
+const PLAIN_ID_LIMIT: usize = 100;
 
 /// The temporary suffix §4.1 reserves, whether or not the protocol generates the
 /// name.
@@ -188,17 +192,21 @@ impl Staged {
 
 /// Translate `write_set` against `snapshot` into the material the commit stages.
 ///
-/// An existing public id keeps the basename the index already maps it to, since
-/// uids are stable until deletion; a new one draws a free filesystem-safe uid
-/// (§3.4). Removals become the basenames the index maps them to, and the
-/// successor index is the old one with the puts overwritten and the removals
-/// deleted.
+/// An existing public id keeps the basename the index already maps it to, since a
+/// path is stable until its entity is deleted; a new one is given a free basename,
+/// its own id's where it can be (DEC-062). Removals become the basenames the index
+/// maps them to, and the successor index is the old one with the puts overwritten
+/// and the removals deleted.
 pub fn translate(
     directory: &Path,
     snapshot: &Snapshot,
     write_set: &WriteSet,
 ) -> Result<Staged, StoreError> {
-    let mut taken: BTreeSet<String> = snapshot.index().basenames().map(str::to_owned).collect();
+    let mut taken: BTreeSet<String> = names(directory)?.into_iter().collect();
+
+    taken.extend(snapshot.index().basenames().map(str::to_owned));
+    taken.extend([INDEX_BASENAME, MANIFEST_BASENAME].map(str::to_owned));
+
     let removed: BTreeSet<&Id> = write_set.remove.iter().collect();
     let mut files = Vec::new();
     let mut objects = Vec::new();
@@ -213,7 +221,7 @@ pub fn translate(
 
         let basename = match snapshot.index().basename(&id) {
             Some(mapped) => mapped.to_owned(),
-            None => fresh_basename(directory, &taken)?,
+            None => new_basename(directory, &taken, &id)?,
         };
 
         taken.insert(basename.clone());
@@ -263,10 +271,54 @@ fn entity_id(entity: &Value) -> Result<Id, StoreError> {
         .ok_or_else(|| invalid("a put entity names no string `id`"))
 }
 
-/// A basename no mapping, no other staged file and no file in the store claims.
+/// The basename a new entity is filed under: its own id's when the id is plain and
+/// that name is free, and a uid's otherwise (DEC-062).
+fn new_basename(directory: &Path, taken: &BTreeSet<String>, id: &Id) -> Result<String, StoreError> {
+    if is_plain(id.as_str()) {
+        let basename = format!("{id}{ENTITY_SUFFIX}");
+
+        if is_free(directory, taken, &basename)? {
+            return Ok(basename);
+        }
+    }
+
+    fresh_basename(directory, taken)
+}
+
+/// Whether `id` is safe as the stem of a file name on any file system: no separator,
+/// nothing hidden, nothing a shell reads as an option, and short enough.
+fn is_plain(id: &str) -> bool {
+    id.len() <= PLAIN_ID_LIMIT
+        && id.starts_with(|first: char| first.is_ascii_alphanumeric() || first == '_')
+        && id
+            .chars()
+            .all(|symbol| symbol.is_ascii_alphanumeric() || "_-.".contains(symbol))
+}
+
+/// Whether no name in `taken` and no file in the store claims `basename`.
+///
+/// Names in `taken` are compared ignoring ASCII case on every platform, so a store
+/// copied to a file system that ignores case holds no two files that collide there.
+fn is_free(directory: &Path, taken: &BTreeSet<String>, basename: &str) -> Result<bool, StoreError> {
+    if taken.iter().any(|name| name.eq_ignore_ascii_case(basename)) {
+        return Ok(false);
+    }
+
+    match std::fs::symlink_metadata(directory.join(basename)) {
+        Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(true),
+        Ok(_) => Ok(false),
+        Err(source) => Err(failure("fresh_basename", directory, source)),
+    }
+}
+
+/// A generated basename no mapping, no other staged file and no file in the store
+/// claims.
 fn fresh_basename(directory: &Path, taken: &BTreeSet<String>) -> Result<String, StoreError> {
     fresh_basename_from(directory, taken, || {
-        format!("{}{UID_SUFFIX}", nanoid::nanoid!(UID_LENGTH, &HYPHEN_FREE))
+        format!(
+            "{}{ENTITY_SUFFIX}",
+            nanoid::nanoid!(UID_LENGTH, &HYPHEN_FREE)
+        )
     })
 }
 
@@ -285,14 +337,8 @@ fn fresh_basename_from(
     for _ in 0..MAX_CANDIDATES {
         let basename = candidate();
 
-        if taken.contains(&basename) {
-            continue;
-        }
-
-        match std::fs::symlink_metadata(directory.join(&basename)) {
-            Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(basename),
-            Ok(_) => continue,
-            Err(source) => return Err(failure("fresh_uid", directory, source)),
+        if is_free(directory, taken, &basename)? {
+            return Ok(basename);
         }
     }
 
@@ -1006,31 +1052,156 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_new_public_id_gets_a_free_filesystem_safe_uid() {
-        let scratch = Scratch::new();
-        let staged = translate(
-            &scratch.directory(),
-            &snapshot(),
-            &write_set(vec![json!({"rec_id": "gamma"})], &[]),
-        )
-        .expect("a consistent write set");
+    /// The basenames `ids` are given when one batch declares them into `scratch`.
+    fn names_given(scratch: &Scratch, snapshot: &Snapshot, ids: &[&str]) -> Vec<String> {
+        let entities = ids.iter().map(|id| json!({"rec_id": id})).collect();
+        let staged = translate(&scratch.directory(), snapshot, &write_set(entities, &[]))
+            .expect("a consistent write set");
+        let successor = Index::parse(&staged.files()[ids.len()].1).expect("a parseable index");
 
-        let basename = staged.manifest().puts()[0].clone();
-        assert!(basename.ends_with(".json"), "{basename}");
-        assert!(!basename.contains(['/', '\\']), "{basename}");
-        assert!(!scratch.directory().join(&basename).exists(), "{basename}");
+        ids.iter()
+            .zip(staged.manifest().puts())
+            .map(|(id, basename)| {
+                assert_eq!(successor.basename(&Id::new(*id)), Some(basename.as_str()));
 
-        let successor = Index::parse(&staged.files()[1].1).expect("a parseable index");
-        assert_eq!(
-            successor.basename(&Id::new("gamma")),
-            Some(basename.as_str())
-        );
-        assert_eq!(successor.basename(&Id::new("alpha")), Some("Ab3.json"));
+                basename.clone()
+            })
+            .collect()
     }
 
-    /// A uid is drawn for every written entity, never typed by anyone and never
-    /// shown outside diagnostics and `ls` — so it keeps the longer length that keeps
+    /// The basename a lone new `id` is given in a store of `alpha` and `beta`.
+    fn name_given(id: &str) -> String {
+        names_given(&Scratch::new(), &snapshot(), &[id]).remove(0)
+    }
+
+    fn assert_uid(basename: &str) {
+        let uid = basename.strip_suffix(ENTITY_SUFFIX).expect(basename);
+
+        assert_eq!(uid.len(), UID_LENGTH, "{basename}");
+        assert!(uid.chars().all(|c| HYPHEN_FREE.contains(&c)), "{basename}");
+    }
+
+    #[test]
+    fn a_new_entity_with_a_plain_id_is_filed_under_that_id() {
+        let longest = "a".repeat(100);
+
+        for id in [
+            "gamma",
+            "Q-7",
+            "_draft",
+            "0",
+            "v1.2.3",
+            "trailing.",
+            "lock",
+            "journal.commit",
+            "index.json",
+            "gamma.json.tmp",
+            &longest,
+        ] {
+            assert_eq!(name_given(id), format!("{id}.json"));
+        }
+    }
+
+    #[test]
+    fn a_new_entity_whose_id_is_not_plain_is_filed_under_a_uid() {
+        let too_long = "a".repeat(101);
+
+        for id in [
+            ".hidden",
+            "..",
+            "-dash",
+            "a/b",
+            "a\\b",
+            "a b",
+            "a:b",
+            "a\nb",
+            "a\0b",
+            "caf\u{e9}",
+            &too_long,
+        ] {
+            assert_uid(&name_given(id));
+        }
+    }
+
+    #[test]
+    fn an_id_whose_name_the_store_reserves_is_filed_under_a_uid() {
+        for id in ["index", "INDEX", "manifest", "Manifest"] {
+            assert_uid(&name_given(id));
+        }
+    }
+
+    #[test]
+    fn ids_that_differ_only_by_case_in_one_batch_get_names_that_do_not() {
+        let names = names_given(&Scratch::new(), &snapshot(), &["Gamma", "gamma"]);
+
+        assert_eq!(names[0], "Gamma.json");
+        assert_uid(&names[1]);
+    }
+
+    #[test]
+    fn a_name_the_index_maps_is_not_given_again_in_either_case() {
+        let scratch = Scratch::new();
+
+        for id in ["Ab3", "ab3"] {
+            assert_uid(&names_given(&scratch, &snapshot(), &[id])[0]);
+        }
+    }
+
+    #[test]
+    fn a_name_present_in_the_directory_is_not_given_in_either_case() {
+        let scratch = Scratch::new();
+        fs::write(scratch.directory().join("Stray.json"), b"{}").expect("a file in the way");
+
+        for id in ["Stray", "stray"] {
+            assert_uid(&names_given(&scratch, &snapshot(), &[id])[0]);
+        }
+    }
+
+    /// The life of one name: given, kept through an update, held against an id that
+    /// differs only by case, and free again once its entity is deleted.
+    #[test]
+    fn a_name_is_stable_until_its_entity_is_deleted() {
+        let scratch = Scratch::seeded();
+        let write = |puts: Vec<Value>, removes: &[&str]| {
+            commit(
+                &scratch.directory(),
+                &scratch.loaded(),
+                &write_set(puts, removes),
+            )
+            .expect("the batch commits");
+        };
+        let name_of = |id: &str| {
+            let snapshot = scratch.loaded();
+
+            snapshot.index().basename(&Id::new(id)).map(str::to_owned)
+        };
+
+        write(vec![json!({"rec_id": "gamma"})], &[]);
+        assert_eq!(name_of("gamma").as_deref(), Some("gamma.json"));
+
+        write(vec![json!({"rec_id": "Gamma"})], &[]);
+        let other = name_of("Gamma").expect("an indexed entity");
+        assert_uid(&other);
+
+        write(
+            vec![
+                json!({"rec_id": "alpha", "body": "changed"}),
+                json!({"rec_id": "gamma", "body": "changed"}),
+                json!({"rec_id": "Gamma", "body": "changed"}),
+            ],
+            &[],
+        );
+        assert_eq!(name_of("alpha").as_deref(), Some("Ab3.json"));
+        assert_eq!(name_of("gamma").as_deref(), Some("gamma.json"));
+        assert_eq!(name_of("Gamma"), Some(other));
+
+        write(Vec::new(), &["gamma"]);
+        write(vec![json!({"rec_id": "gamma"})], &[]);
+        assert_eq!(name_of("gamma").as_deref(), Some("gamma.json"));
+    }
+
+    /// A uid is drawn for an entity whose id cannot name its file, never typed by
+    /// anyone and never shown outside diagnostics and `ls` — so it keeps the longer length that keeps
     /// a collision out of reach, and drops only the hyphen, which costs nothing to
     /// drop and makes the two generated shapes look alike.
     ///
@@ -1046,8 +1217,12 @@ mod tests {
             let basename = fresh_basename(&scratch.directory(), &taken).expect("a free name");
 
             assert!(!basename.contains('-'), "{basename}");
-            assert_eq!(basename.len(), UID_LENGTH + UID_SUFFIX.len(), "{basename}");
-            assert!(basename.ends_with(UID_SUFFIX), "{basename}");
+            assert_eq!(
+                basename.len(),
+                UID_LENGTH + ENTITY_SUFFIX.len(),
+                "{basename}"
+            );
+            assert!(basename.ends_with(ENTITY_SUFFIX), "{basename}");
         }
     }
 

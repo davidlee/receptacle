@@ -1436,7 +1436,7 @@ mod store_tests {
         assert_eq!(
             snapshot.index().basename(&Id::new("alpha")),
             Some("Ab3.json"),
-            "an existing id keeps its uid"
+            "an existing id keeps its file name"
         );
         assert_eq!(
             scratch.listing(),
@@ -1485,9 +1485,9 @@ mod store_tests {
         let basename = snapshot
             .index()
             .basename(&Id::new("alpha"))
-            .expect("a fresh uid")
+            .expect("an indexed entity")
             .to_owned();
-        assert!(basename.ends_with(".json"), "{basename}");
+        assert_eq!(basename, "alpha.json");
 
         let mut expected = vec![
             basename,

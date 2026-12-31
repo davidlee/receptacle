@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Name a receptacle store's entity files after the entities they hold.
+
+usage: rename-entity-files [DIRECTORY]
+
+Renames the files in DIRECTORY/.receptacle (format 3) as receptacle now names a
+new entity's file: <rec_id>.json, when the id is plain and no file has that name.
+The default is the current directory. Any other file keeps its name, so a second
+run changes nothing. No entity changes.
+
+The renames are written as a committed batch, in the store's own journal, and
+receptacle applies it. If a batch frees a name, another follows. If this is
+interrupted, the next receptacle command there discards the batch or finishes it.
+
+Needs `receptacle` on PATH.
+"""
+
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+FORMAT_VERSION = 3
+INDEX = "index.json"
+MANIFEST = "manifest.json"
+# The rule `is_plain` holds in src/store/journal.rs.
+PLAIN_ID = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")
+
+
+class Refused(Exception):
+  pass
+
+
+def to_bytes(value):
+  text = json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True)
+  return (text + "\n").encode()
+
+
+def recover_and_check(directory):
+  """Have receptacle finish any committed batch, then load the whole store."""
+  try:
+    ran = subprocess.run(["receptacle", "-C", directory, "query", '{"limit":1}'],
+                         capture_output=True, text=True)
+  except FileNotFoundError:
+    raise Refused("receptacle is not on PATH") from None
+  if ran.returncode != 0:
+    raise Refused(f"receptacle does not accept the store: {ran.stderr.strip()}")
+
+
+def read_objects(store):
+  """The index's map from id to file name, once it explains every file."""
+  index = json.loads((store / INDEX).read_bytes())
+  if index["format_version"] != FORMAT_VERSION:
+    raise Refused(f"{store} has format_version {index['format_version']}; "
+                  f"this renames only {FORMAT_VERSION}")
+
+  objects = index["objects"]
+  unexplained = set(os.listdir(store)) ^ {"lock", INDEX, *objects.values()}
+  if unexplained:
+    raise Refused(f"{store} and its index disagree about: {', '.join(sorted(unexplained))}")
+  return objects
+
+
+def plan_renames(objects):
+  """The new file name of each id whose file can be named after it."""
+  taken = {name.lower() for name in (INDEX, MANIFEST, *objects.values())}
+  renames = {}
+  for rec_id in sorted(objects):
+    name = f"{rec_id}.json"
+    if PLAIN_ID.fullmatch(rec_id) and name.lower() not in taken:
+      taken.add(name.lower())
+      renames[rec_id] = name
+  return renames
+
+
+def sync(path):
+  descriptor = os.open(path, os.O_RDONLY)
+  try:
+    os.fsync(descriptor)
+  finally:
+    os.close(descriptor)
+
+
+def commit(store, objects, renames):
+  """Stage the renames and decide them, as docs/store-format.md describes."""
+  staged = {name: (store / objects[rec_id]).read_bytes() for rec_id, name in renames.items()}
+  staged[INDEX] = to_bytes({"format_version": FORMAT_VERSION, "objects": objects | renames})
+  manifest = {
+    "format_version": FORMAT_VERSION,
+    "puts": list(staged),
+    "removes": [objects[rec_id] for rec_id in renames],
+  }
+
+  prepare = store / "journal.prepare"
+  prepare.mkdir()
+  for name, contents in {**staged, MANIFEST: to_bytes(manifest)}.items():
+    (prepare / name).write_bytes(contents)
+    sync(prepare / name)
+  sync(prepare)
+  prepare.rename(store / "journal.commit")
+  sync(store)
+
+
+def rename_batch(directory):
+  """Rename every file that can be renamed now, and count them."""
+  store = directory / ".receptacle"
+
+  # receptacle holds this lock for every command, so nothing else reads or writes
+  # the store until the batch is decided.
+  with open(store / "lock", "rb") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    objects = read_objects(store)
+    renames = plan_renames(objects)
+    if renames:
+      commit(store, objects, renames)
+
+  recover_and_check(directory)
+  return len(renames)
+
+
+def rename(directory):
+  recover_and_check(directory)
+
+  # A batch can free a name that another entity's file held, so go on until none does.
+  total = 0
+  while renamed := rename_batch(directory):
+    total += renamed
+  print(f"{directory / '.receptacle'}: {total} entity files renamed")
+
+
+def main(arguments):
+  if any(argument in ("-h", "--help") for argument in arguments):
+    print(__doc__.strip())
+    return 0
+  if len(arguments) > 1 or any(argument.startswith("-") for argument in arguments):
+    print("usage: rename-entity-files [DIRECTORY]", file=sys.stderr)
+    return 2
+  try:
+    rename(Path(arguments[0] if arguments else "."))
+  except (Refused, OSError, ValueError, KeyError) as error:
+    print(f"rename-entity-files: {error}", file=sys.stderr)
+    return 1
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main(sys.argv[1:]))

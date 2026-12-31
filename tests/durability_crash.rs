@@ -496,15 +496,18 @@ fn interrupted_at__initialisation_parent_synced() {
         .expect("the next declare initialises and commits");
 
     let snapshot = scratch.store().load().expect("a healthy store");
-    let uid = snapshot
+    let basename = snapshot
         .index()
         .basename(&Id::new("gamma"))
         .expect("the first declaration's entity is indexed")
         .to_owned();
     let expected = BTreeMap::from([
         (LOCK_BASENAME.to_owned(), Vec::new()),
-        (INDEX_BASENAME.to_owned(), index_bytes(&[("gamma", &uid)])),
-        (uid, entity_bytes(&entity("gamma", "new"))),
+        (
+            INDEX_BASENAME.to_owned(),
+            index_bytes(&[("gamma", &basename)]),
+        ),
+        (basename, entity_bytes(&entity("gamma", "new"))),
     ]);
 
     assert_eq!(

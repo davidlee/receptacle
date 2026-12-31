@@ -22,7 +22,7 @@ A store is one directory, `.receptacle/`, beside the working directory:
 .receptacle/
   lock                  permanent lock inode; created once, never replaced
   index.json            committed index
-  <uid>.json            one file per entity, holding the complete entity
+  <name>.json           one file per entity, holding the complete entity
   journal.prepare/      transient: staged bytes, commitment unknown
   journal.commit/       transient: committed, not yet applied
   journal.done/         transient: applied, being cleared
@@ -65,7 +65,8 @@ store is an ordinary stored entity, a record of advice given.
 {
   "format_version": 3,
   "objects": {
-    "receptacle": "Ab3xKqMsmwQgzx6nfOhc2.json"
+    "a note": "Ab3xKqMsmwQgzx6nfOhc2.json",
+    "receptacle": "receptacle.json"
   }
 }
 ```
@@ -78,9 +79,34 @@ store is an ordinary stored entity, a record of advice given.
 - Ids are lexical (byte-wise) within `objects`, so the index's bytes never come
   from directory iteration order.
 
-An entity's basename is a generated internal uid plus `.json`. Internal uids are
-filesystem-safe, independent of public ids, and stable until the entity is
-deleted: an entity's public id never appears in a path.
+### How a basename is chosen
+
+A new entity's file is named after its public id, `<rec_id>.json`, if the id is
+**plain** and the name is free. Otherwise the name is a generated internal uid
+plus `.json`.
+
+- A plain id has 1 to 100 characters. Each is an ASCII letter, an ASCII digit,
+  `_`, `-` or `.`, and the first is a letter, a digit or `_`.
+- A name is free if the index does not map it, no entity earlier in the batch was
+  given it, no file in the store has it, and it is not `index.json` or
+  `manifest.json`. Names are compared ignoring ASCII case on every platform, so
+  the files of a store do not collide when it is copied to a file system that
+  ignores case.
+
+A basename is stable until its entity is deleted. A store can hold both kinds of
+name for any id, because versions up to 0.6.3 gave every entity a uid. **The index
+is the only map from an id to its file**: a reader must use it, and must not derive
+a path from an id or an id from a path.
+
+Public ids therefore appear in paths, and so wherever paths do: directory
+listings, version-control logs, backups.
+
+`scripts/rename-entity-files`, in the source repository, applies the same rules to
+the files of an existing store. A file whose entity cannot have its own name keeps
+the name it has. The script changes no entity. It stages the renames under the
+store's lock as a [committed batch](#the-commit-protocol), which `receptacle` then
+applies, so an interrupted run is recovered like any interrupted command. If a
+batch frees a name that another entity can take, another batch follows.
 
 ## Entity files
 
@@ -384,7 +410,8 @@ An unindexed entity-looking file is never adopted, and a `.receptacle/` that hol
 entity files but no `index.json` is refused rather than initialised over. There
 is no document editing, no file watching, and no supported way to add, rename or
 remove a store entry by hand: the index and the entity files are written by the
-commit path and by nothing else.
+commit path and by nothing else. `scripts/rename-entity-files` goes through that
+path too: it writes a journal, and recovery publishes it.
 
 ## Portability
 

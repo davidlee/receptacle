@@ -93,3 +93,19 @@ only by case.
   after, and a second run changes nothing.
 - Existing tests pass unedited, except pins that say a new entity's file name is a uid.
 - `just check` is clean and IMP-029 is resolved.
+
+## Built, 2026-12-31
+
+- Naming: `new_basename`, `is_plain` and `is_free` in `src/store/journal.rs`.
+- Script: `scripts/rename-entity-files`. It stages the renames as a `journal.commit/` under
+  the lock, and `receptacle` replays it. The alternative, a complete store swapped into
+  place, would replace the `lock` inode while a command waits on it.
+- A name that another entity's file holds is not taken, so two files that hold each other's
+  names stay as they are. A chain of such names is renamed over several batches.
+- Checked on copies of metanoia (210 renamed) and vigil (3 renamed), with this build and
+  with 0.6.2: every entity's bytes, `get` and `census` are the same before and after, the
+  `lock` inode is the same, and a second run changes nothing. The script was killed before
+  each of its durable steps on vigil, and at 11 sampled steps on metanoia. The next command
+  recovered the store every time, to all old names or all new ones. There is no automated
+  test of the script, as with `convert-smut-store`.
+- Not run on the original stores. David does that.

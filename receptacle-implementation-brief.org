@@ -86,19 +86,19 @@ Store only in =$PWD/.receptacle=; do not search ancestors. First nonempty mutati
 #+begin_example
 .receptacle/
   index.json
-  <internal-uid>.json
+  <rec_id>.json, or <internal-uid>.json
   ...
   [lock and recovery files]
 #+end_example
 
 Index format:
 #+begin_src json
-{"format_version":3,"objects":{"receptacle":"<internal-uid>.json"}}
+{"format_version":3,"objects":{"receptacle":"receptacle.json"}}
 #+end_src
 
 The index and the journal manifest are both versioned documents carrying =format_version= 3, and both are checked. A store whose index or manifest declares any other version is refused by that version; a version-2 index or a committed version-2 manifest is refused too, with no migration, compatibility reader or repair path.
 
-Each entity file contains its complete normalized entity, including its =rec_id=. Internal UIDs are independent, filesystem-safe generated identifiers; an entity's path remains stable until deletion. Index paths must be safe basenames within .receptacle. Reject traversal, escaping paths and unexpected symlink targets. Generated IDs must not overwrite existing entities/files on collision.
+Each entity file contains its complete normalized entity, including its =rec_id=. A new entity's file is =<rec_id>.json= when the id is plain and the name is free, and a generated, filesystem-safe internal UID otherwise (DEC-062). Plain means 1 to 100 ASCII letters, digits, =_=, =-= or =.=, the first a letter, digit or =_=. Names are compared ignoring ASCII case. An entity's path remains stable until deletion, and the index is the only map from id to file; public ids therefore appear in paths. Index paths must be safe basenames within .receptacle. Reject traversal, escaping paths and unexpected symlink targets. A new file name must not overwrite an existing entity or file on collision.
 
 Use readable JSON and deterministic serialization. Unknown format versions, malformed JSON, missing indexed files, duplicate path mappings and identity/content disagreement are errors; never silently repair or recreate a corrupt store. The loader validates every stored entity eagerly: every object in it carrying =rec_id= must carry a nonempty string there, and a malformed stored one is corruption refused at exit 1 with the entity file and an unambiguous bracketed path, while ordinary =id= values are data. Unindexed entity-looking files are not silently adopted. No file watching or supported concurrent manual editing.
 
