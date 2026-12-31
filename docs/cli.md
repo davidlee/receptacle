@@ -458,9 +458,8 @@ and a drawing has no room for either — which is the reason the renderer inside
   `{"rec_id":"x","status":"DROP"}` removes `status`, and changes nothing if `x` has
   no `status`. If the store does not hold `x` it is refused with exit 2, because
   there is no field to remove; so leave `DROP` out of a declaration that may create
-  its entity. Inside an embedded value
-  or an array, the string `"DROP"` is ordinary data. `null` is an ordinary stored
-  value everywhere.
+  its entity. Inside an embedded value or an array, the string `"DROP"` is ordinary
+  data. `null` is an ordinary stored value everywhere.
 - **A store may already hold a field named `rec_created` or `rec_updated`**, from
   before the names were reserved. A default read hides it, a read that names it
   returns it, and a receipt's `previous` omits it. Rename it before upgrading, as
@@ -469,6 +468,8 @@ and a drawing has no room for either — which is the reason the renderer inside
 - **Two conditions can match nothing without being an error**: bounds that cross
   with no `$eq` or `$in`, as `{"n":{"$gt":8,"$lt":2}}`, and an `$in` whose members
   each satisfy a different condition, as `{"n":{"$in":[1,9],"$gt":2,"$lt":8}}`.
+  Only conditions on one field are checked together: a contradiction between `$and`
+  clauses, or inside an `$or`, is not refused and matches nothing.
   `{"$or":[]}` is legal too, and false. A `$not` of a predicate every entity
   matches, as `{"$not":{}}`, is refused with exit 2.
 - **Appending text twice adds it twice.** `declare` can be repeated safely and

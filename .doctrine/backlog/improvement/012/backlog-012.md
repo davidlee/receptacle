@@ -110,3 +110,9 @@ A filter beside a traversal (ISS-006) and a filter on a reference field (ISS-007
 answer empty when written the natural way. An agent met both in consecutive commands.
 The roots-only rule was already in the guide and was read only afterwards, so for
 these two the guide sentence supplements a fix and does not replace it.
+
+## Update, 2026-12-31: both sentences owed to DEC-027 are written
+
+The guide and `docs/cli.md` now say that a contradiction between `$and` clauses, or inside
+an `$or`, is not refused. The guide already said that a field no entity carries fails every
+operator. What remains here is the list of what the query surface cannot do.

@@ -277,27 +277,29 @@ Querying
   drops. With no walk the two select the same. A predicate, in either, is an
   object whose keys are $and, $or, $not or a field name, where $and of [] is
   true and $or of [] is false. A $not of a predicate every entity matches, as
-  {\"$not\":{}}, is refused, because nothing could match it. A field condition with no $ key is a literal and
-  means $eq; one with only $ keys is an operator object and its operators are
-  ANDed; a value mixing the two is refused, naming the field. The field
-  operators are $eq, $ne, $in, $exists, $contains, $refers, $gt, $gte, $lt and
-  $lte. The last four take a number or a string and match only a field of the
-  same type: numbers by value, strings by their UTF-8 bytes. Two conditions can
-  match nothing without being an error: bounds that cross with no $eq or $in,
-  as {\"n\":{\"$gt\":8,\"$lt\":2}}, and an $in whose members each satisfy a different
-  condition, as {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}. $refers takes an
-  id or an array of ids, and holds of a field that refers to any of them: one
+  {\"$not\":{}}, is refused, because nothing could match it. A field condition
+  with no $ key is a literal and means $eq; one with only $ keys is an operator
+  object and its operators are ANDed; a value mixing the two is refused, naming
+  the field. The field operators are $eq, $ne, $in, $exists, $contains, $refers,
+  $gt, $gte, $lt and $lte. The last four take a number or a string and match
+  only a field of the same type: numbers by value, strings by their UTF-8 bytes.
+  Two conditions can match nothing without being an error: bounds that cross
+  with no $eq or $in, as {\"n\":{\"$gt\":8,\"$lt\":2}}, and an $in whose members each
+  satisfy a different condition, as {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}. Only
+  conditions on one field are checked together: a contradiction between $and
+  clauses, or inside an $or, is not refused and matches nothing. $refers takes
+  an id or an array of ids, and holds of a field that refers to any of them: one
   reference, an array of them, or one nested deeper, stored target or not. Under
-  $not it also holds of an entity without the field. A missing field fails
-  every operator except $exists, whose boolean decides — present null is
-  present, and null is an ordinary stored value rather than an absence. A field
-  no entity carries is not an error: it fails every operator exactly as a
-  missing field on one entity does, so a caller still sending the old spelling
-  \"id\" gets an empty result at exit 0 wherever no entity carries id as data. $
-  is reserved at this level, so an embedded object whose keys are
-  operator-shaped has to be compared with an explicit $eq, and a field whose own
-  name begins with $ cannot be filtered at all in 0.2. That limit is documented
-  rather than silently reinterpreted.
+  $not it also holds of an entity without the field. A missing field fails every
+  operator except $exists, whose boolean decides — present null is present, and
+  null is an ordinary stored value rather than an absence. A field no entity
+  carries is not an error: it fails every operator exactly as a missing field on
+  one entity does, so a caller still sending the old spelling \"id\" gets an empty
+  result at exit 0 wherever no entity carries id as data. $ is reserved at this
+  level, so an embedded object whose keys are operator-shaped has to be compared
+  with an explicit $eq, and a field whose own name begins with $ cannot be
+  filtered at all in 0.2. That limit is documented rather than silently
+  reinterpreted.
 
 Traversal
   follow is the outgoing direction: the references an entity stores. backlinks
@@ -801,6 +803,15 @@ mod tests {
         ] {
             assert!(guide().contains(taught), "the guide omits {taught}");
         }
+    }
+
+    /// DEC-027 obliges the guide to say where its contradiction check stops.
+    #[test]
+    fn the_guide_scopes_the_contradiction_check() {
+        assert!(guide().contains(
+            "a contradiction between $and clauses, or inside an $or, is not refused and matches \
+             nothing"
+        ));
     }
 
     #[test]

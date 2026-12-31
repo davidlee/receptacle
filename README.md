@@ -21,7 +21,7 @@ inputs = {
   receptacle = {
     url = "github:davidlee/receptacle";
     inputs.nixpkgs.follows = "nixpkgs";
-  }
+  };
 };
 
 # packages = [ inputs.receptacle.packages.${system}.receptacle ];
