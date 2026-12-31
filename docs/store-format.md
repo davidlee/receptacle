@@ -6,9 +6,10 @@ below is what that promise rests on.
 
 `format_version` appears in two versioned documents — the store index and each
 journal manifest — and both are checked: neither accepts a version this build
-does not read. An unknown `format_version` is exit 1. **There is no migration
-path, and no repair path at any point:** every inconsistency listed under
-[Corruption](#corruption) is refused, never reconstructed.
+does not read. An unknown `format_version` is exit 1. **`receptacle` has no
+migration path, and no repair path at any point:** every inconsistency listed
+under [Corruption](#corruption) is refused, never reconstructed. A separate script
+converts a [`smut` store](#the-version-break).
 
 Everything here is stated for a Linux filesystem with working `flock` and
 `fsync`. See [Portability](#portability) for what is not promised.
@@ -354,6 +355,12 @@ identity key is `smut_id`. This build does not look for `.smut/`, so such a stor
 is reported absent rather than refused, and it stays readable with `smut`.
 Renaming the directory does not convert it.
 
+`scripts/convert-smut-store`, in the source repository, writes a version-3
+`.receptacle/` beside a version-1 or version-2 `.smut/`, which it leaves as it was.
+It renames the identity key (`id` in version 1, `smut_id` in version 2) to `rec_id`
+at every depth and changes no other data. The entities have neither `rec_created`
+nor `rec_updated`. It refuses a store with an unfinished write.
+
 A version-2 index is refused by version, at exit 1 — the first line of the block
 above — and a version-2 journal manifest is refused the same way **before any staged put or removal is replayed**: the manifest's version
 is the first thing a `commit` state's validation checks, so a manifest this build
@@ -368,7 +375,7 @@ temporaries — still happens first, as it does for any command.
 
 Recovery still runs before validation: a crashed-but-recoverable store is
 recovered before it is judged, so an interrupted version-3 store recovers and
-serves. What is not offered is a way to carry an older store across: no
+serves. `receptacle` itself offers no way to carry an older store across: no
 migration, no compatibility reader, no repair path.
 
 ### What is never adopted

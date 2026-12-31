@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Convert a smut store to a receptacle store.
+
+usage: convert-smut-store [DIRECTORY]
+
+Reads DIRECTORY/.smut (format 1 or 2) and writes DIRECTORY/.receptacle (format
+3). The default is the current directory. The smut store is left as it was.
+
+The identity key, `id` in format 1 and `smut_id` in format 2, becomes `rec_id`
+at every depth. Ids, other fields, text and file names do not change. The
+entities get no rec_created or rec_updated, because smut recorded no times.
+
+Needs `receptacle` on PATH, which must accept the new store before it is moved
+into place.
+"""
+
+import fcntl
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+IDENTITY_KEYS = {1: "id", 2: "smut_id"}
+NEW_KEY = "rec_id"
+RESERVED_TIMES = ("rec_created", "rec_updated")
+
+
+class Refused(Exception):
+  pass
+
+
+def respell(value, old_key):
+  """`value` with its identity keys renamed, in receptacle's key order."""
+  if isinstance(value, list):
+    return [respell(item, old_key) for item in value]
+  if not isinstance(value, dict):
+    return value
+  if NEW_KEY in value:
+    raise Refused(f"an object already has a field named {NEW_KEY}; "
+                  "rename it first, with the smut that wrote it")
+
+  fields = {
+    NEW_KEY if key == old_key else key: respell(item, old_key)
+    for key, item in value.items()
+  }
+  return dict(sorted(fields.items(), key=lambda field: (field[0] != NEW_KEY, field[0])))
+
+
+def convert_entity(entity, old_key):
+  for name in RESERVED_TIMES:
+    if name in entity:
+      raise Refused(f"it has a field named {name}, which receptacle reserves; "
+                    "rename it first, with the smut that wrote it")
+  return respell(entity, old_key)
+
+
+def to_bytes(value):
+  text = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False)
+  return (text + "\n").encode()
+
+
+def read_store(source):
+  """The new store's files, by name."""
+  index = json.loads((source / "index.json").read_bytes())
+  version = index["format_version"]
+  if version not in IDENTITY_KEYS:
+    raise Refused(f"{source} has format_version {version}; this converts only 1 and 2")
+
+  present = {entry.name for entry in source.iterdir()} - {"lock", "index.json"}
+  unfinished = sorted(name for name in present
+                      if name.startswith("journal.") or name.endswith(".tmp"))
+  if unfinished:
+    raise Refused(f"{source} holds an unfinished write ({', '.join(unfinished)}); "
+                  "recover it first, by running any query there with the smut that wrote it")
+
+  indexed = set(index["objects"].values())
+  if present != indexed:
+    raise Refused(f"{source} and its index disagree about: "
+                  f"{', '.join(sorted(present ^ indexed))}")
+
+  files = {"lock": b"", "index.json": to_bytes({**index, "format_version": 3})}
+  for name in indexed:
+    try:
+      entity = json.loads((source / name).read_bytes())
+      files[name] = to_bytes(convert_entity(entity, IDENTITY_KEYS[version]))
+    except (Refused, ValueError) as error:
+      raise Refused(f"{source / name}: {error}") from None
+  return files
+
+
+def check_loads(directory):
+  try:
+    ran = subprocess.run(["receptacle", "-C", directory, "query", '{"limit":1}'],
+                         capture_output=True, text=True)
+  except FileNotFoundError:
+    raise Refused("receptacle is not on PATH, so the new store cannot be checked") from None
+  if ran.returncode != 0:
+    raise Refused(f"receptacle does not accept the converted store: {ran.stderr.strip()}")
+
+
+def convert(directory):
+  source, target = directory / ".smut", directory / ".receptacle"
+  if not (source / "index.json").is_file():
+    raise Refused(f"no smut store at {source}")
+  if os.path.lexists(target):
+    raise Refused(f"{target} already exists")
+
+  # smut holds this lock for every command, so no write is under way while we read.
+  with open(source / "lock", "rb") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    files = read_store(source)
+
+  with tempfile.TemporaryDirectory(prefix=".convert-smut-", dir=directory) as staging:
+    staged = Path(staging) / ".receptacle"
+    staged.mkdir()
+    for name, contents in files.items():
+      (staged / name).write_bytes(contents)
+    check_loads(staging)
+    staged.rename(target)
+
+  print(f"{target}: {len(files) - 2} entities converted; {source} is unchanged")
+
+
+def main(arguments):
+  if any(argument in ("-h", "--help") for argument in arguments):
+    print(__doc__.strip())
+    return 0
+  if len(arguments) > 1 or any(argument.startswith("-") for argument in arguments):
+    print("usage: convert-smut-store [DIRECTORY]", file=sys.stderr)
+    return 2
+  try:
+    convert(Path(arguments[0] if arguments else "."))
+  except (Refused, OSError, ValueError, KeyError) as error:
+    print(f"convert-smut-store: {error}", file=sys.stderr)
+    return 1
+  return 0
+
+
+if __name__ == "__main__":
+  sys.exit(main(sys.argv[1:]))
