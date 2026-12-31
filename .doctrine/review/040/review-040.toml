@@ -22,7 +22,7 @@ ref   = "CHR-008"
 
 [[finding]]
 id = "F-1"
-status = "answered"
+status = "verified"
 severity = "major"
 title = "A stored number should read back as declared; about 1 in 9 full-precision floats is changed"
 detail = """
@@ -76,9 +76,14 @@ response = """
 Fixed as proposed: serde_json `float_roundtrip` in Cargo.toml. tests/roundtrip.rs declares 17-digit and extreme floats, edits another field three times, and compares bit-for-bit values; it failed before the change on both F-1 literals. docs/store-format.md, Canonical bytes, now states how floats are written and read (STD-001). No version bump (STD-002, reasoning in the finding). `just check` green: 905 default, 968 fault-injection.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Replayed both literals through three edits and get. Both persisted exactly and redeclaration returned unchanged."
+
 [[finding]]
 id = "F-2"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Three places act on a directory entry that nothing has made durable"
 detail = """
@@ -135,9 +140,14 @@ All three fsyncs added, each with its own boundary; the user accepted D1, so (c)
 Call-order tests failed first, then passed; the crash loops cover the new boundaries. Checked with strace on the real binary: after an injected EIO on the parent fsync the retry now fsyncs the parent; after a failed fsync of the commit rename, the next get fsyncs .receptacle/ before it replays. An ordinary one-entity write now makes 10 fsyncs, one more than before. docs/store-format.md states all three (STD-001). Nothing is refused that was accepted, so no version bump (STD-002). Not rerun: the power-loss simulator, which was temporary. Real power loss is still untested.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked first commit without an index, recovery before acting on any state and journal absence before staging. Call-order and crash suites passed. No physical power cut tested."
+
 [[finding]]
 id = "F-3"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "An integer beyond 64 bits should be kept or refused; it is silently rounded"
 detail = """
@@ -178,9 +188,14 @@ Floats, exponent forms, digits in strings and everything up to u64::MAX are stil
 `a_bad_depth_is_refused_before_any_store_access` keeps its purpose with 18446744073709551616.0. An integer of about 400 digits in JSON is still refused as malformed, because the parse fails first.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "CLI refused 18446744073709551617 with exit 2 in declare and q. Checked shared token guard and boundary tests."
+
 [[finding]]
 id = "F-4"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "A duplicate key in a stored entity file should be refused; one value is dropped and the next write erases it"
 detail = """
@@ -216,9 +231,14 @@ The strict visitor moved to the leaf module src/strict_json.rs. Requests, entity
 docs/store-format.md changed with it (STD-001). STD-002: every build since format 3 writes all three kinds from a map, and both scripts write from Python dicts, so no build could have written a duplicate. No version bump. A file already damaged by hand is refused after the upgrade, as D2 intends.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Injected duplicate s into m.json and get refused it. Index and manifest also use strict parse_entry."
+
 [[finding]]
 id = "F-5"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "A refusal should suggest something that works; four send the caller to a second refusal or an empty answer"
 detail = """
@@ -257,9 +277,14 @@ All four repairs made. `!=` with a list points at -j with $not around $in (`~` a
 `following_a_refusals_advice_answers_the_question` runs seven refusals and then their advice on the real binary. DEC-030 fixed the wording of two of these messages, which the finding did not mention; it is amended.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Replayed a!=1,2 and checked the JSON alternatives, count advice and predicate diagnostics in the passing suite."
+
 [[finding]]
 id = "F-6"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = '"no store" should mean there is none; it is also printed for a store that cannot be reached'
 detail = """
@@ -285,9 +310,14 @@ response = """
 `Store::find` replaces `exists`: only NotFound says "no store". Any other error, and a `.receptacle` that is not a directory, reads `find_store failed for PATH: reason`. Exit codes are unchanged. Test failed first. docs/store-format.md states it (STD-001). It accepts exactly the directories that were accepted before, so STD-002 is not involved.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Store discovery distinguishes NotFound from metadata failures and non-directories. Error fixtures passed."
+
 [[finding]]
 id = "F-7"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = '`priority>=3` should not answer "nothing"; it filters on a field named `priority>`'
 detail = """
@@ -318,9 +348,14 @@ D4 accepted. `=` after a field that ends in `>` or `<` is refused with exit 2: `
 Left as they are, and still silent: `n>~x`, `n>!=3`, `'n> =3'` (a field named with the `>`), and `n=>3`, which compares with the text ">3".
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "priority>=3 exited 2 with -j and $gte advice. Checked both operator branches."
+
 [[finding]]
 id = "F-8"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "`-C DIR conventions` should read DIR's conventions; with `..`, a symlink or a missing DIR it reads the caller's"
 detail = """
@@ -350,9 +385,14 @@ response = """
 `conventions` resolves its start directory before the walk to the checkout. A `-C` that is not a directory exits 1; it exited 0. The fallback for a deleted current directory stays and now has a test. The store path is still used exactly as given, as documented. Tests failed first for `..`, a symlink, a missing directory and a file.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Conventions tests passed for relative paths, links, missing and non-directory starts and deleted cwd."
+
 [[finding]]
 id = "F-9"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Exit 1 should admit that a write may have been made; the exit tables say only that the store could not be written"
 detail = """
@@ -381,9 +421,14 @@ response = """
 Both exit tables say that a write may have been stored although the command exited 1, and to read the entity before repeating an append. Checked with /dev/full and a closed pipe. docs/cli.md also has the missing conventions clause.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Read both exit tables. Each warns of a possible write and tells callers to read before retrying append."
+
 [[finding]]
 id = "F-10"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "An id should stay inside the completeness notice; a line break in it ends the line"
 detail = '''
@@ -412,9 +457,14 @@ response = '''
 Line breaks in an id print as \n and \r in code spans, through one helper shared with TSV. For the leading `>`: a TSV row that would start with it starts with `\>`, so "skip lines that start with >" is true without exception. Tests failed first, in Markdown and in TSV. Left as it is: a code span does not double a backslash, so an id holding a backslash and an n looks like one holding a line break.
 '''
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked line escaping in notices and protection of a leading > in TSV against render tests."
+
 [[finding]]
 id = "F-11"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Two documents should describe layered conventions; they describe one built-in set"
 detail = """
@@ -440,9 +490,14 @@ response = """
 docs/cli.md and docs/store-format.md describe the project, user and binary layers and which one wins.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Read the revised convention layer descriptions against project, user and binary precedence."
+
 [[finding]]
 id = "F-12"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "A reader should find one durable write path; `fs.rs` holds a second one that only tests call"
 detail = """
@@ -476,9 +531,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). publish_file, its tests and Track are gone. The outer/inner pairs in src/store/fs.rs are now one-line functions over step(at, path, action), and publish is one of them. Twelve modules and store::fs are pub(crate); clippy reports no dead code."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked production publication and fault boundaries. The separate publish_file path and Track are gone."
+
 [[finding]]
 id = "F-13"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = 'One "read a store file" rule expected; three copies exist and have already diverged'
 detail = """
@@ -513,9 +573,14 @@ response = """
 docs/store-format.md changed with it (STD-001). STD-002: recovery already refused a staged non-file, and no build creates one, so no version bump.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Traced shared holds_file and read_entry through recovery and loading. A FIFO at m.json failed promptly."
+
 [[finding]]
 id = "F-14"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "The store's reserved names should have one owner; two copies must agree and two more lists follow them"
 detail = """
@@ -553,9 +618,14 @@ New leaf module src/store/names.rs owns the constants, one table of store files 
 Differs from the proposed repair: `unsafe_basename` covers index.json, and `Manifest::validate` makes the one exception, so a new store file is one table row. `is_explained` keeps its own list, because it answers another question. No behaviour change.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked store/names.rs ownership and consumers in journal, index, temporary handling and store loading."
+
 [[finding]]
 id = "F-15"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "The snapshot type and its lookup belong with the entity; they sit in the write algebra, and the lookup has five versions"
 detail = """
@@ -590,9 +660,14 @@ response = """
 No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked entity lookup ownership and both the rejected and already validated paths. Selection and traversal tests passed."
+
 [[finding]]
 id = "F-16"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "A reference triple should be a value with one JSON form; the rule for returned edges exists only as JSON"
 detail = """
@@ -628,9 +703,14 @@ response = """
 No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked the shared Reference type and edge selection against ordering, cycles, duplicates and dangling traversal cases."
+
 [[finding]]
 id = "F-17"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "A read command should be unable to write; five promise it by hand"
 detail = """
@@ -664,9 +744,14 @@ The five read commands implement `Reader`, which is given the entities alone and
 No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Traced all five dispatch arms through ReadOnly. Reader receives only entities and the adapter supplies the empty write set."
+
 [[finding]]
 id = "F-18"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "The short form's 14 flags should be declared once"
 detail = """
@@ -697,9 +782,14 @@ response = """
 `dsl::Flags` derives `clap::Args` and is flattened into `SelectionArgs`, so a flag is declared once. `q --help` and `r --help` are byte-identical.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked flattened short form flags and the q/r parity and interleaving tests."
+
 [[finding]]
 id = "F-19"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "Three kinds of damage that no build produces are handled worse than documented"
 detail = '''
@@ -740,9 +830,14 @@ response = """
 Only one of the three named tests needed a new fixture: names are checked before the index, shown by mutation. The table of refused manifests now gives each case one fault and checks the text of each refusal.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Manifest validation requires the index in puts before replay. FIFO refusal reproduced. Temporary name rules match the format text."
+
 [[finding]]
 id = "F-20"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "A refusal should identify the object at fault; two do not"
 detail = """
@@ -768,9 +863,14 @@ response = """
 A new entity without a rec_id is named by its place, `new entity (item 2, no rec_id)`, counting every item from one. `UnsortableValue` names the entity. Tests failed first.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked position-based reporting for unnamed new entities and the offending id in ordering failures. CLI diagnostics passed."
+
 [[finding]]
 id = "F-21"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "Small untrue statements in the guide, a comment and one message"
 detail = """
@@ -799,9 +899,14 @@ response = """
 The guide, docs/cli.md, the comment on `apply` and DEC-035 are corrected; the guide's true sentences are pinned. `help --help` and `help -h` print the help. docs/cli.md made the same overstatement about the `where` of a `$some`; corrected too.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked the guide against append array handling, numeric id selection and negation rules. Help tests passed."
+
 [[finding]]
 id = "F-22"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "Whitespace is mishandled in two places"
 detail = """
@@ -826,9 +931,14 @@ response = """
 A blank heading field gives no heading, so the id shows. In the short form, whitespace around a literal makes the value text: `'s= 5'` compares " 5", and `s=1, 2` is [1, " 2"]. As a result `--limit ' 5'` is refused, exit 2. Tests failed first. DEC-035 records the rule.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked blank heading fallback and typed versus space-padded literals in renderer and DSL tests."
+
 [[finding]]
 id = "F-23"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "An empty id is refused in some arguments and reported missing in others"
 detail = """
@@ -853,9 +963,14 @@ response = """
 D5 accepted. `Id::parse` is the one rule for an id that a request gives: get, get --field, delete, append, replace and JSON `from`, which every root of q, r, query and render reaches. It uses the existing `InvalidId` refusal, exit 2, and wins over an absent store. `--from=`, `--refs`, `--refers` and `$refers` already refused an empty id and keep messages that name what was typed. `rec_id=` compares a value, so it is not refused. Test failed first.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Empty get and delete ids both exited 2. Reviewed the across-verb empty id matrix."
+
 [[finding]]
 id = "F-24"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "A checkout whose `.config` is a file cannot use `conventions`"
 detail = """
@@ -881,9 +996,14 @@ response = """
 D6 accepted. A project whose `.config` is a regular file, or a symlink to one, has no project layer. A file at .config/receptacle or .config/receptacle/conventions, an unreadable .config and the user layer still fail with exit 1. Test failed first. SL-008's notes, Gap A, are amended.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Passed the project .config file fixture and the refusal for an obstruction below it."
+
 [[finding]]
 id = "F-25"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "The format document should state that a symlinked `lock` is followed"
 detail = """
@@ -909,9 +1029,14 @@ response = """
 docs/store-format.md, Portability, says that `lock` is the one entry opened through a symlink, and what happens then. Checked on the real binary.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Read the portability exception for the lock link against open_lock."
+
 [[finding]]
 id = "F-26"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "The walk keeps state twice"
 detail = """
@@ -938,9 +1063,14 @@ response = """
 No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Walker records discovery in depths and uses the Walk result directly. Cycle, frontier and budget tests passed."
+
 [[finding]]
 id = "F-27"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "`StoreError` carries more than it uses, and a leak works around its `step` type"
 detail = """
@@ -971,9 +1101,14 @@ response = """
 No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked path and reason storage and owned dynamic steps. The layer reader no longer leaks the formatted string."
+
 [[finding]]
 id = "F-28"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "Three statements in the conventions loader are not true of the code"
 detail = """
@@ -1005,9 +1140,14 @@ The comment on `load` says what is specific to conventions; shadowing asks `set_
 No behaviour change: 562 commands (help, guide, reads, walks, writes, conventions in every layer, refusals, a corrupt index) gave byte-identical stdout, stderr and exit codes from the builds before and after.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked shared precedence lookup for shadowing and selection, loader scope and central refusal formatting."
+
 [[finding]]
 id = "F-29"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "Out-of-date text and small leftovers"
 detail = """
@@ -1035,9 +1175,14 @@ response = """
 Corrected: `rec_id` for `id` in journal.rs, select.rs and predicate.rs, "a new operator" in dsl.rs, the comment in render_markdown.rs, and the second `invalid`. The guide's "in 0.2" line was already gone. The always-true condition no longer exists: F-5 made it a lookup that supplies the advice. `completeness_notice` is not moved, as the finding says.
 """
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked the guide, journal and DSL cleanup diff and shared rejection handling. Both clippy configurations passed."
+
 [[finding]]
 id = "F-30"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Recovery should be tested to be durable before it drops its replay material; removing its directory fsyncs passes"
 detail = """
@@ -1059,9 +1204,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). recovery_makes_the_replay_durable_before_it_drops_the_commit_state pins the exact call order."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "In a scratch copy removing the recovery directory sync after rename failed the replay call-order test."
+
 [[finding]]
 id = "F-31"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "The tests should check the names a manifest removes, not only those it writes"
 detail = """
@@ -1083,9 +1233,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The name list now runs through both puts and removes."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Skipping validation of removes in a scratch build failed the reserved basename test. Checked both manifest lists."
+
 [[finding]]
 id = "F-32"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "That the lock is exclusive and covers recovery and commit should be tested without a race"
 detail = """
@@ -1107,9 +1262,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). recovery_and_commit_happen_under_the_lock reads the call log; a held lock also refuses a shared lock. The termination test is deleted."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked deterministic shared lock exclusion and the recovery and commit lock observations. Both suites passed."
+
 [[finding]]
 id = "F-33"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "The hand-written JSON visitor should be tested on negative and very large integers"
 detail = """
@@ -1131,9 +1291,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). Both integer extremes are asserted in the input.rs parse test."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Casting the unsigned visitor value to i64 broke the input type test in a scratch build. Both extrema are asserted."
+
 [[finding]]
 id = "F-34"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Number comparison and sorting should be tested for the right answer, not only for consistency"
 detail = """
@@ -1155,9 +1320,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). compare_agrees_with_exact_arithmetic, the fixed fraction and subnormal cases, two present nulls, and two keys in opposite directions."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Read the exact arithmetic property, fractional and subnormal cases, null tie and mixed direction ordering tests. All passed."
+
 [[finding]]
 id = "F-35"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Four query rules should each have a test that fails when the rule breaks"
 detail = """
@@ -1179,9 +1349,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). One test per rule; the predicate rule is an exhaustive loop over operator pairs."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked keep before sort, predicate pair witnesses, DSL and renderer fixtures against the four listed changes."
+
 [[finding]]
 id = "F-36"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Conventions sets outside the shipped one should be tested end to end"
 detail = """
@@ -1203,9 +1378,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). All five wrong changes named in the finding now have an assertion."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked the custom set id and HOME fallback, directory entry, spaced key and CRLF cases. Conventions suite passed with TMPDIR=/dev/shm."
+
 [[finding]]
 id = "F-37"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Tests of the guide should notice a missing section and leave its wording free; they do the reverse"
 detail = """
@@ -1227,9 +1407,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). Every section must have content, and every command and q flag must appear. Eleven sentence tests became one table, each_section_keeps_its_warnings, holding only sentences whose loss misleads a caller. The stale '0.2' left the guide, and no test mentions a release number."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked section content, command and short flag coverage and the warning table in the passing guide tests."
+
 [[finding]]
 id = "F-38"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "The README's jq exporter should be checked; its test skips when the program is broken"
 detail = """
@@ -1251,9 +1436,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The jq test skips only when jq is not installed."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Added invalid syntax to the documented jq in a scratch copy. Both exporter tests failed with jq installed."
+
 [[finding]]
 id = "F-39"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = 'Crash tests named "applied" should stop after the step; they stop inside its first write'
 detail = """
@@ -1275,9 +1465,14 @@ role = "responder"
 disposition = "fix-now"
 response = "publish is one step that reaches its boundary after the rename, and replay's pre-rename fsync no longer reports done_renamed. Two loops over COMMIT_PATH and RECOVERY_PATH replace the 22 wrappers and the source search: each compares the exact published files, and an exhaustive match makes a new boundary a compile error until it is covered. Putting either old arrival back fails them. initialisation_parent_synced keeps its own test, because only a store's first write reaches it."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked the publish boundary after rename, replay sync labels and exact file assertions. Both whole-step interruption loops passed under fault injection."
+
 [[finding]]
 id = "F-40"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Some tests cannot fail for the reason they state"
 detail = """
@@ -1299,9 +1494,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). The remaining REWRITE entries are applied: the spec key test no longer claims exclusivity, the dsl repeat loop and byte pin are gone, and the redundant render, traversal and conventions assertions are removed."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked the reduced spec claim and removal of the source comment, repeat and ineffective sync checks against the patch."
+
 [[finding]]
 id = "F-41"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "One fact should be tested at one level; most are tested at two or three"
 detail = """
@@ -1322,6 +1522,11 @@ act = "dispose"
 role = "responder"
 disposition = "fix-now"
 response = "Commit 77f40f1 (test: add the ten missing tests, then drop 181 redundant ones). 181 tests deleted. The unreachable repeat guard in src/walk.rs is gone too."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Reviewed the deletion diff and retained coverage. Both full suites passed and four targeted mutations were caught. Did not repeat the full mutation campaign."
 
 # Findings are append-only `[[finding]]` tables, added by `review raise`.
 # Empty here at creation — a fresh review is Active, awaiting the raiser.
