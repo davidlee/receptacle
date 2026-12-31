@@ -42,3 +42,10 @@ ISS-006 has shipped and agents still carry ids between calls. Settle ISS-006's k
 with this in mind, so it need not be replaced.
 
 IDE-001 covers cordage as an engine. This item is about what a caller can ask.
+
+## Update, 2026-12-31: one part split out
+
+"Nothing points here" is now IMP-028, a predicate clause. The clause nests, so it also
+covers some questions with a different relation per hop, where only the starting entities
+are wanted. Steps are still needed to return what was reached. RFC-002 holds the order and
+the evidence that would start this item.

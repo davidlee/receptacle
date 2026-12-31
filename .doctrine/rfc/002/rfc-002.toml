@@ -1,0 +1,52 @@
+schema = "doctrine.rfc"
+version = 1
+
+id = 2
+slug = "graph-query-direction"
+title = "Querying the graph: what to build, in what order, and what would justify it"
+status = "open"
+created = "2026-12-31"
+updated = "2026-12-31"
+tags = []
+
+[relationships]
+# RFCs participate in the tier-1 `related` relation (AnyNumbered — links to any entity).
+# Author with `doctrine link RFC-NNN related <target>`. `doctrine inspect RFC-NNN` renders them.
+superseded_by = []   # reverse link is derived (REV→RFC originates_from)
+
+[[relation]]
+label = "related"
+target = "IMP-028"
+
+[[relation]]
+label = "related"
+target = "IDE-003"
+
+[[relation]]
+label = "related"
+target = "IDE-004"
+
+[[relation]]
+label = "related"
+target = "IDE-009"
+
+[[relation]]
+label = "related"
+target = "IDE-001"
+
+[[relation]]
+label = "related"
+target = "IMP-012"
+
+[[relation]]
+label = "related"
+target = "RFC-001"
+
+[[relation]]
+label = "related"
+target = "DEC-027"
+
+[[relation]]
+label = "related"
+target = "DEC-059"
+

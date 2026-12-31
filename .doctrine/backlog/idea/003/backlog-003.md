@@ -42,3 +42,18 @@ store by `type` in order to survey it, usually with `--limit 500` and a `jq` or 
 tally. metanoia also keeps `start-here` and `vocab` entities by hand, which serve the
 same purpose and add meaning a census could not. A listing format (IMP-025) covers
 part of this.
+
+## Update, 2026-12-31: what a census could report
+
+RFC-002 places this second, after IMP-028. The review it draws on suggests:
+
+- fields, how often each is present, and the kinds of JSON value seen in it
+- common values of a field, with counts
+- relations as *source type, field, target type, count*. On the interview fixture the
+  largest is `finding`, `part-of`, `cluster`: 20
+- how many references a field holds per entity, and how many dangle
+- entities with no references in or out
+- fields used both for references and for plain values
+
+The relation table answers "which types link to which, and by what field", which no
+listing by `type` can.

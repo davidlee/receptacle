@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 59
+slug = "some-asks-about-neighbours"
+title = "A `$some` clause asks about an entity's neighbours, and a misspelled relation is taught, not refused"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-31"
+updated = "2026-12-31"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "A predicate sees one entity's own fields, so which X have no Y has no spelling, and the nearest query answers wrongly at exit 0 (RFC-001: 11 returned where the truth was 6)."
+choice = "Add one predicate clause, $some, with follow or backlinks and an optional where, holding of an entity with at least one matching stored neighbour. A relation name no entity uses is explained in the guide and never refused."
+alternatives = []
+rationale = "It is one clause in an existing grammar, justified by a measured wrong answer, so it is within the brief's rule on deferred features and is not a general query language. Refusing an unused relation name would reject the correct question in a store that has no answers yet, and DEC-027 already declines to refuse unknown field names."
+consequences = []
+decided_by = "David"
+decided_on = "2026-12-31"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "IMP-028"

@@ -63,3 +63,20 @@ Mechanically there are three shapes, and they differ in what they cost:
 - SL-006 (the conventions set whose grammar forced the question)
 - ADR-001 (identity is `rec_id`, not `id`) — the nearest precedent for a format break
 - IDE-005 (the actors set, where "reliability on the report" was decided)
+
+## Update, 2026-12-31: a fourth shape, with no format change
+
+From the review behind RFC-002. A reference can already sit inside an ordinary object,
+beside other data:
+
+```json
+{"evidence":[{"source":{"rec_id":"paper-1"},"confidence":0.8,"page":17}]}
+```
+
+The inner object has no `rec_id`, so it is plain data, and a walk follows the reference as
+`evidence`. The data about the edge is stored today. Only the query is missing: no
+predicate can test `confidence` for the reference beside it.
+
+The question to settle is which object counts as the one around a reference, when objects
+nest. This changes no stored bytes, so STD-002 (recovery against a changed format) does not
+apply. It gives an edge no identity of its own.
