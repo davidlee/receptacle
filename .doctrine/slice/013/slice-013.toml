@@ -1,9 +1,9 @@
 id = 13
 slug = "entity-times"
 title = "Entities record when they were created and last updated"
-status = "reconcile"
+status = "done"
 created = "2026-12-30"
-updated = "2026-12-30"
+updated = "2026-12-31"
 tags = []
 
 [relationships]
