@@ -50,3 +50,7 @@ target = "DEC-027"
 label = "related"
 target = "DEC-059"
 
+[[relation]]
+label = "related"
+target = "DEC-060"
+

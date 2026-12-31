@@ -57,3 +57,64 @@ RFC-002 places this second, after IMP-028. The review it draws on suggests:
 
 The relation table answers "which types link to which, and by what field", which no
 listing by `type` can.
+
+## Agreed design, 2026-12-31 (DEC-060), to be built without a slice
+
+This section stands in for the plan. It settles the open questions above.
+
+`receptacle census` takes no arguments and prints one JSON object:
+
+```json
+{"entities":66,
+ "types":[{"type":"question","count":14,"fields":{"about":6,"body":14,"status":14}}],
+ "relations":[{"source":"answer","field":"answers","target":"question","count":7}],
+ "dangling":[{"source":"finding","field":"about","count":1}],
+ "values":{"status":{"answered":6,"open":8,"settled":8}}}
+```
+
+(Shape only: the lists are cut, and the fixture has no dangling reference.)
+
+### Rules
+
+- **The whole store, always.** No filter, limit or truncation, so a type, field or relation
+  that is not listed is not used.
+- **`type` is only read.** An entity whose `type` is absent or not a string counts under
+  `null`, as a source and as a target. Nothing is inferred from ids.
+- **`fields`** counts the entities of that type carrying each top-level field, a present
+  `null` included. `rec_id`, `rec_created` and `rec_updated` are left out.
+- **`relations`** counts reference occurrences, found through `scan_refs`, under the
+  top-level field that holds them. One answer to two questions counts as 2.
+- **`dangling`** holds the references whose target is not stored, by source type and field.
+  They are not in `relations`.
+- **`values`** is per field over the whole store. A value is a nonempty string without
+  whitespace, either the field itself or an item of its array. A field is listed when its
+  one-word uses are at least twice its different one-word values, and then every one-word
+  value is listed. `type`, `rec_id` and the two times are left out.
+- **Order:** the three lists run by largest count, then by name. JSON objects keep the
+  canonical key order.
+- **Failures as other reads:** no store is exit 1 and creates nothing. Arguments are refused
+  with exit 2. An empty store answers zeros and empty members.
+
+### Where it lands
+
+- A new pure module over `Entities`, beside `src/relation.rs`.
+- `src/cli.rs`: the command, modelled on `Get`.
+- `receptacle learn`, `docs/cli.md`, the brief. The guide points to the census from its
+  warning about a misspelled relation under `$not`, and says that names are complete and
+  values are not: a value holding a space is never listed.
+
+### Left out
+
+Grouping by a field other than `type`, values per type, value kinds, unlinked entities, and
+a Markdown or listing form. Add one when use shows the need.
+
+### Done when
+
+- On the interview fixture: 66 entities, 15 types, 57 relations, the largest `finding`,
+  `part-of`, `cluster` at 20, and `values` holding only `status`, with 7 values over 28 uses.
+  (Computed independently from the fixture's data, outside receptacle.)
+- Tests cover an untyped source and target, a non-string `type`, a reference repeated and
+  nested in a field, a dangling reference, a value exactly at the average of two and one just
+  under it, items of an array, and an empty and a missing store.
+- Existing tests pass unedited, except pins that list the commands or guide sections.
+- `just check` is clean, IDE-003 is resolved, and row 2 of RFC-002 reads "built".

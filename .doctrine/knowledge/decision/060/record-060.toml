@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 60
+slug = "census-reports-the-vocabulary"
+title = "A census command reports a store's vocabulary, and lists only one-word values used twice on average"
+record_kind = "decision"
+status = "accepted"
+created = "2026-12-31"
+updated = "2026-12-31"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "An agent new to a store must know its names before it can query safely: a misspelled type, field or relation answers wrongly at exit 0, and under $not a misspelled $some relation matches everything. At least 6 of 397 sampled commands surveyed a store by hand (RFC-001)."
+choice = "Add a read-only command, receptacle census, that reports the whole store: entities by type with their fields, relations, dangling references, and the one-word values of a field when they are used at least twice each on average. No arguments, filter, limit or truncation."
+alternatives = ["a query key", "an idiom in the guide", "one-word values with no further rule", "dropping values used once"]
+rationale = "A command and not a query key, because the reply is not a list of entities. It adds no query power, so it stays within the brief. One word is David's heuristic for a vocabulary value; the average keeps out paths, hashes and one-word titles, which also hold no space and would grow with the store."
+consequences = ["Names are complete and values are not so the guide must say which absences mean something", "a small or varied vocabulary goes unlisted"]
+decided_by = "David"
+decided_on = "2026-12-31"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "IDE-003"
