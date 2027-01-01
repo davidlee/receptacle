@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 64
+slug = "search-reply-pipeline-and-brief"
+title = "Search fits the brief; `find` replies with hits of an entity beside a snippet, and ranking is one step after `keep`"
+record_kind = "decision"
+status = "accepted"
+created = "2027-01-01"
+updated = "2027-01-01"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "DEC-063 set search's shape. Eight further questions in SL-015's design run needed answers before drafting, and the brief does not mention search."
+choice = "search takes one nonempty string. find replies with hits, each an entity as query projects it beside a snippet, default limit 10, no dangling or traversal member. find takes a specification and f takes words, where a bare word is a search word and a root is --from=ID; q and r gain --search. Ranking is one step after keep and before order, with statistics over the whole store. BM25 with k1 1.2 and b 0.75, scores rounded to millionths before comparison, ties by rec_id. The snippet is 80 characters each side of the first match in the best-matching string. Search fits the brief."
+alternatives = ["a flat hit with the snippet as a member", "the query envelope with a side map", "a default limit of 100", "a computed key inside order", "a hand-written ln", "an array of words as the key's value"]
+rationale = "Each answer reuses what exists: the projection, the specification, keep's place in the pipeline, the rec_id tie-break. One key and one verb reading the whole store are not a general query language, and the 2027-01-01 sample is the concrete use the brief asks for."
+consequences = ["a second reply shape", "a bare word means a search word in f and a root id in q and r", "a vanishing chance of a platform-dependent order"]
+decided_by = "David"
+decided_on = "2027-01-01"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "SL-015"

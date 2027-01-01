@@ -17,9 +17,8 @@ sample behind it. In short: in 191 sampled commands agents never used `field~wor
 the whole store eight times, and cut 25 replies by bytes. Metanoia's own trial records
 agents grepping the store's files.
 
-David agreed the direction on 2027-01-01. The brief does not mention search, so the design
-must end in a recorded decision that it fits the brief, as DEC-059 and DEC-060 did for
-`$some` and `census`.
+David agreed the direction on 2027-01-01. The brief does not mention search; DEC-064
+records his decision that it fits.
 
 Binding on this slice:
 
@@ -34,32 +33,37 @@ Binding on this slice:
 
 ## Scope & Objectives
 
-1. A way to give search words in a query specification, and in the short form.
-2. Matching entities ordered by BM25 score, with a stated, deterministic tie-break. The
-   statistics come from the whole store; the scores are given to the selection.
-3. A snippet for each match.
-4. A default reply for a search that is small: identity, type, title, snippet.
-5. The guide (`learn`) and `docs/cli.md` updated with the code.
-6. A measurement against `rg` on metanoia that shows what search finds and `rg` does not,
-   and the reverse. IMP-030 sets the bar: better than `rg -l` followed by `receptacle r`.
+DEC-063 and DEC-064 fix the shape. The slice delivers:
 
-The design settles, from IMP-030's list:
-
-- what text an entity contributes, and whether fields are weighted
-- inflection: exact tokens, prefix matching, or a stemmer
-- the spelling: a specification key, and a flag or a verb in the short form
-- whether a match needs every word or any word
-- whether the score is printed
-- how search meets `order`, `limit`, `select`, `render`, and a walk's `keep`
+1. A `search` key in the query specification: one nonempty string of words.
+2. A verb `find`, which takes a specification holding `search`, and its short form `f`,
+   which takes words. Their reply is a list of hits, each an entity beside a snippet,
+   ten by default.
+3. `--search "words"` on `q` and `r`, whose replies keep their shape.
+4. Matching: any word; a token matches a word by equal stem, or by beginning with it.
+5. Ranking by BM25 as one step after `keep` and before `order`, with a platform-independent
+   order that ends at `rec_id`. An explicit `order` replaces it.
+6. A snippet for each hit.
+7. One new module for the tokenizer, the scorer and the snippet.
+8. The guide (`learn`) and `docs/cli.md` updated with the code, including a sentence that
+   the store's files are not a query surface.
+9. A measurement against `rg` on metanoia, made by hand at audit: what `find` returns
+   first for the research round's 13 words and 7 phrases, against `rg -l`. IMP-030 sets
+   the bar.
 
 ## Non-Goals
 
 - No stored index, and no change to `.receptacle/`.
 - No embeddings, fuzzy matching or synonym lists.
-- No new dependency unless the design shows the need. The `bm25` crate is not assumed.
+- No scoring dependency: BM25 is written here, and the `bm25` crate is not used. The one
+  new dependency is the stemmer, `rust-stemmers` 1.2.0 (DEC-063).
 - `$regex` (IDE-007) is not part of this.
 - A size budget for replies in general (RFC-002 row 9). This slice caps only what a search
   returns.
+- Field weights and a printed score (DEC-063: not at first).
+- Text output from `find`; it replies in JSON only.
+- A switch for stemming, and any language but English.
+- `rec_position` and document order (IDE-010).
 - Pull, steps and saved queries (RFC-002 rows 5, 4 and 10).
 
 ## Summary
@@ -70,4 +74,6 @@ filter and walk, and documented in the guide.
 ## Follow-Ups
 
 - RFC-002 row 9: the per-field cap may reuse the snippet code.
+- Field weight and a printed score, which David wants revisited (DEC-063).
+- A later version of `rust-stemmers` than 1.2.0, read before it is taken.
 - Ranking by shared neighbours (RFC-002 row 7) would be a second ranker, if ever built.

@@ -1,0 +1,33 @@
+schema = "doctrine.knowledge"
+version = 1
+
+id = 63
+slug = "search-is-find-over-a-search-key"
+title = "Search is a verb, `find`, over a `search` key: any word, matched by stem or prefix, ranked after the walk"
+record_kind = "decision"
+status = "accepted"
+created = "2027-01-01"
+updated = "2027-01-01"
+tags = []
+
+[facet]                         # every field typed; seeded empty (captured later)
+context = "Agents list the whole store or grep its files to find what mentions a word (RFC-002, sample of 2027-01-01). SL-015 adds ranked search; seven questions about its shape needed the user's answer."
+choice = "A verb find (short form f) with its own reply of hits, compiling to a search specification key that query, q and r accept with their replies unchanged. Any word matches. A token matches a query word when their stems are equal or the token begins with the word (three characters or more). Beside a walk, search filters and ranks what was reached. An explicit order replaces the ranking. No field weight and no printed score at first. An entity's text is every string at any depth and its own rec_id. The stemmer is the rust-stemmers crate, 1.2.0."
+alternatives = ["a snippet member inside each object", "a side map of snippets keyed by id", "every word required", "exact tokens", "prefix matching alone", "a stemming switch", "a port of the stemmer into src"]
+rationale = "DEC-007 and DEC-012 keep derived data out of a reply object. Measured on metanoia: any word ranked beats every word; prefix fails on an inflected query and stemming fails on an abbreviation, so both are used; a caller cannot choose a stemming mode well."
+consequences = ["English only", "some false merges such as identity with identical", "a seventh dependency", "field weight and a printed score are to be revisited"]
+decided_by = "David"
+decided_on = "2027-01-01"
+
+[evidence]                      # free-text citations (supports / contradicts / notes)
+supports    = []
+contradicts = []
+notes       = []
+
+[relationships]                 # verb-written edges (set by doctrine supersede)
+supersedes    = []   # record ids this one replaces (set by doctrine supersede)
+superseded_by = []   # set on superseded predecessor (verb-written)
+
+[[relation]]
+label = "shapes"
+target = "SL-015"

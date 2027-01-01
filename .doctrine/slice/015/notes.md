@@ -73,3 +73,85 @@ research.md, Thread 1. The ones that shape the design most:
   store of tens of thousands of entities.
 - Agents will reach for `find` once the guide shows it. The sample cannot show this.
 - Prefix matching is enough for English inflection. Measured on 13 words in one store.
+
+## Proposed answers to the open questions, 2027-01-01 (Claude; awaiting David)
+
+Not yet decisions. Recorded here so that a fresh context can resume.
+
+- `inq-8` **The key.** `search` takes one nonempty string. It is split into words by the
+  same tokenizer that reads the store. A value that is not a string, or holds no word, is
+  refused at exit 2 before the store is read.
+- `inq-9` **The reply of `find`.** `{"hits":[{"entity":{…},"snippet":"…"}],"missing":[…],
+  "truncated":…,"truncation_reasons":[…]}`. `entity` is the object `query` would return,
+  built by the same projection, with `select` defaulting to `type` and `title`. The
+  snippet sits beside it and not inside it, so it cannot collide with a stored field
+  (DEC-012). No `dangling` and no `traversal`: a caller who wants a walk's provenance uses
+  `query` with `search`. Default limit 10, where `query` has 100.
+- `inq-10` **`find` and `f`.** `find [JSON]` takes a specification, which must hold
+  `search`. `f` takes words: a bare word is a search word, `field=value` is a filter, the
+  flags are `q`'s, and a root is given only as `--from=ID`. `q` and `r` gain `--search
+  "words"`. All three compile to the one specification (DEC-038).
+- `inq-11` **The pipeline.** One new step in `select::run`, after `keep` and before
+  `order`: drop what does not match; then, if no `order` was given, sort by score
+  descending and `rec_id` ascending. The statistics are taken over the whole store.
+  `find`, `query` and `render` are three printers of the one selection.
+- `inq-12` **Words.** The query is tokenized as the text is, so `c-merge` is `c` and
+  `merge`. A query word of three or more characters matches any token it begins; a shorter
+  one matches only itself. A word's document count is the number of entities holding any
+  token it matches. A repeated query word counts once.
+- `inq-13` **The snippet.** Taken from the entity's string value that holds the most
+  matches (the first in stored order on a tie), 80 characters each side of the first
+  match, cut on character boundaries, with an ellipsis where text was cut. Empty when the
+  only match is in `rec_id`.
+- `inq-14` **Order on every platform.** Scores in `f64`, constants k1 = 1.2 and b = 0.75,
+  fixed. Before comparing, a score is rounded to a whole number of millionths; equal
+  numbers order by `rec_id`. `ln` may differ in its last bit between platforms, and the
+  rounding makes a different order require a score within about 1e-16 of a rounding
+  boundary. Tests keep clear margins.
+- `inq-15` **The brief.** One key and one verb, reading the whole store, is not a general
+  query language; the 2027-01-01 sample is the "concrete use" the brief asks for. To be
+  recorded as a decision by David.
+- `inq-16` **The guide.** A "Searching" section, the two verbs in the commands table,
+  `--search` in the short-form table, one executed recipe, and a sentence that the files
+  are not a query surface and why. The bar is measured by hand at audit: for the research
+  round's 13 words and 7 phrases, `find`'s first ten against `rg -l`, on metanoia.
+- `inq-17` **From doctrine.** The tokenizer with spans, adapted; the snippet rewritten
+  (doctrine's cuts on byte offsets and returns nothing when a cut lands inside a
+  character). One new module, `src/search.rs`: tokenizer, scorer, snippet, all pure.
+
+## Stemming, measured 2027-01-01 (David asked whether it should be an option)
+
+Snowball English against prefix matching, on metanoia. Entities matched:
+
+| query | exact | prefix | stem | substring |
+| --- | --- | --- | --- | --- |
+| merge / merged | 26 / 2 | 27 / 2 | 27 / 27 | 27 / 2 |
+| agent / agents | 47 / 31 | 66 / 31 | 66 / 66 | 69 / 33 |
+| decide / decided | 5 / 3 | 14 / 3 | 20 / 20 | 15 / 4 |
+| policy / policies | 39 / 4 | 39 / 4 | 41 / 41 | 39 / 4 |
+| cite / citing | 10 / 7 | 20 / 7 | 27 / 27 | 21 / 7 |
+| retrieve / retrieval | 0 / 11 | 1 / 11 | 12 / 12 | 1 / 11 |
+| vocab | 5 | 36 | 5 | 36 |
+| identity | 44 | 44 | 51 (adds `identical`) | 44 |
+| corpus / corpora | 58 / 26 | 58 / 28 | 58 / 26 | 58 / 28 |
+
+Prefix matching works only when the query is the shorter form. Given the inflected form
+it is no better than exact. Stemming gives the same answer for both forms. It misses
+abbreviations (`vocab`), which prefix catches, and it merges some unrelated words
+(`identity` with `identical`).
+
+Script: `research/raw/stemming.py` (needs `snowballstemmer`; run with `uv run --with`).
+Claude's proposal, replacing the first half of `inq-12`: a token matches a query word when
+their stems are equal, or when the token begins with the word (three characters or more).
+Always on, no switch. Open: a crate or a port (`inq-17`).
+
+## Changes to the proposed answers after DEC-063, 2027-01-01
+
+- `inq-12`, first half, is now decided: stem equality, or a prefix of three characters or
+  more (DEC-063). Still proposed: the query is tokenized as the text is; a word's document
+  count is the number of entities holding any token it matches; a repeated word counts once.
+- `inq-17`: the stemmer is `rust-stemmers` 1.2.0. Every token of the store is stemmed on
+  each search; on metanoia that is 30,484 tokens, 3,652 distinct, so stem each distinct
+  token once.
+- The snippet (`inq-13`) must find a match by the same rule as the search, stem or
+  prefix, or a hit could have no snippet.
