@@ -5,9 +5,15 @@ session) agreed this design that day, and David agreed the split. It is not
 scheduled.
 
 **Start when** RFC-002's trigger is met: a store holds embedded objects and
-needs to filter on a field inside them. Before building, check that store's
-real queries against the semantics below. If they do not fit, this is design
-work again.
+needs to filter on a field inside them. Before building:
+
+1. Record one real example from that store in this item: the stored shape,
+   the intended query, the entities that must match and the near misses that
+   must not.
+2. Confirm that the semantics below give that answer. If the query must
+   qualify an incoming reference, reopen IDE-004's `edge` and `via` design
+   and do not build this as written.
+3. Settle the open question below.
 
 ## Why
 
@@ -70,10 +76,42 @@ The same operation answers questions about data without references.
   `$some` tests the candidate's own `rec_id` (src/predicate.rs, src/relation.rs).
   Applying it unchanged to an embedded object would silently fail.
 
+## Open question: contradictions beside `$eq` and `$in`
+
+Raised by the Codex review of 79103f7. Unsettled; David decides before the
+build.
+
+DEC-027 refuses a demanded field whose conditions cannot hold. When `$eq` or
+`$in` bounds the field, it evaluates every other condition on the bounded
+value, before any store access. "Infer no new value bounds" above does not
+say what `$elemMatch` does when a sibling bounds the field. Two witnesses:
+
+```json
+{"where":{"x":{"$eq":[{"n":1}],"$elemMatch":{"n":2}}}}
+{"where":{"x":{"$eq":[{"r":{"rec_id":"p"}}],"$elemMatch":{"$some":{"follow":["r"]}}}}}
+```
+
+The first can never hold, and DEC-027 would refuse it. The second holds
+when p is stored and fails when it is not, so nothing decides it without the
+store.
+
+Proposed rule, from the Claude session, not yet agreed: an `$elemMatch`
+whose inner predicate holds no `$some` is evaluated on the bounded value, as
+any other condition is. One that holds a `$some` is undecidable and stays
+silent, and `learn` names it among the remaining silences, as DEC-027
+requires for `$contains` without a bound. Refusing only what is false for
+every store keeps DEC-027's guarantee, so this extends the decision and is
+no exception to it. It still needs recording against DEC-027, with both
+witnesses as tests, under `$not` and `$or` as well.
+
+The rule constrains the code: the contradiction check must see the operator
+among the field's conditions. A separate predicate variant would hide it.
+
 ## Acceptance checks
 
-Give a fresh agent `learn`, the project sources and local conventions. With
-p credible and q and r discredited, ask for owners whose source is
+Give a fresh agent `learn`, the project sources and local conventions. Store
+p, q and r as entities: p with status credible, q and r with status
+discredited. Ask for owners whose source is
 discredited and confidence is at least 0.5. Only c3 should match.
 
 | Owner | Embedded evidence, using IDs as shorthand |
@@ -95,20 +133,30 @@ scope and keep the same-neighbour example for relationship entities.
 
 ## Size
 
-Estimated at one agent session, at the upper end, so below David's threshold
-for a slice. The comparator is `$some` (IMP-028): one commit, 17 files, about
-900 lines, 437 of them tests. This work touches fewer files. Only
-`src/spec.rs` matches on predicate variants outside `src/predicate.rs`.
+Not established. One agent session is plausible once the open question is
+settled and the workload is checked. Estimate again at the trigger; David
+slices work above one session.
 
-Three things could enlarge it:
+The comparator is `$some` (IMP-028, commit 4bcca6f): 17 files, 903 lines
+added, 437 of them in `tests/some.rs`. A commit's size does not show how many
+sessions it took.
 
-1. The resolved form of `$some`. Today it is a set of entity ids, tested
+What the work must cover:
+
+1. Parsing the operator within a field's conditions, its refusals, and the
+   contradiction rule above.
+2. The resolved form of `$some`. Today it is a set of entity ids, tested
    against the candidate's own `rec_id`. An embedded object has none, so a
    local `$some` must resolve to the member keys and the matching target ids,
-   then scan the object. That changes `Predicate<S>`.
-2. The property test in `src/predicate.rs` that a refused predicate holds of
-   no entity. Its generator needs the new operator.
-3. The workload check named under "Start when".
+   then scan the object. This reaches `map_some` and `relation::resolve`.
+3. The property test in `src/predicate.rs` that a refused predicate holds of
+   no entity. Its store holds no embedded object, and its generator allows
+   `backlinks` anywhere. Both need changing, or the new coverage is empty or
+   malformed: add entities with embedded objects that match, and generate
+   by scope.
+4. Tests through both `where` and `keep`.
+5. `learn`, `docs/cli.md`, the hygiene set, and the predicate and operator
+   sections of `receptacle-implementation-brief.org`.
 
 ## Not in scope
 
