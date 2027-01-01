@@ -204,9 +204,9 @@ Surveying a store
   The lists run from the largest count down.
   Names are complete: a type, field or relation that is not listed is not used.
   Fields are an entity's own: those of an object embedded in one are not listed.
-  Values are not: a value holding a space is never listed, and a field appears
-  only when its one-word values are used at least twice each on average. To
-  learn whether a value is used, query for it.
+  Values are not complete: a value holding a space is never listed, and a field
+  appears only when its one-word values are used at least twice each on average.
+  To learn whether a value is used, query for it.
 
 Short form
   receptacle q and receptacle r take a query as words instead of JSON.
@@ -1064,7 +1064,7 @@ mod tests {
         for claim in [
             "Names are complete: a type, field or relation that is not listed is not used.",
             "Fields are an entity's own: those of an object embedded in one are not listed.",
-            "Values are not: a value holding a space is never listed",
+            "Values are not complete: a value holding a space is never listed",
             "at least twice each on average",
         ] {
             assert!(section.contains(claim), "Surveying a store omits: {claim}");
