@@ -19,7 +19,7 @@ fresh-as-of: 2027-01-01 · design locked (run revision 31) · 2930758 (design wo
 ### Open
 
 - RV-041's F-4 (answered, route `control`): verified after `doctrine slice phases`
-- the verdict rule in F-4's response: Claude's proposal, not ruled on by David
+- the verdict rule: ruled on by David (see "Planning"); PHASE-01 copies it into 'The bar'
 - `rust-stemmers` 1.2.0 API: probed at planning (see "Planning"); pinned by test in PHASE-02
 
 ## Design surface triage, 2027-01-01
@@ -196,3 +196,8 @@ pending and has not ruled on it separately.
 - Metanoia tracks `.receptacle` in git, so a commit pins the store for RV-041 F-4.
 - The plan's author has read `research/raw/measurement.txt`, so must not write
   PHASE-01's table.
+- **The verdict rule (David, 2027-01-01).** Search beats the baseline when wins outnumber
+  losses among the 13 words and, separately, among the 7 phrases. Both must hold. This
+  replaces step 5's pooled count in RV-041 F-4; the per-row win, loss and tie are
+  unchanged. Claude recommended it, because `rg` lists more than ten files for most of the
+  words, so the words could hide a poor result on phrases. His reply: "your rec".

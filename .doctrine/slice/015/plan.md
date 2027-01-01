@@ -23,7 +23,12 @@ already shows a ranking, so the table precedes all search code. The commit order
 proof.
 
 **The table's author must be a fresh context.** Whoever wrote this plan, or reads the
-research folder, has seen the prototype's top five for the phrases.
+research folder, has seen the prototype's top five for the phrases, and the design shows
+one of them. So the author gets a brief and the store, and returns text.
+
+**Judging per group.** David's rule asks for a majority of wins among the words and among
+the phrases. `rg` lists more than ten files for most of the words, so `find` loses those
+only by missing; a pooled count could hide a poor result on phrases.
 
 **The pure module next.** `search.rs` holds every rule that is easy to get subtly wrong:
 spans, stems, statistics, rounding, character boundaries. Alone, each has a unit test
@@ -60,7 +65,10 @@ The design was checked against the tree before planning. No premise fails.
   that has code (PHASE-02).
 - **Lowercasing can change a token's length in bytes.** The design asks for spans; the
   plan fixes them to the original text.
-- **The place of `--search` in the flag order** is not in the design. It is read last, so
-  no existing line's first refusal changes.
+- **The place of `--search` in the flag order** is not in the design. It is read last in
+  `dsl::compile`. Its refusal comes from `spec::parse`, which reads keys alphabetically.
+- **The module's visibility.** `src/lib.rs` makes a module public only when something
+  outside the library uses it. `search.rs` has no caller at all until PHASE-03, so the plan
+  names the lint expectation that lets PHASE-02 end green. It fails by itself once unused.
 - **`find`'s "Searching" section** sits outside the stretch of the guide that a test reads
   as the list of keys.

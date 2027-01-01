@@ -68,7 +68,7 @@ source = { section = "sec-1", heading = "The key" }
 quote = '''
 `search` is refused as an unknown key today, so no existing query changes meaning
 (DEC-019).'''
-satisfied_by = ["PHASE-03/EX-4"]
+satisfied_by = ["PHASE-03/EX-4", "PHASE-04/EX-9"]
 how = "the four reply suites pass unedited"
 verdict = "proportionate"
 note = ""
@@ -80,8 +80,8 @@ source = { section = "sec-1", heading = "The verbs" }
 quote = '''
 | `find [JSON]` | a specification; `-` or no argument reads stdin, as `query` does | hits |
 | `f TOKENS` | words, filters and flags | hits |'''
-satisfied_by = ["PHASE-04/EX-1", "PHASE-04/EX-4"]
-how = "both verbs print hits; find reads its operand as query does"
+satisfied_by = ["PHASE-04/EX-1", "PHASE-04/EX-4", "PHASE-04/EX-8"]
+how = "both verbs print hits; EX-8 is the operand and stdin"
 verdict = "proportionate"
 note = ""
 
@@ -323,8 +323,8 @@ source = { section = "sec-2", heading = "The score" }
 quote = '''
 `N`, `avgdl` and `n(w)` are taken over the whole store, whatever the selection holds. A
 score therefore does not move when a filter or a walk is added.'''
-satisfied_by = ["PHASE-02/EX-5"]
-how = "whole-store statistics whichever ids are ranked; PHASE-03/VT-1 checks it again with a filter"
+satisfied_by = ["PHASE-02/EX-5", "PHASE-03/EX-2"]
+how = "the module takes them from the store it is given; select::run gives it the whole store"
 verdict = "proportionate"
 note = ""
 
@@ -438,7 +438,7 @@ quote = '''
   what may be incomplete is the set the walk reached, and the reply already says so.
   "No hits" from a truncated walk is therefore marked truncated, and cannot be read as
   absence (RFC-002's rule).'''
-satisfied_by = ["PHASE-03/EX-5", "PHASE-04/EX-5"]
+satisfied_by = ["PHASE-03/EX-2", "PHASE-03/EX-5", "PHASE-04/EX-5"]
 how = "query and find halves of one walk"
 verdict = "proportionate"
 note = ""
@@ -624,8 +624,8 @@ kind = "explicit"
 source = { section = "sec-5", heading = "Evidence needed for acceptance" }
 quote = '''
 | existing replies are unchanged | the existing suites pass untouched: `tests/compatibility.rs`, `tests/selection.rs`, `tests/traversal.rs`, `tests/keep.rs` |'''
-satisfied_by = ["PHASE-03/EX-4"]
-how = "VA-1 checks the diff for the same four files"
+satisfied_by = ["PHASE-03/EX-4", "PHASE-04/EX-9"]
+how = "checked at the end of both phases that touch the pipeline"
 verdict = "proportionate"
 note = ""
 
@@ -682,7 +682,7 @@ quote = '''
 satisfied_by = ["PHASE-01/EX-3"]
 how = "the phase fixes the procedure; the audit runs it"
 verdict = "deferred"
-note = "measured by hand at audit, by the rule of C-52"
+note = "measured by hand at audit, by the rule of C-53"
 
 [[commitment]]
 id = "C-51"
@@ -698,6 +698,17 @@ note = "see the variance"
 
 [[commitment]]
 id = "C-52"
+kind = "explicit"
+source = { section = "sec-5", heading = "Evidence needed for acceptance" }
+quote = '''
+| terms | `agree agreed` and `agreed agree` give the same hits, in the same order, as `agree`, and a hit for `agreement` is among them; `agreed` alone does not match `agreement`; the match count behind the snippet is the same for the first three |'''
+satisfied_by = ["PHASE-02/EX-3", "PHASE-02/EX-6"]
+how = "VT-2 compares hits, order and snippet count for the three spellings"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-53"
 kind = "explicit"
 source = { review = "RV-041", finding = "F-4" }
 quote = '''
@@ -723,7 +734,7 @@ satisfied_by = ["PHASE-01/EX-1", "PHASE-01/EX-2", "PHASE-01/EX-3", "PHASE-01/EX-
 how = "each criterion cites the finding; the phase ends before any search code"
 gated_by = ["PHASE-02/EN-1"]
 verdict = "deferred"
-note = "steps 2 to 5 are measured at audit; the verdict rule is David's to set (PHASE-01/EX-4)"
+note = "steps 2 to 5 are measured at audit; the verdict rule is varied below"
 
 [[proof]]
 criterion = "PHASE-01/VA-1"
@@ -731,7 +742,11 @@ proves = ["PHASE-01/EX-1", "PHASE-01/EX-2"]
 
 [[proof]]
 criterion = "PHASE-01/VA-2"
-proves = ["PHASE-01/EX-1", "PHASE-01/EX-3", "PHASE-01/EX-5"]
+proves = ["PHASE-01/EX-1", "PHASE-01/EX-5"]
+
+[[proof]]
+criterion = "PHASE-01/VA-3"
+proves = ["PHASE-01/EX-3"]
 
 [[proof]]
 criterion = "PHASE-01/VH-1"
@@ -750,8 +765,12 @@ criterion = "PHASE-02/VT-3"
 proves = ["PHASE-02/EX-4"]
 
 [[proof]]
+criterion = "PHASE-02/VA-2"
+proves = ["PHASE-02/EX-1", "PHASE-02/EX-5", "PHASE-02/EX-7"]
+
+[[proof]]
 criterion = "PHASE-02/VT-4"
-proves = ["PHASE-02/EX-5", "PHASE-02/EX-7"]
+proves = ["PHASE-02/EX-5"]
 
 [[proof]]
 criterion = "PHASE-02/VT-5"
@@ -806,8 +825,12 @@ criterion = "PHASE-04/VT-3"
 proves = ["PHASE-04/EX-4"]
 
 [[proof]]
+criterion = "PHASE-04/VA-2"
+proves = ["PHASE-04/EX-9"]
+
+[[proof]]
 criterion = "PHASE-04/VT-4"
-proves = ["PHASE-04/EX-4", "PHASE-04/EX-6"]
+proves = ["PHASE-04/EX-4", "PHASE-04/EX-6", "PHASE-04/EX-8"]
 
 [[proof]]
 criterion = "PHASE-04/VT-5"
@@ -830,6 +853,15 @@ commitment = "C-51"
 class = "realisation"
 change = "the stemmer's API was probed in a scratch crate at planning, and is pinned by test in PHASE-02, the first phase with code, not in PHASE-01; nothing depends on it earlier"
 basis = "the planning probe, recorded in plan.md"
+phase = "plan"
+retires = false
+successor = ""
+
+[[variance]]
+commitment = "C-53"
+class = "intent"
+change = "step 5's pooled count is replaced: wins must outnumber losses among the 13 words and, separately, among the 7 phrases"
+basis = "David, 2027-01-01, in conversation: 'your rec'; recorded in notes.md, Planning"
 phase = "plan"
 retires = false
 successor = ""

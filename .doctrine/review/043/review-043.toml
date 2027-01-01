@@ -1,0 +1,130 @@
+id    = 43
+slug  = "plan-review-of-sl-015-sequencing"
+title = "plan review of SL-015: sequencing"
+# no status — a review's status is DERIVED from its findings, so
+# it is never stored (the storage rule forbids derived data in authored files).
+
+[review]
+facet     = "plan"     # scope|design|plan|phase-plan|implementation|code-review|reconciliation
+raiser    = "sequencing"
+responder = "responder"
+rounds_base = 0
+contests_base = 0
+concluded = true
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = "Read design, plan, commitment ledger and the tree's specification, selection, short-form, CLI, guide and test code. Probed in a scratch copy: module visibility under clippy -D warnings; the search key and --search flag against refusal order and the existing suite. Checked phase order against needs, entry criteria, each test_file's reach, and keyword absence today."
+
+[target]                   # the outbound `reviews` edge: RV-NNN ──reviews──▶ <ref>
+ref   = "SL-015"
+
+[[finding]]
+id = "F-1"
+status = "answered"
+severity = "major"
+title = "PHASE-02 and PHASE-03 cannot end green with search.rs declared as its sibling modules are: uncalled code is a dead_code error"
+detail = """
+Expected: PHASE-02/EX-7 and PHASE-03/EX-7 (`just check` green) are reachable as the plan is written.
+Observed: PHASE-02's objective says "Nothing calls it yet". The gate runs `cargo clippy --all-targets -- -D warnings` (justfile, `lint`), which checks the library without its unit tests. src/lib.rs:3-5 says "A module is public only when the binary or an integration test uses it", and neither will use search.rs, so that rule gives `pub(crate) mod search;`.
+Probe, in a scratch copy: a small search.rs (`Query`, `parse`, `snippet`, with a unit test that uses all three) declared `pub(crate)` fails with three dead_code errors ("never constructed", "never used"). Declared `pub`, the same file passes.
+PHASE-03 (inference from the same rule): its callers are the query and the ranking; the snippet function has no caller until PHASE-04/EX-1, so it is still dead there.
+No criterion mentions the module's visibility or an allowance, so the implementer must break lib.rs's stated rule or add a suppression unplanned.
+Suggested repair: state the mechanism in PHASE-02/EX-7, for example `pub(crate) mod search` with `#[cfg_attr(not(test), expect(dead_code, reason = "..."))]`. Add to PHASE-03/EX-7 that the expectation is narrowed to the snippet, and to PHASE-04/EX-7 that none remains. `expect` turns red by itself once the code is used.
+"""
+disposition = "fix-now"
+response = "Accepted. PHASE-02/EX-7 names pub(crate) with expect(dead_code) outside tests; PHASE-03/EX-7 narrows it to the snippet; PHASE-04/EX-7 removes it."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Accepted. PHASE-02/EX-7 names pub(crate) with expect(dead_code) outside tests; PHASE-03/EX-7 narrows it to the snippet; PHASE-04/EX-7 removes it."
+
+[[finding]]
+id = "F-2"
+status = "answered"
+severity = "minor"
+title = "PHASE-03/VT-5 asks for proof that --search is the last flag defect reported, which the code makes false"
+detail = """
+Expected: PHASE-03/VT-5 ("`--search` sets the key it names, and is the last flag defect reported") can be shown in tests/dsl.rs.
+Observed: PHASE-03/EX-6 says `--search` "refuses nothing of its own", so `dsl::compile` never reports a `--search` defect and its place in compile's order cannot be seen in a refusal. The refusal comes from `spec::parse`, which reads keys in lexical order (src/spec.rs:120-121 and the loop below), where `search` precedes `where`.
+Probe, in a scratch copy with the key and the flag added, flag read last in compile:
+  q --refers concerns=a --missing concerns              -> field concerns cannot be satisfied: ...
+  q --search "" --refers concerns=a --missing concerns  -> search must be a string holding at least one word
+So a `--search` defect is reported before another flags' defect. It is after all defects that compile itself refuses (`--since never`, `--depth 2`), and after `limit`, `depth` and `keep` in the specification.
+Suggested repair: reword VT-5 to what can be shown: `--search ""` compiles to `{"search":""}` and is refused by `spec::parse`; any defect compile refuses is reported first. Keep EX-6's documentation of the read order.
+"""
+disposition = "fix-now"
+response = "Accepted. PHASE-03/VT-5 now says what can be shown: an empty --search compiles and spec::parse refuses it, and a defect compile itself refuses is reported first. plan.md corrected too."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Accepted. PHASE-03/VT-5 now says what can be shown: an empty --search compiles and spec::parse refuses it, and a defect compile itself refuses is reported first. plan.md corrected too."
+
+[[finding]]
+id = "F-3"
+status = "answered"
+severity = "minor"
+title = "PHASE-01's blindness gate leaves a leak open, and EX-2 asks the blind author for something only a non-blind reader knows"
+detail = """
+Expected: PHASE-01/EN-1 keeps the table's author from the prototype's results, and that author can meet EX-1 and EX-2.
+Observed:
+1. EN-1 bars the research folder and notes.md's measurement tables, but not design.md. design.md:233 (sec-4) shows `d-merge-scope` as the hit for `merge scope`, which is one of EX-1's 7 phrases. It is a real metanoia id (~/dev/metanoia/.receptacle/d-merge-scope.json) and is in the prototype's output at research/raw/measurement.txt:20. VA-1's second context is "equally blind to the research folder" only, so it has the same gap.
+2. EX-2 requires that "a row that reuses an expectation from the research round says so". An author who satisfies EN-1 does not know those expectations and cannot tell.
+3. The table goes in notes.md, the file whose measurement tables the author must not open. Nothing says how the author writes there without reading it.
+Suggested repair: add design.md, RV-041 and the rest of notes.md to what EN-1 and VA-1 bar, and give the author a self-contained brief (EX-1 to EX-3 and the metanoia path). Have the author return the section as text and the orchestrator place it. Give EX-2's reuse note to the non-blind orchestrator, added after the targets are fixed and without changing them.
+"""
+disposition = "fix-now"
+response = "Accepted. PHASE-01/EN-1 restricts the author to a brief and the store and has it return text; VA-1's context is under the same restrictions; the reuse mark in EX-2 is the orchestrator's, added without changing a target."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Accepted. PHASE-01/EN-1 restricts the author to a brief and the store and has it return text; VA-1's context is under the same restrictions; the reuse mark in EX-2 is the orchestrator's, added without changing a target."
+
+[[finding]]
+id = "F-4"
+status = "answered"
+severity = "minor"
+title = "Three verification rows have only keywords that non-test code satisfies, so they pass with no test written"
+detail = '''
+Expected: a row's keywords appear only once its test exists.
+Observed: all three are absent from their files today (grep), but the phase's other edits supply them:
+- PHASE-03/VT-3, src/spec.rs, sole keyword "a string holding at least one word": the wanted text that `parse` must pass to `invalid("search", ...)`, as every sibling key does in that file.
+- PHASE-04/VT-7, src/error.rs, sole keyword "find needs": the message in the `Display` impl, which is in the same file as the tests.
+- PHASE-03/VT-5, tests/dsl.rs, sole keyword "\"search\"": the `argv` helper (tests/dsl.rs:36-73) needs a `"search" => flags.search = take()` arm before it can read the flag at all.
+`doctrine slice verify-vt` judges by test_file and keywords, so it would pass each row without its test.
+Suggested repair: add a test function name to each, as the plan's other rows do, for example `search_wants_a_string_holding_a_word`, `find_without_search_names_the_repair` and `search_sets_the_key_it_names`.
+'''
+disposition = "fix-now"
+response = "Accepted. The three rows now name a test function as their keyword."
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Accepted. The three rows now name a test function as their keyword."
+
+# Findings are append-only `[[finding]]` tables, added by `review raise`.
+# Empty here at creation — a fresh review is Active, awaiting the raiser.
