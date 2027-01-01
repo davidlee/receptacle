@@ -48,13 +48,19 @@ const README: &str = concat!(
 
 /// The use-case pages the README links to. Each is one walk-through from an empty
 /// store, so a page is one transcript: see [`transcripts_under`].
-const USE_CASES: [&str; 5] = [
+const USE_CASES: [&str; 7] = [
     include_str!("../docs/use-cases/write-a-document.md"),
     include_str!("../docs/use-cases/keep-a-decision-log.md"),
     include_str!("../docs/use-cases/hand-work-over.md"),
     include_str!("../docs/use-cases/run-a-design-interview.md"),
     include_str!("../docs/use-cases/keep-a-review-ledger.md"),
+    include_str!("../docs/use-cases/record-research-findings.md"),
+    CONCEPT_MAP,
 ];
+
+/// The one use-case page that prints programs as well as commands: see
+/// [`the_concept_map_exporters_print_what_the_page_records`].
+const CONCEPT_MAP: &str = include_str!("../docs/use-cases/draw-a-concept-map.md");
 
 /// One command of the transcript and the output the README records for it.
 struct Step {
@@ -604,9 +610,14 @@ fn readme_exporter(envelope: &Value) -> Option<String> {
         .1
         .clone();
 
+    jq_over(&program, envelope)
+}
+
+/// What `jq -r program` prints for `envelope`; `None` when `jq` is not installed.
+fn jq_over(program: &str, envelope: &Value) -> Option<String> {
     let started = Command::new("jq")
         .arg("-r")
-        .arg(&program)
+        .arg(program)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -708,5 +719,38 @@ fn the_readme_exporter_escapes_both_label_contexts() {
             projected,
             "the README's jq program escapes differently from the projection"
         );
+    }
+}
+
+/// The concept-map page prints a Graphviz exporter and a D2 exporter, each with
+/// the text it prints. Both are run over the envelope the page records, so a
+/// program that stopped printing what the page shows fails here.
+#[test]
+fn the_concept_map_exporters_print_what_the_page_records() {
+    let walk_through = transcripts_under(CONCEPT_MAP, "# ");
+    let recorded = &walk_through[0]
+        .steps
+        .iter()
+        .find(|step| step.command.contains("--edges"))
+        .expect("the page asks for the edge set")
+        .output;
+    let envelope: Value = serde_json::from_str(recorded).expect("the edge reply is an envelope");
+
+    let programs = fenced_with_heading(CONCEPT_MAP, "jq");
+    assert_eq!(programs.len(), 2, "one exporter per drawing tool");
+
+    for ((heading, program), format) in programs.iter().zip(["dot", "d2"]) {
+        let drawings = fenced_with_heading(CONCEPT_MAP, format);
+        let (_, drawing) = drawings
+            .iter()
+            .find(|(under, _)| under == heading)
+            .unwrap_or_else(|| panic!("`## {heading}` shows its {format} output"));
+
+        if let Some(printed) = jq_over(program, &envelope) {
+            assert_eq!(
+                &printed, drawing,
+                "`## {heading}` shows what its jq program prints"
+            );
+        }
     }
 }

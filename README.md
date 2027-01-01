@@ -36,6 +36,8 @@ Short walk-throughs, each from an empty directory:
 - [Hand work over between sessions](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/hand-work-over.md): notes that grow, and a list of what is still open.
 - [Run a design interview](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/run-a-design-interview.md): an agent asks you one question at a time and keeps the tree of answers. Includes a prompt to start one.
 - [Keep a review ledger](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/keep-a-review-ledger.md) for an adversarial design or code review: findings, answers, and what the reviewer verified. Includes a prompt for the reviewer.
+- [Record research findings](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/record-research-findings.md) from a subagent, each with its file, function, line and the commit it was checked at. Includes a brief for the subagent.
+- [Draw a concept map](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/draw-a-concept-map.md): concepts with definitions and named links, printed as a glossary or drawn with Graphviz or D2.
 
 ## Take a peek
 
