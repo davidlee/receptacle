@@ -112,8 +112,7 @@ fn execute(
     } = cli::parse(arguments, stdin_is_terminal, stdin)?;
 
     match invocation {
-        Invocation::Help(text) | Invocation::Version(text) => Ok(text),
-        Invocation::Learn(text) => Ok(text.to_owned()),
+        Invocation::Help(text) | Invocation::Version(text) | Invocation::Learn(text) => Ok(text),
         Invocation::Conventions(ask) => {
             conventions::answer(&roots(&conventions_start(directory)?), "conventions", ask)
         }

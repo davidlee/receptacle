@@ -501,6 +501,10 @@ fn learn_indexes_every_section_and_touches_no_store() {
         .trim_end()
         .rsplit_once("\n\n")
         .expect("section index");
+    let help = receptacle(&scratch, &["learn", "--help"]);
+    assert_eq!(help.code, 0, "{}", help.stderr);
+    assert!(help.stdout.contains(index), "{}", help.stdout);
+
     let mut sections = Vec::new();
     for line in index.lines() {
         let selector = line

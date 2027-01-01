@@ -280,7 +280,7 @@ Before relying on either answer:
 | `receptacle render [JSON]` | the same selection, printed as Markdown, or as a listing with `-f tsv` |
 | `receptacle r [TOKEN]... [-j\|--json JSON]` | the same line of words, printed as Markdown (with render's display flags) |
 | `receptacle conventions [NAME] [-f\|--format json]` | list the conventions sets of the project, the user and the binary, print one, or print it as a declaration |
-| `receptacle learn [SECTION]` | print the quick start and index, the full guide with `receptacle learn all`, or one section by its opening words with e.g. `receptacle learn exit-codes` |
+| `receptacle learn [SECTION]` | print the quick start and index, the full guide with `receptacle learn all`, or one section, named by a command (`receptacle learn declare`) or by its opening words (`receptacle learn exit-codes`); `receptacle learn --help` lists the sections |
 
 `receptacle -C <dir> <command>` runs any command as if receptacle was started in `<dir>`:
 the store is `<dir>/.receptacle/`, and conventions come from the checkout `<dir>` is

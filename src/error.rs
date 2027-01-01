@@ -307,7 +307,7 @@ pub enum Reject {
         /// that did not load.
         sets: Vec<String>,
     },
-    /// `learn` was given a name no heading of the guide starts with (DEC-051).
+    /// `learn` was given a name that selects no section of the guide (DEC-051).
     UnknownGuideSection {
         /// The name asked for.
         found: String,

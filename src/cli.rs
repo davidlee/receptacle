@@ -58,7 +58,7 @@ pub enum Invocation {
     /// Version text for stdout, answered without a store.
     Version(String),
     /// The embedded guide or one section of it, answered without a store.
-    Learn(&'static str),
+    Learn(String),
     /// The conventions sets, answered without a store: the listing, one set's
     /// prose, or one set's declaration. The ask is the question — the name the
     /// caller typed — answered against the layers, so nothing here has read a
@@ -569,8 +569,9 @@ enum Sub {
         display: DisplayArgs,
     },
     /// Print the quick start, one guide section, or the full guide.
+    #[command(after_help = format!("Sections:\n{}", learn::index()))]
     Learn {
-        /// Use `all` for the full guide or the first words of a heading for one section.
+        /// A command's name, a section below or its first words, or `all` for the full guide.
         section: Option<String>,
     },
     /// Print the conventions sets: the listing, one set's prose, or its
@@ -621,9 +622,9 @@ fn invocation(
 ) -> Result<Invocation, Error> {
     match subcommand {
         Sub::Learn { section } => Ok(Invocation::Learn(match section {
-            Some(name) if name.eq_ignore_ascii_case("all") => learn::GUIDE,
-            Some(name) => learn::section(&name)?,
-            None => learn::START,
+            Some(name) if name.eq_ignore_ascii_case("all") => learn::GUIDE.to_owned(),
+            Some(name) => learn::section(&name)?.to_owned(),
+            None => learn::start(),
         })),
         Sub::Conventions { name, format } => Ok(Invocation::Conventions(conventions::resolve(
             name.as_deref(),
@@ -1503,7 +1504,7 @@ mod tests {
     }
 
     #[test]
-    fn the_guide_lists_every_command_and_every_short_form_flag() {
+    fn the_guide_lists_every_command_with_a_section_and_every_short_form_flag() {
         let commands = learn::section("commands").expect("a section");
         let short_form = learn::section("short form").expect("a section");
         let cli = Cli::command();
@@ -1511,6 +1512,11 @@ mod tests {
         for command in cli.get_subcommands() {
             let listed = format!("\n  receptacle {}", command.get_name());
             assert!(commands.contains(&listed), "{listed}");
+            assert!(
+                learn::section(command.get_name()).is_ok(),
+                "learn {} selects no section",
+                command.get_name()
+            );
         }
 
         let q = cli.find_subcommand("q").expect("the short form");

@@ -16,3 +16,10 @@ Settled while building, not put to David:
   by its author, so its implementation will need both.
 
 On 2027-01-01 David approved the IMP-032 plan (“Approved, proceed without a slice”). The 0.7.0 guide had grown to 6,520 words. Callers that need the full guide now use `learn all`. Section matching stays the same.
+
+
+On 2027-01-01 David approved the IMP-033 plan ("yes"). Command names select sections. One
+table in `src/learn.rs` holds each section's heading, index line and command names, and
+supplies the lookup, the index in bare `learn` and `learn --help`, and the refusal's list.
+A test walks the commands, so a new one without a section fails. Choices in the approved plan:
+`r` selects Rendering, `get` Reading only what you need, `delete` Opaque ids, `learn` Commands.
