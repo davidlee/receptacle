@@ -6,13 +6,21 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: <yyyy-mm-dd> · <PHASE-NN | stage> · <head-commit>
+fresh-as-of: 2027-01-01 · design locked (run revision 31) · 2930758 (design work uncommitted)
 
 ### Produced
 
+- DEC-063, DEC-064 (accepted); `design.md` (locked); RV-041 (pass concluded)
+
 ### Learned
 
+- nothing for the memory store: the review's corrections are in `design.md`
+
 ### Open
+
+- RV-041's F-4 (answered, route `control`): verified after `doctrine slice phases`
+- the verdict rule in F-4's response: Claude's proposal, not ruled on by David
+- `rust-stemmers` 1.2.0 API: unverified; the plan's first phase confirms it
 
 ## Design surface triage, 2027-01-01
 
@@ -155,3 +163,27 @@ Always on, no switch. Open: a crate or a port (`inq-17`).
   token once.
 - The snippet (`inq-13`) must find a match by the same rule as the search, stem or
   prefix, or a hit could have no snippet.
+
+## After the design review (RV-041), 2027-01-01
+
+RV-041 raised four findings; all are answered, and F-1 to F-3 are verified. The design
+changed in sections 2, 4 and 5 (run revision 25). The scope and the design-target
+selectors did not move.
+
+**A further pass: none is needed before planning.** The pass covered overlapping terms,
+nested data, snippet selection, incomplete walks, explicit ordering and the strength of
+the evidence. What it did not and could not probe is the `rust-stemmers` 1.2.0 API, which
+the design leaves to the plan's first phase.
+
+**For the plan: RV-041's F-4 is open by design.** It is routed `control`, so its criterion
+is on the ledger and not in `design.md`. Read it with `doctrine review show RV-041 -f F-4`
+and turn it into phase criteria:
+
+- a table of need, target ids and `rg` pattern for the 13 words and 7 phrases, committed
+  in a phase that ends before any phase in which `find` exists;
+- the measurement against `rg -l`, `jq` and `receptacle r`, by hand at audit, judged by
+  the rule the response states.
+
+The raiser verifies F-4 after `doctrine slice phases`, against those criteria. The verdict
+rule (wins outnumber losses) is Claude's proposal; David accepted the design with it
+pending and has not ruled on it separately.

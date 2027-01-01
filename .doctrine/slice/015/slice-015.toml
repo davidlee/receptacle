@@ -12,19 +12,19 @@ after = []                      # slice→work soft sequence: { to, rank }
 
 [[selector]]
 selector = "src/spec.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/select.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/dsl.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/cli.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/main.rs"
@@ -32,15 +32,15 @@ intent = "scope-relevant"
 
 [[selector]]
 selector = "src/learn.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/error.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/lib.rs"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "src/search*.rs"
@@ -56,11 +56,47 @@ intent = "scope-relevant"
 
 [[selector]]
 selector = "docs/cli.md"
-intent = "scope-relevant"
+intent = "design-target"
 
 [[selector]]
 selector = "README.md"
-intent = "scope-relevant"
+intent = "design-target"
+
+[[selector]]
+selector = "src/search.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "Cargo.toml"
+intent = "design-target"
+
+[[selector]]
+selector = "Cargo.lock"
+intent = "design-target"
+
+[[selector]]
+selector = "tests/search.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "tests/find.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "tests/dsl.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "tests/cli_contract.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "tests/fixture.rs"
+intent = "design-target"
+
+[[selector]]
+selector = "tests/readme_example.rs"
+intent = "design-target"
 
 [[relation]]
 label = "fulfils"

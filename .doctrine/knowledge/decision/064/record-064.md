@@ -66,3 +66,15 @@ grepping the files.
 - `ln` may differ in its last bit between platforms. After rounding, a different order
   needs a score within about 1e-16 of a rounding boundary. A hand-written `ln` would be
   exact and was not chosen.
+
+## Made precise by SL-015's design, 2027-01-01
+
+A review of the draft asked what two phrases above mean. The design answers; neither
+answer changes the decision.
+
+- **"A repeated query word counts once."** Query words with the same stem are one term.
+  `agree agreed` scores as `agree` does, in either order, and still finds `agreement`.
+  Words with different stems are separate terms, and one token may count for each.
+- **"The first in stored order."** The order is by field name, as the store's JSON map
+  iterates, with an array's items in their own order. It is not the order the caller wrote
+  the fields in, which the store does not keep.

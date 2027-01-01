@@ -1,0 +1,204 @@
+id    = 41
+slug  = "design-review-of-sl-015"
+title = "design review of SL-015"
+# no status — a review's status is DERIVED from its findings, so
+# it is never stored (the storage rule forbids derived data in authored files).
+
+[review]
+facet     = "design"     # scope|design|plan|phase-plan|implementation|code-review|reconciliation
+raiser    = "raiser"
+responder = "responder"
+rounds_base = 0
+contests_base = 0
+concluded = true
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = "Reviewed all five design sections against SL-015, DEC-063/064, store format, DSL and selection paths, research prototype and IMP-030. Challenged repeated terms, snippet eligibility and ties, short stems, ranking and explicit order, truncated absence and the comparison baseline. Design and source inspection only. Four findings for the responder."
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = "Rechecked revision 25 against F-1 through F-3 and verified the design repairs. F-4 now defines a falsifiable comparison of rank against exhaustive baseline reads. Threshold awaits David and execution evidence remains due at audit."
+
+[target]                   # the outbound `reviews` edge: RV-NNN ──reviews──▶ <ref>
+ref   = "SL-015"
+
+[[finding]]
+id = "F-1"
+status = "verified"
+severity = "major"
+title = "Restrict timestamp exclusions to the entity root"
+detail = 'Expected under DEC-063 and docs/store-format.md:124-127, embedded ordinary data such as {"rec_id":"x","source":{"rec_updated":"orchid"}} must be discoverable by orchid and yield that snippet. Design.md:77-84 excludes both names without a depth qualification. The research prototype (bm25-prototype.py:15-16) actually skips them at every depth. Lines 245-256 can then pick a field excluded from scoring. Specify one eligible string traversal for both, excluding reserved times only at the root (src/entity.rs:29), and pin this case alongside a real root timestamp and a reference.'
+disposition = "design-wrong"
+route = "review"
+response = """
+Correct. Checked: docs/store-format.md reserves rec_created and rec_updated at the entity root only, and src/entity.rs is_reserved_time is documented as a root test. The design's unqualified exclusion contradicted both, and its snippet rule named a second traversal that excluded nothing.
+
+Repaired in design.md (run revision 25), section "An entity's text": an entity's text is its own rec_id plus its strings. One traversal, in reading order, yields the strings; the score and the snippet both read its result. It leaves out, at the root only, the values of rec_id, rec_created and rec_updated, and, below the root, a reference, skipped whole. The snippet's step 1 now takes "the entity's strings" and no longer restates a traversal.
+
+Pinned: the section carries the case {"rec_id":"x","rec_updated":"2027-01-01T00:00:00Z","source":{"rec_updated":"orchid"},"cites":{"rec_id":"y"}}, whose text is x and orchid. The evidence table requires that orchid finds it, that 2027 and y do not, and that an embedded rec_updated holding the only match is the snippet.
+
+One departure from the prescription: the reference is skipped whole, not only its id. A stored reference is exactly {"rec_id": id} (entity::reference_to), and scan_refs does not descend into one, so the two statements select the same strings.
+
+Not changed: DEC-063 says "not the timestamps". I read that as the reserved root times, which is what the store format calls timestamps; no decision record was edited. The research prototype skipped the names at every depth; its counts are not re-run, on the inference that metanoia embeds neither name (not measured beyond a key scan).
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "design-wrong"
+route = "review"
+response = """
+Correct. Checked: docs/store-format.md reserves rec_created and rec_updated at the entity root only, and src/entity.rs is_reserved_time is documented as a root test. The design's unqualified exclusion contradicted both, and its snippet rule named a second traversal that excluded nothing.
+
+Repaired in design.md (run revision 25), section "An entity's text": an entity's text is its own rec_id plus its strings. One traversal, in reading order, yields the strings; the score and the snippet both read its result. It leaves out, at the root only, the values of rec_id, rec_created and rec_updated, and, below the root, a reference, skipped whole. The snippet's step 1 now takes "the entity's strings" and no longer restates a traversal.
+
+Pinned: the section carries the case {"rec_id":"x","rec_updated":"2027-01-01T00:00:00Z","source":{"rec_updated":"orchid"},"cites":{"rec_id":"y"}}, whose text is x and orchid. The evidence table requires that orchid finds it, that 2027 and y do not, and that an embedded rec_updated holding the only match is the snippet.
+
+One departure from the prescription: the reference is skipped whole, not only its id. A stored reference is exactly {"rec_id": id} (entity::reference_to), and scan_refs does not descend into one, so the two statements select the same strings.
+
+Not changed: DEC-063 says "not the timestamps". I read that as the reserved root times, which is what the store format calls timestamps; no decision record was edited. The research prototype skipped the names at every depth; its counts are not re-run, on the inference that metanoia embeds neither name (not measured beyond a key scan).
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Revision 25 lines 77-98, 259 and 327 share the traversal and distinguish nested orchid from root times and reference ids. Skipping a normalized reference whole agrees with src/entity.rs."
+
+[[finding]]
+id = "F-2"
+status = "verified"
+severity = "minor"
+title = "Fix the two-character match oracle"
+detail = "Design.md:312 requires a two-character word to match only itself. Lines 94-99 and DEC-063 apply the length floor only to prefix expansion. Snowball English strips -ing from doing to give do. Test do against doing (equal stem) and dog (prefix alone fails). An equality-only fast path for short words would lose legitimate hits."
+disposition = "design-wrong"
+response = """
+Correct. Checked with Snowball English: do -> do, doing -> do, dog -> dog. The match rule and DEC-063 put the three-character floor on the prefix arm only, so the evidence row contradicted the rule it tests.
+
+Repaired in design.md section 5, row "the match rule": a two-character word matches by stem and never by prefix; do matches doing and does not match dog. The rule text itself needed no change. Sweep: no other passage states or implies an equality-only path for short words.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "design-wrong"
+response = """
+Correct. Checked with Snowball English: do -> do, doing -> do, dog -> dog. The match rule and DEC-063 put the three-character floor on the prefix arm only, so the evidence row contradicted the rule it tests.
+
+Repaired in design.md section 5, row "the match rule": a two-character word matches by stem and never by prefix; do matches doing and does not match dog. The rule text itself needed no change. Sweep: no other passage states or implies an equality-only path for short words.
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Line 326 now distinguishes equal stems from a short prefix with do, doing and dog, consistent with DEC-063."
+
+[[finding]]
+id = "F-3"
+status = "verified"
+severity = "minor"
+title = "Give the snippet tie test distinguishable outputs"
+detail = 'Design.md:319 uses {"z":"merge","a":"merge"}. Both choices print exactly merge, so reversing the tie-break passes. Use z = merge last and a = merge first, query merge, and assert the exact snippet merge first. This pins the reading order specified at lines 245-250 through the observable reply.'
+disposition = "design-wrong"
+response = """
+Correct: both strings printed the same snippet, so the test could not see the tie-break.
+
+Repaired in design.md: the example under "The snippet" and the evidence row now use {"z":"merge last","a":"merge first"} with the query merge, and assert exactly "merge first".
+
+Class: a snippet test whose outcomes print the same text. One sibling in the same row, "a token matching two terms counts once", had no stated oracle. It is now {"a":"vocabulary","b":"vocab and vocab"} with the query "vocab vocabulary", asserting exactly "vocab and vocab": counted once, a holds 1 match and b holds 2; counted per term, they tie at 2 and a would win. (Snowball: vocabulary -> vocabulari, so vocab matches it by prefix only.)
+
+Left as is: the "terms" row's clause "the match count behind the snippet is the same for the first three" names an internal count. It is a unit test of a pure function, so it is observable there; say so if you read it otherwise.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "design-wrong"
+response = """
+Correct: both strings printed the same snippet, so the test could not see the tie-break.
+
+Repaired in design.md: the example under "The snippet" and the evidence row now use {"z":"merge last","a":"merge first"} with the query merge, and assert exactly "merge first".
+
+Class: a snippet test whose outcomes print the same text. One sibling in the same row, "a token matching two terms counts once", had no stated oracle. It is now {"a":"vocabulary","b":"vocab and vocab"} with the query "vocab vocabulary", asserting exactly "vocab and vocab": counted once, a holds 1 match and b holds 2; counted per term, they tie at 2 and a would win. (Snowball: vocabulary -> vocabulari, so vocab matches it by prefix only.)
+
+Left as is: the "terms" row's clause "the match count behind the snippet is the same for the first three" names an internal count. It is a unit test of a pure function, so it is observable there; say so if you read it otherwise.
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Lines 274-275 and 333 make the reversed field choice observable. Double counting vocabulary would also select a instead of b in the second fixture."
+
+[[finding]]
+id = "F-4"
+status = "answered"
+severity = "major"
+title = "Define how the audit decides whether search beats the baseline"
+detail = "SL-015 objective 9 and IMP-030 ask whether search beats rg -l followed by receptacle r. Design.md:326 only records ten hits against file names. For who decided erasure the research already reports an unrelated first result (research.md:131-133). If the desired record is tenth but is the sole file for rg on erasure, what counts as success? Fix the information need and acceptable target for each phrase before inspecting results, specify the baseline commands including the read and id mapping, and state how to judge wins and losses across the sample. A manual rubric suffices. The prototype substring set (raw/bm25-prototype.py:42) cannot stand in for that baseline."
+disposition = "fix-now"
+route = "control"
+response = """
+Correct. The evidence row records ten hits beside file names and states no rule, so it cannot fail. The question is whether the planned check would notice that search does not beat the baseline: route control. Under the route's rule the criterion stays on this ledger for the plan to read, and the design row is not rewritten.
+
+The incorrect candidate the check must reject: for the phrase who decided erasure, find returns the wanted record tenth, or not at all, while rg for erasure lists a few files that include it. The criterion must count that query as a loss for find. A second candidate: a comparison made against the research prototype's substring set in place of rg over the store's files. The criterion must refuse it as a baseline.
+
+What the criterion must assert.
+
+1. A table exists in the slice notes, committed before find can run on metanoia, with one row for each of the 13 words and 7 phrases of the research round. Each row holds: the information need, in one sentence; the acceptable targets, as one or more stored rec_id values that answer the need; and the baseline pattern, which for a word is the word and for a phrase is the one word or regular expression an agent would grep for. Targets are chosen by reading the store, not from any search output. The research round already saw the prototype's first five results for the seven phrases; where a row reuses that expectation, the row says so.
+
+2. The baseline is run in the metanoia checkout, at a recorded commit, as three steps: rg with -l and -i for the row's pattern over the .receptacle directory, leaving out index.json; the rec_id member of each listed file read with jq, because a file name is the id only when the id is plain; then receptacle r with those ids. The baseline's cost for the row is the number of files listed, because rg does not rank and every listed entity must be read. The baseline misses when no target is among them.
+
+3. find is run as receptacle f with the row's word or phrase and no other argument. Its cost is the rank of the first target among its ten hits. It misses when no target is among them.
+
+4. Each row is judged by one rule. Win: find hits, and the baseline misses or lists more files than find's rank. Loss: find misses and the baseline hits, or find's rank is greater than the number of files listed. Tie: every other case, including both missing.
+
+5. The verdict: search beats the baseline when the wins outnumber the losses. Every loss is recorded with its cause. The table, the per-row costs and the verdict go in the slice notes. A verdict that search does not beat the baseline is raised as an audit finding, and IMP-030's alternative, documenting the rg and jq recipe in learn, goes to David.
+
+What the obligation needs of its host phases. The table of step 1 must be committed in a phase that ends before any phase in which find exists, so that its author cannot have inspected results; the commit order is the proof. The measurement of steps 2 to 5 needs the finished find and belongs to the audit, verified by hand. The threshold in step 5 is my proposal, not a decision David has made; it is put to him with the design.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+route = "control"
+response = """
+Correct. The evidence row records ten hits beside file names and states no rule, so it cannot fail. The question is whether the planned check would notice that search does not beat the baseline: route control. Under the route's rule the criterion stays on this ledger for the plan to read, and the design row is not rewritten.
+
+The incorrect candidate the check must reject: for the phrase who decided erasure, find returns the wanted record tenth, or not at all, while rg for erasure lists a few files that include it. The criterion must count that query as a loss for find. A second candidate: a comparison made against the research prototype's substring set in place of rg over the store's files. The criterion must refuse it as a baseline.
+
+What the criterion must assert.
+
+1. A table exists in the slice notes, committed before find can run on metanoia, with one row for each of the 13 words and 7 phrases of the research round. Each row holds: the information need, in one sentence; the acceptable targets, as one or more stored rec_id values that answer the need; and the baseline pattern, which for a word is the word and for a phrase is the one word or regular expression an agent would grep for. Targets are chosen by reading the store, not from any search output. The research round already saw the prototype's first five results for the seven phrases; where a row reuses that expectation, the row says so.
+
+2. The baseline is run in the metanoia checkout, at a recorded commit, as three steps: rg with -l and -i for the row's pattern over the .receptacle directory, leaving out index.json; the rec_id member of each listed file read with jq, because a file name is the id only when the id is plain; then receptacle r with those ids. The baseline's cost for the row is the number of files listed, because rg does not rank and every listed entity must be read. The baseline misses when no target is among them.
+
+3. find is run as receptacle f with the row's word or phrase and no other argument. Its cost is the rank of the first target among its ten hits. It misses when no target is among them.
+
+4. Each row is judged by one rule. Win: find hits, and the baseline misses or lists more files than find's rank. Loss: find misses and the baseline hits, or find's rank is greater than the number of files listed. Tie: every other case, including both missing.
+
+5. The verdict: search beats the baseline when the wins outnumber the losses. Every loss is recorded with its cause. The table, the per-row costs and the verdict go in the slice notes. A verdict that search does not beat the baseline is raised as an audit finding, and IMP-030's alternative, documenting the rg and jq recipe in learn, goes to David.
+
+What the obligation needs of its host phases. The table of step 1 must be committed in a phase that ends before any phase in which find exists, so that its author cannot have inspected results; the commit order is the proof. The measurement of steps 2 to 5 needs the finished find and belongs to the audit, verified by hand. The threshold in step 5 is my proposal, not a decision David has made; it is put to him with the design.
+"""
+
+# Findings are append-only `[[finding]]` tables, added by `review raise`.
+# Empty here at creation — a fresh review is Active, awaiting the raiser.
