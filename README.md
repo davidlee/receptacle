@@ -27,6 +27,15 @@ inputs = {
 # packages = [ inputs.receptacle.packages.${system}.receptacle ];
 ```
 
+## What you can do with it
+
+Short walk-throughs, each from an empty directory:
+
+- [Write a document](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/write-a-document.md), and keep its open questions, decisions, research and drafts beside it.
+- [Keep a decision log](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/keep-a-decision-log.md): what was decided, which question it answered, and what it replaced.
+- [Hand work over between sessions](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/hand-work-over.md): notes that grow, and a list of what is still open.
+- [Run a design interview](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/run-a-design-interview.md): an agent asks you one question at a time and keeps the tree of answers. Includes a prompt to start one.
+
 ## Take a peek
 
 Each entity is a JSON object. Set `rec_id` yourself or let Receptacle generate
@@ -50,14 +59,6 @@ what changed since a date, newest first:
 ```sh
 receptacle q --since 2026-12-29 --order rec_updated:desc --select title,rec_updated
 ```
-
-## What you can do with it
-
-Short walk-throughs, each from an empty directory:
-
-- [Write a document](https://github.com/davidlee/receptacle/blob/main/docs/use-cases.md#write-a-document), and keep its open questions, decisions, research and drafts beside it.
-- [Keep a decision log](https://github.com/davidlee/receptacle/blob/main/docs/use-cases.md#keep-a-decision-log): what was decided, which question it answered, and what it replaced.
-- [Hand work over between sessions](https://github.com/davidlee/receptacle/blob/main/docs/use-cases.md#hand-work-over-between-sessions): notes that grow, and a list of what is still open.
 
 ## Documentation
 

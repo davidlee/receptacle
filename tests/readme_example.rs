@@ -1,8 +1,10 @@
 //! The README's transcripts, executed (PHASE-01 EX-11, extended by PHASE-07
 //! VT-2; an earlier header named a PHASE-08 that was never planned).
 //!
-//! Every `console` block in `README.md`, `docs/cli.md` and `docs/use-cases.md` is a
-//! transcript, and every one is run.
+//! Every `console` block in `README.md`, `docs/cli.md` and the pages of
+//! `docs/use-cases/` is a transcript, and every one is run. A use-case page is one
+//! transcript from its `# ` title down, because its `## ` headings are steps that
+//! share a store.
 //! A `## ` section's blocks are one continuous transcript, executed in document
 //! order in a scratch store of that section's own, so a section can put prose
 //! between its steps and still declare, then read back, what it declared.
@@ -41,10 +43,17 @@ use common::{Scratch, receptacle};
 const README: &str = concat!(
     include_str!("../README.md"),
     "\n",
-    include_str!("../docs/cli.md"),
-    "\n",
-    include_str!("../docs/use-cases.md")
+    include_str!("../docs/cli.md")
 );
+
+/// The use-case pages the README links to. Each is one walk-through from an empty
+/// store, so a page is one transcript: see [`transcripts_under`].
+const USE_CASES: [&str; 4] = [
+    include_str!("../docs/use-cases/write-a-document.md"),
+    include_str!("../docs/use-cases/keep-a-decision-log.md"),
+    include_str!("../docs/use-cases/hand-work-over.md"),
+    include_str!("../docs/use-cases/run-a-design-interview.md"),
+];
 
 /// One command of the transcript and the output the README records for it.
 struct Step {
@@ -61,6 +70,23 @@ struct Transcript {
 
 /// The README's transcripts: one per `## ` section that carries a `console` block.
 fn transcripts(readme: &str) -> Vec<Transcript> {
+    transcripts_under(readme, "## ")
+}
+
+/// Every transcript this file executes: the README's sections, then one per
+/// use-case page.
+fn every_transcript() -> Vec<Transcript> {
+    let pages = USE_CASES
+        .iter()
+        .flat_map(|page| transcripts_under(page, "# "));
+
+    transcripts(README).into_iter().chain(pages).collect()
+}
+
+/// One transcript per heading that opens with `marker` and carries a `console`
+/// block. The marker is the scope: `## ` for a document of independent sections,
+/// `# ` for a page that is one walk-through.
+fn transcripts_under(readme: &str, marker: &str) -> Vec<Transcript> {
     let mut transcripts: Vec<Transcript> = Vec::new();
     let mut heading = String::new();
     // The open fence's info string, while one is open.
@@ -153,7 +179,7 @@ fn transcripts(readme: &str) -> Vec<Transcript> {
             continue;
         }
 
-        if let Some(text) = trimmed.strip_prefix("## ") {
+        if let Some(text) = trimmed.strip_prefix(marker) {
             heading = text.trim().to_owned();
         }
     }
@@ -161,7 +187,7 @@ fn transcripts(readme: &str) -> Vec<Transcript> {
     for transcript in &mut transcripts {
         assert!(
             !transcript.steps.is_empty(),
-            "`## {}` carries a console block with commands",
+            "`{marker}{}` carries a console block with commands",
             transcript.heading
         );
 
@@ -282,7 +308,7 @@ $ receptacle declare '
 
 #[test]
 fn every_readme_transcript_runs_and_prints_what_it_records() {
-    for transcript in transcripts(README) {
+    for transcript in every_transcript() {
         // A section is one continuous transcript in a store of its own: it may
         // declare in one block and read back in the next, and no section sees
         // another's entities.
@@ -323,9 +349,15 @@ fn every_readme_transcript_runs_and_prints_what_it_records() {
                         step.command
                     );
                 }
+                // A command recorded with no output prints nothing, not a blank
+                // line: an empty listing is how a walk-through shows "none left".
                 Err(_) => assert_eq!(
                     ran.stdout,
-                    format!("{shown}\n"),
+                    if shown.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{shown}\n")
+                    },
                     "`{}` prints exactly the text the README records",
                     step.command
                 ),
@@ -423,6 +455,35 @@ the guide
         "a rendered heading stays output, not a section"
     );
     assert_eq!(transcripts[1].heading, "Next section");
+}
+
+/// A use-case page is one walk-through: its `## ` headings are steps that share a
+/// store, so the page's `# ` title is what scopes its transcript.
+#[test]
+fn a_use_case_pages_steps_are_one_transcript() {
+    let page = "\
+# Write a document
+
+## Start it
+
+```console
+$ receptacle declare '{\"rec_id\":\"report\"}'
+{\"ids\":[\"report\"]}
+```
+
+## Print it
+
+```console
+$ receptacle r report
+## report
+```
+";
+
+    let transcripts = transcripts_under(page, "# ");
+
+    assert_eq!(transcripts.len(), 1, "one transcript per page");
+    assert_eq!(transcripts[0].heading, "Write a document");
+    assert_eq!(transcripts[0].steps.len(), 2, "every step of the page");
 }
 
 // ── the README's diagram ────────────────────────────────────────────────────
