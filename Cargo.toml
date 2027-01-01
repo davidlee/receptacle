@@ -28,6 +28,8 @@ path = "src/main.rs"
 clap = { version = "4", features = ["derive"] }
 fs4 = "1"
 nanoid = "0.5"
+# Pinned: a new stemmer release could change which words match.
+rust-stemmers = "=1.2.0"
 serde = { version = "1", features = ["derive"] }
 # `float_roundtrip`: the default parser can be wrong in a float's last digit, and
 # every write re-parses the whole entity.

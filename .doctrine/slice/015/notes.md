@@ -369,8 +369,37 @@ Seat preflight, 2027-01-01:
 - Background tasks are enabled, so a spawn wakes its parent by notification. Nesting is
   allowed.
 
+**PHASE-02's base: `bca74be4821a79be710ebfbb51218d19cf79bfb8`.** `just check` exits 0 there
+(host, 2027-01-01). PHASE-04/VA-2 diffs from this commit.
+
+### PHASE-02, mutation probes (VA-1)
+
+One edit to `src/search.rs` each, `cargo test --lib search::`, then the inverse edit. The
+file's sha256 was `a3722c50…` before the first probe, after every one and at the end.
+
+| mutation | tests that turned red |
+| --- | --- |
+| drop the stem test | `a_short_word_matches_by_stem_and_never_by_prefix` and 3 more |
+| drop the prefix test | `words_with_one_stem_are_one_term` and 5 more |
+| prefix minimum of two | `a_short_word_matches_by_stem_and_never_by_prefix` |
+| exclude the reserved times at every depth | `a_reserved_time_is_text_below_the_root` and 3 more |
+| n(w) from the ranked ids | `the_statistics_are_the_whole_stores` |
+| k1 = 1.3 | `the_score_is_the_formulas` |
+| b = 0 | `the_score_is_the_formulas`, `every_spelling_of_one_term_scores_alike` |
+| compare raw scores | `scores_compare_as_whole_millionths`, `the_score_is_the_formulas` |
+| drop the tie-break to `rec_id` | `equal_scores_order_by_id`, `scores_compare_as_whole_millionths` |
+| count a two-term token twice | `a_token_matching_two_terms_counts_once_in_a_snippet` |
+
+Three more, outside the criterion, were also red: the last string wins a tie; a reference is
+not skipped; a window of 79.
+
+The expected scores in `the_score_is_the_formulas` were computed from the design's formula in
+decimal arithmetic before the module existed, and the code matched them unadjusted.
+
 ## Autonomy log
 
 - PHASE-01 · VA-1 · 15 disputed row/target pairs settled by one rule, "answers the whole need by itself": 14 removed, `vocab` kept in row 13; no need or pattern changed · the checker's verdict was "partly" or "no" on each, confirmed by reading the store · sub-orchestrator
 - PHASE-01 · EX-3 · the procedure adds exact commands, a scratch clone if metanoia has moved, and a rule that the table is frozen from its commit · the audit must be repeatable and F-4 leaves these open · sub-orchestrator
 - PHASE-01 · EX-3 · F-4's win and loss both hold when the baseline misses and lists fewer files than `find`'s rank; read as a win · F-4's win clause names a baseline miss outright, and a cost is only comparable on a hit. It favours search, so David may overrule it before the audit · sub-orchestrator
+- PHASE-02 · EX-5 · "once per search" is read as once per distinct token in one `rank` call; each `snippet` call keeps its own memory of tokens, so `find` stems the words of its (at most ten, by default) shown entities again · sharing it would tie a pure function to the ranking that came before it · sub-orchestrator
+- PHASE-02 · EX-5 · one function, `search::rank`, both filters and sorts · PHASE-03 runs `order::sort_ids` after it, which does nothing without keys and otherwise replaces the order totally, so no separate filter is needed · sub-orchestrator

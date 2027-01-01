@@ -25,6 +25,7 @@ pub(crate) mod relation;
 pub mod render_markdown;
 pub(crate) mod render_tsv;
 pub(crate) mod replace;
+pub(crate) mod search;
 pub mod select;
 pub mod spec;
 pub mod store;
