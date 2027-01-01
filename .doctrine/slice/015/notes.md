@@ -6,22 +6,26 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: 2027-01-01 · slice `ready`, plan approved by David · 4912ed1
+fresh-as-of: 2027-01-01 · PHASE-04, before audit · 7290f96
 
 ### Produced
 
-- DEC-063, DEC-064 (accepted); `design.md` (locked); RV-041 (done)
-- `plan.toml`, `plan.md`, `commitment-ledger.toml`; RV-042, RV-043 (plan reviews, done)
+- DEC-063, DEC-064; `design.md`; RV-041
+- `plan.toml`, `plan.md`, `commitment-ledger.toml`; RV-042, RV-043 (plan reviews)
+- PHASE-01 `bca74be`: 'The bar' · PHASE-02 `13f7a21`: `src/search.rs` · PHASE-03 `3133131`:
+  the `search` key and `--search` · PHASE-04 `d0d72d2`: `find`, `f` and the documents
 
 ### Learned
 
-- nothing for the memory store: the review's corrections are in `design.md`
+- nothing for the memory store
 
 ### Open
 
-- the measurement in RV-041's F-4 (verified): the audit runs it by PHASE-01's table
-- the verdict rule: ruled on by David (see "Planning"); stated in 'The bar'
-- `rust-stemmers` 1.2.0 API: probed at planning (see "Planning"); pinned by test in PHASE-02
+- RV-041 F-4's measurement, by 'The bar'; both of David's rulings on it are recorded there
+  and in "For the audit"
+- IMP-030: if search does not beat the baseline, its alternative goes to David
+- STD-003 on macOS: CI, after a push
+- the leads in "For the audit"
 
 ## Design surface triage, 2027-01-01
 
@@ -466,3 +470,7 @@ Leads from the hand-backs that the log does not hold:
 - `f 'priority>3'` searches for `priority` and `3`, where `priority>=3` is refused. `f ""`
   gets the invalid-value refusal, not "find needs search".
 - STD-003 on macOS is unproved until CI runs after a push.
+- `doctrine slice conformance 15` lists `tests/readme_example.rs` as undelivered: it runs the
+  documents' `console` blocks, so the new ones needed no edit there. `notes.md` is its one
+  undeclared path.
+- `doctrine design show 15` calls RV-041's review pass stale against the current design.
