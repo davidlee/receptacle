@@ -48,11 +48,12 @@ const README: &str = concat!(
 
 /// The use-case pages the README links to. Each is one walk-through from an empty
 /// store, so a page is one transcript: see [`transcripts_under`].
-const USE_CASES: [&str; 4] = [
+const USE_CASES: [&str; 5] = [
     include_str!("../docs/use-cases/write-a-document.md"),
     include_str!("../docs/use-cases/keep-a-decision-log.md"),
     include_str!("../docs/use-cases/hand-work-over.md"),
     include_str!("../docs/use-cases/run-a-design-interview.md"),
+    include_str!("../docs/use-cases/keep-a-review-ledger.md"),
 ];
 
 /// One command of the transcript and the output the README records for it.
