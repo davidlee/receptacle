@@ -172,10 +172,11 @@ tests keep wide margins between the scores they compare.
 
 ### Cost
 
-Each search tokenizes the whole store and stems each distinct token once. Nothing is
-stored (no index; the brief defers them). Measured in a Python prototype on metanoia: 8 ms
-for 217 entities, 30,484 tokens, 3,652 distinct. A store of tens of thousands of entities
-is not measured.
+Each search tokenizes the whole store. Ranking stems each distinct token once. `find` then
+stems the words of each entity it shows again, to cut its snippet, so that the snippet does
+not depend on the ranking before it. Nothing is stored (no index; the brief defers them).
+Measured in a Python prototype on metanoia: 8 ms for 217 entities, 30,484 tokens, 3,652
+distinct. A store of tens of thousands of entities is not measured.
 
 <!-- doctrine:section sec-3 -->
 ## Where search sits in a selection
@@ -294,8 +295,9 @@ character; this one is written for receptacle and does not.
 | `src/error.rs` | one refusal: `find` without `search` |
 | `src/learn.rs` | the two verbs in the commands table; `--search` in the short-form table; `search` in the list of keys; a "Searching" section with one executed recipe; the sentence about the store's files |
 | `src/lib.rs`, `Cargo.toml`, `Cargo.lock` | the module; `rust-stemmers = "=1.2.0"` |
-| `docs/cli.md`, `README.md` | the same facts as the guide |
-| `tests/search.rs`, `tests/find.rs` (new); `tests/dsl.rs`, `tests/cli_contract.rs`, `tests/fixture.rs`, `tests/readme_example.rs` | see evidence |
+| `docs/cli.md` | the same facts as the guide |
+| `README.md` | an introduction to search, with links to `docs/cli.md` and the guide |
+| `tests/search.rs`, `tests/find.rs` (new); `tests/dsl.rs`, `tests/cli_contract.rs`, `tests/fixture.rs` | see evidence; `tests/readme_example.rs` runs the documents' console blocks and needs no edit |
 
 `search.rs` knows nothing of specifications, selections or replies: it takes entities
 and words and returns scores and text. `select.rs` owns where search sits; `cli.rs` owns

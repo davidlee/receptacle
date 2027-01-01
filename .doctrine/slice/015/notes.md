@@ -6,7 +6,7 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: 2027-01-01 · audit, before reconcile · f4fbcc2
+fresh-as-of: 2027-01-01 · close · f1419f9
 
 ### Produced
 
@@ -23,9 +23,8 @@ fresh-as-of: 2027-01-01 · audit, before reconcile · f4fbcc2
 
 ### Open
 
-- RV-044's reconciliation brief: F-3, F-6, F-8
 - STD-003 on macOS: CI, after a push
-- DEC-063: field weight, with new evidence in RV-044's synthesis
+- IDE-011: field weight and a printed score, with the audit's evidence
 
 ## Design surface triage, 2027-01-01
 

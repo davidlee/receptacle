@@ -72,3 +72,28 @@ reference's id not being text.
 ### Governance/spec (REV)
 
 None. No finding touches an ADR, a standard, or DEC-063 and DEC-064.
+
+## Reconciliation Outcome
+
+David, 2027-01-01: "reconcile and close", given after the audit's report described these three
+corrections.
+
+### Direct edits applied
+
+- F-3 · `design.md` sec-5, "Design targets": `docs/cli.md` states the guide's facts; `README.md` is an
+  introduction that links to both.
+- F-8 · `design.md` sec-2, "Cost": ranking stems each distinct token once; `find` stems a shown
+  entity's words again for its snippet, and why.
+- F-6 · selector `tests/readme_example.rs` removed from the slice, mirrored in `design.md` sec-5.
+  `doctrine slice conformance 15` now lists nothing undelivered. Its one undeclared path is
+  `notes.md`, which F-6 accepts.
+
+### REVs completed
+
+None; the brief had no governance or spec item.
+
+### Fixed in the audit, tolerated, aligned or withdrawn
+
+- F-1, F-2: fixed in the audit (`f1419f9`).
+- F-9: tolerated. F-10: aligned. Rationale in each disposition.
+- F-4, F-5, F-7: withdrawn, and raised again as F-8, F-9 and F-10.
