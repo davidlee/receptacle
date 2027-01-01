@@ -4,15 +4,68 @@ Split from IDE-004 on 2027-01-01. Two reviewers (a Claude session and a Codex
 session) agreed this design that day, and David agreed the split. It is not
 scheduled.
 
-**Start when** RFC-002's trigger is met: a store holds embedded objects and
-needs to filter on a field inside them. Before building:
+**Start condition: waived by David on 2027-01-01.** RFC-002's trigger asked
+for a store that holds embedded objects and needs to filter on them. David's
+reason for the waiver: a workload may be kept outside receptacle because
+receptacle cannot query it, so waiting for a store to hold such data can
+exclude the very workloads the limit discourages. The Codex session proposed
+this wording for the trigger, and the waiver rests on it:
 
-1. Record one real example from that store in this item: the stored shape,
-   the intended query, the entities that must match and the near misses that
-   must not.
-2. Confirm that the semantics below give that answer. If the query must
-   qualify an incoming reference, reopen IDE-004's `edge` and `via` design
-   and do not build this as written.
+> A real workload produces or consumes structured data for which embedded
+> objects are a natural representation, and requires a query that existing
+> predicates cannot express without restructuring the data or external
+> filtering.
+
+The workload need not already live in receptacle.
+
+## The examples to build against
+
+**1. Metanoia's scoring sheet (a real schema).**
+`~/dev/metanoia/trials/retrieval-rationale/scoring.md` defines one JSON sheet
+per run. Its `captured` field is an array of objects, and each holds a
+`reason` array whose members carry `fidelity` and `source`:
+
+```json
+{"captured":[{"place":"record","reason":[{"quote":"...","fidelity":"as given","source":"unattributed"}]}]}
+```
+
+The question: which runs recorded a reason faithfully but lost its
+attribution? Both values must sit on one reason, inside one capture:
+
+```json
+{"where":{"captured":{"$elemMatch":{"reason":{"$elemMatch":{"fidelity":"as given","source":"unattributed"}}}}}}
+```
+
+This is the nested case: the inner `$elemMatch` selects a second object.
+
+| Run | `captured` | Matches |
+| --- | --- | --- |
+| r1 | one capture, one reason: as given, unattributed | yes |
+| r2 | one capture, two reasons: as given and attributed correctly; altered and unattributed | no: the values are on different reasons |
+| r3 | two captures: one reason as given and attributed correctly; one reason altered and unattributed | no: different captures |
+| r4 | one capture with `reason: []` | no |
+| r5 | `captured: []` | no |
+
+What is and is not established, checked 2027-01-01: the schema is real. No
+filled sheet was found under `results/`, `tally.py` does not read `fidelity`
+or `source`, and the metanoia store holds 217 entities with no embedded
+plain object (the Codex session's scan). So nobody is known to have needed
+this query. Why the sheets are kept outside receptacle is not established.
+
+**2. Two invented walkthroughs**, in [use-cases.md](use-cases.md), written by
+the Codex session and run on 0.6.5 with `jq` computing the expected answers.
+
+- "Trace a finding across a codebase" is the primary one. A finding lists
+  several source locations, with no references. A location needs no
+  identity, so the entity shape is not a natural answer, and it is the case
+  that reaches the contradiction rule below.
+- "Compare alternatives against requirements" tests the binding of a local
+  condition to a followed reference. IDE-004's guidance would store an
+  assessment as an entity, which already answers it, so it argues less for
+  the operator. Its reverse question needs an incoming link qualified, which
+  is out of scope here.
+
+All three become tests, with their tables of matches and near misses.
 
 ## Why
 
@@ -143,8 +196,7 @@ scope and keep the same-neighbour example for relationship entities.
 
 ## Size
 
-Not established. One agent session is plausible once the workload is
-checked. Estimate again at the trigger; David
+Not established. Planned as three sessions; see the plan below. Estimate again at the trigger; David
 slices work above one session.
 
 The comparator is `$some` (IMP-028, commit 4bcca6f): 17 files, 903 lines
@@ -167,6 +219,45 @@ What the work must cover:
 4. Tests through both `where` and `keep`.
 5. `learn`, `docs/cli.md`, the hygiene set, and the predicate and operator
    sections of `receptacle-implementation-brief.org`.
+
+## Plan
+
+Agreed with David on 2027-01-01. Three sessions in order, no slice and no
+orchestrator. Each ends with `just check` green, a commit, and notes appended
+here under "Progress", so the next session starts from this item.
+
+| | S1: engine | S2: proof | S3: teaching |
+| --- | --- | --- | --- |
+| model | Fable | Opus | Opus |
+| delivers | the operator, working through `where` and `keep` | the contradiction rule, and the property test extended | a fresh agent can use it from `learn` alone |
+
+A Codex review follows S1 and S2, before the next session starts.
+
+**S1: engine.** Everything under "Semantics to preserve", test-first from the
+examples and the acceptance checks: which objects are candidates, nesting,
+local `$some` with `follow`, local `backlinks` refused at parse, the full
+predicate restored in the neighbour's `where`, and a demanded `$elemMatch`
+whose inner predicate cannot hold refused. S1 leaves `$elemMatch` out of the
+bounded-value check. That is sound and incomplete: nothing satisfiable is
+refused.
+
+**S2: proof.** The rule under "Contradictions beside `$eq` and `$in`", with
+its three witnesses. The property test that a refused predicate holds of no
+entity gets embedded objects in its store and generates by scope. If that
+test shows a flaw in S1's types, S2 stops and reports; it does not redesign.
+
+**S3: teaching.** `learn`, `docs/cli.md`, the hygiene sentence that becomes
+false, the predicate sections of the brief, the narrowed completeness
+recorded against DEC-027, RFC-002's row, and this item resolved. Then the
+fresh-agent check under "Acceptance checks", run with a cheap model given
+only `receptacle learn`. The two walkthroughs in use-cases.md are candidates
+for `docs/use-cases/`; David decides whether they are published.
+
+Release waits for S3. After S1 the operator works and is undocumented.
+
+## Progress
+
+Nothing built yet.
 
 ## Not in scope
 
