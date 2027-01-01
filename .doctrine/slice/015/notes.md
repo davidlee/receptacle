@@ -396,6 +396,23 @@ not skipped; a window of 79.
 The expected scores in `the_score_is_the_formulas` were computed from the design's formula in
 decimal arithmetic before the module existed, and the code matched them unadjusted.
 
+### PHASE-03, mutation probes
+
+One edit each, then the inverse edit; the file's sha256 matched afterwards every time. The
+first two were run by the worker and again by the orchestrator.
+
+| mutation | tests that turned red |
+| --- | --- |
+| statistics from the kept entities only, without a walk | `the_statistics_ignore_the_selection`, at its filter case |
+| the same, beside a walk | `the_statistics_ignore_the_selection`, at its walk case |
+| rank after the limit | `limit_keeps_the_best`, `order_replaces_the_ranking` |
+| rank after `sort_ids` | `order_replaces_the_ranking` |
+| rank before the walk | `search_filters_what_a_walk_reached_and_leaves_its_account` and 2 more |
+| `--search` read before `--from`, refusing `""` itself | `search_sets_the_key_it_names`, `a_search_without_words_is_refused_before_the_store` |
+
+`tests/search.rs` was written after the key and the step, which the unit tests had driven. It
+was seen red by making the key unknown again: all ten tests failed.
+
 ## Autonomy log
 
 - PHASE-01 · VA-1 · 15 disputed row/target pairs settled by one rule, "answers the whole need by itself": 14 removed, `vocab` kept in row 13; no need or pattern changed · the checker's verdict was "partly" or "no" on each, confirmed by reading the store · sub-orchestrator
@@ -403,3 +420,5 @@ decimal arithmetic before the module existed, and the code matched them unadjust
 - PHASE-01 · EX-3 · F-4's win and loss both hold when the baseline misses and lists fewer files than `find`'s rank; read as a win · F-4's win clause names a baseline miss outright, and a cost is only comparable on a hit. It favours search, so David may overrule it before the audit · sub-orchestrator
 - PHASE-02 · EX-5 · "once per search" is read as once per distinct token in one `rank` call; each `snippet` call keeps its own memory of tokens, so `find` stems the words of its (at most ten, by default) shown entities again · sharing it would tie a pure function to the ranking that came before it · sub-orchestrator
 - PHASE-02 · EX-5 · one function, `search::rank`, both filters and sorts · PHASE-03 runs `order::sort_ids` after it, which does nothing without keys and otherwise replaces the order totally, so no separate filter is needed · sub-orchestrator
+- PHASE-03 · EX-1 · `search::Query` is `pub` inside its `pub(crate)` module, as `Predicate` is · `Spec` and `Selection` are public and hold it in public fields; nothing outside the crate can name it · sub-orchestrator
+- PHASE-03 · EX-7 · the guide's `search` entry already says that an empty answer with `truncated` true is not proof of absence · the key is usable from this phase; PHASE-04 pins its own sentence and may move this one · sub-orchestrator

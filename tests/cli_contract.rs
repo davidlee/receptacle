@@ -2097,6 +2097,7 @@ fn json_beside_a_selection_is_refused_by_name() {
         // empty-select refusal.
         &["q", "--select=", "-j", "{}"][..],
         &["q", "--since", "2026-12-29", "-j", "{}"][..],
+        &["q", "--search", "merge", "-j", "{}"][..],
     ] {
         let refused = receptacle(&scratch, arguments);
 
@@ -2339,6 +2340,7 @@ fn json_beside_a_selection_is_refused_on_r() {
         &["r", "--ids", "-j", "{}"][..],
         &["r", "--depth", "2", "-j", "{}"][..],
         &["r", "--since", "2026-12-29", "-j", "{}"][..],
+        &["r", "--search", "merge", "-j", "{}"][..],
     ] {
         let refused = receptacle(&scratch, arguments);
 

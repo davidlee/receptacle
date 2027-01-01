@@ -161,9 +161,9 @@ Worth knowing, once each:
 - **A field name no entity carries answers empty at exit 0**, in both verbs. The
   typo is silent; a filter that matches nothing is a legal way to probe a store.
 - The rest of the short surface — `--select`, `--order`, `--limit`, `--has`,
-  `--missing`, `--refers`, `--since`, `--edges`, `--from=ID` — and every refusal it
-  can raise are in `receptacle learn`, which prints every flag and the five token
-  shapes in one place.
+  `--missing`, `--refers`, `--since`, `--edges`, `--from=ID`, `--search` — and every
+  refusal it can raise are in `receptacle learn`, which prints every flag and the
+  five token shapes in one place.
 
 ## Finding what changed
 
@@ -250,9 +250,9 @@ the same JSON after `-j`, `-` included, in place of their words. `q` or `r` with
 no words answers every entity, capped at 100, rather than waiting or refusing.
 
 The specification keys are `from`, `where`, `select`, `order`, `limit`,
-`follow`, `backlinks`, `depth`, `budget`, `edges` and `keep`. `receptacle q` compiles
-a line of words to this same specification, so both verbs obey one pipeline, one
-envelope and one set of exit codes. Absent `from` means every
+`follow`, `backlinks`, `depth`, `budget`, `edges`, `keep` and `search`.
+`receptacle q` compiles a line of words to this same specification, so both verbs
+obey one pipeline, one envelope and one set of exit codes. Absent `from` means every
 entity in
 `rec_id` order; absent `select` means every field but `rec_created` and
 `rec_updated`, and `rec_id` is always returned whatever `select` names; `order` is
@@ -278,6 +278,17 @@ is the way to get that member without asking for a walk: it supplies a traversal
 that follows nothing, so it discovers nothing, spends no `budget` and cannot
 truncate, and the edge set is derived from the returned objects. `get` is
 selection with the ids you name, no limit and no truncation.
+
+`search` takes a string holding at least one word, and returns only the entities
+that hold any of them; any other value is refused with exit 2. `q` and `r` take it
+as `--search "words"`. Words are looked for in ids and in string values, but not in
+field names, numbers, references or an entity's recorded times. Case is ignored.
+A word matches words of the same stem; one of three or more characters also
+matches words that begin with it. Best matches come first unless `order` is given,
+and `limit` keeps the best. Beside a walk it filters what was reached, roots
+included, and the walk still passes through an entity it drops. A word no entity
+holds answers empty at exit 0, but empty with `"truncated": true` is not proof of
+absence.
 
 `render` flags, each with a one-letter spelling because they are typed often:
 `-f|--format markdown|tsv` (`markdown` is the default;

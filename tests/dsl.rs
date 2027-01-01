@@ -63,6 +63,7 @@ fn argv(printed: &str) -> (Vec<String>, Flags) {
             "refers" => flags.refers = take(),
             "from" => flags.from = take(),
             "since" => flags.since = take(),
+            "search" => flags.search = take(),
             "ids" => flags.ids = true,
             "edges" => flags.edges = true,
             other => panic!("the guide prints no --{other}"),
@@ -349,6 +350,59 @@ fn a_quoted_looking_token_keeps_its_quotes() {
     equals(
         r#"status="open""#,
         json!({"where": {"status": {"$eq": "\"open\""}}}),
+    );
+}
+
+// Reddens if `--search` goes through the token value rule, so that `2027` is a
+// number, or if `compile` refuses words the specification is there to refuse.
+#[test]
+fn search_sets_the_key_it_names() {
+    equals("--search merge", json!({"search": "merge"}));
+    equals("--search 2027", json!({"search": "2027"}));
+    // Beside the rest of a line: a bare word is still a root, and search words are
+    // not a filter, so a direction does not move them into `keep`.
+    equals(
+        "session --backlinks part-of status=open --search merge",
+        json!({
+            "from": ["session"],
+            "backlinks": ["part-of"],
+            "keep": {"status": {"$eq": "open"}},
+            "search": "merge",
+        }),
+    );
+
+    // One argument may carry several words, which a printed line cannot spell here.
+    let searched = |words: &str| {
+        dsl::compile(&Line {
+            tokens: &[],
+            flags: Flags {
+                search: Some(words.to_owned()),
+                ..Flags::default()
+            },
+        })
+        .expect("compile refuses no search")
+    };
+    assert_eq!(searched("merge scope"), json!({"search": "merge scope"}));
+
+    // A defect `compile` finds is reported before the specification sees the words.
+    let refusal = dsl::compile(&Line {
+        tokens: &[],
+        flags: Flags {
+            from: Some(String::new()),
+            search: Some(String::new()),
+            ..Flags::default()
+        },
+    })
+    .expect_err("an empty --from is refused");
+    assert!(
+        refusal.to_string().starts_with(r#"cannot read "--from=""#),
+        "{refusal}"
+    );
+
+    assert_eq!(searched(""), json!({"search": ""}));
+    assert_eq!(
+        spec::parse(&searched("")).map_err(|refusal| refusal.to_string()),
+        Err("search must be a string holding at least one word".to_owned())
     );
 }
 

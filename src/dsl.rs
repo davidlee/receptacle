@@ -85,15 +85,18 @@ pub struct Flags {
     /// The root escape for an id the grammar cannot carry bare.
     #[arg(long)]
     pub from: Option<String>,
+    /// The words to search for, best matches first.
+    #[arg(long)]
+    pub search: Option<String>,
 }
 
 /// Compiles one argument line to the specification object it denotes.
 ///
 /// Tokens are read first, in source order, and then the flags in the fixed order
 /// `follow`, `backlinks`, `depth`, `budget`, `select`, `ids`, `order`, `limit`,
-/// `edges`, `has`, `missing`, `refers`, `since`, `from` — the design's table order,
-/// not the order they were written. So a line with two defects always reports the
-/// same one, however it was spelled on the command line — the discipline
+/// `edges`, `has`, `missing`, `refers`, `since`, `from`, `search` — the design's table
+/// order, not the order they were written. So a line with two defects always reports
+/// the same one, however it was spelled on the command line — the discipline
 /// [`crate::spec::parse`] already keeps.
 pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     let mut roots: Vec<Value> = Vec::new();
@@ -141,9 +144,9 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     }
 
     // The flags are read in the order below and no other — follow, backlinks, depth,
-    // budget, select, ids, order, limit, edges, has, missing, refers, since, from. A line
-    // with two flag defects reports the one earliest in that table, so the order the
-    // caller typed them in never decides what they are told.
+    // budget, select, ids, order, limit, edges, has, missing, refers, since, from,
+    // search. A line with two flag defects reports the one earliest in that table, so
+    // the order the caller typed them in never decides what they are told.
     if let Some(raw) = &flags.follow {
         spec.insert("follow".to_owned(), traversal("--follow", raw)?);
     }
@@ -249,6 +252,12 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         }
 
         roots.push(Value::String(raw.clone()));
+    }
+
+    // The words are text whatever they look like, so they skip the value rule. One with
+    // no word in it is the specification's to refuse.
+    if let Some(raw) = &flags.search {
+        spec.insert("search".to_owned(), Value::String(raw.clone()));
     }
 
     // `from` and the filter are written last because the tokens and the flags above

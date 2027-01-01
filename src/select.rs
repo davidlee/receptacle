@@ -1,5 +1,5 @@
-//! Selection: roots → where → walk → keep → order → limit, and the projection and
-//! envelope downstream.
+//! Selection: roots → where → walk → keep → search → order → limit, and the
+//! projection and envelope downstream.
 //!
 //! A [`Selection`] borrows the snapshot, so it carries full entities while the
 //! ordered id list stays the only thing a renderer may walk (DEC-007). The same
@@ -16,6 +16,9 @@
 //! `keep` filters the answer and not the walk (DEC-046): what fails it is still
 //! walked through, and the walk's own account — `frontier`, `dangling`, its
 //! truncation — still covers it.
+//!
+//! `search` filters the answer in the same way, and without `order` keys ranks it.
+//! Its statistics are the whole store's, so no filter or walk moves a score.
 //!
 //! The envelope's `dangling` member is now the walk's diagnostics and the
 //! conditional `traversal` member is its provenance; both are derived here,
@@ -36,6 +39,7 @@ use crate::id::Id;
 use crate::order::{self, SortKey};
 use crate::predicate::Predicate;
 use crate::relation;
+use crate::search;
 use crate::spec::{DEFAULT_BUDGET, DEFAULT_DEPTH, Limit, Spec};
 use crate::walk::{self, Walk};
 
@@ -65,6 +69,9 @@ pub struct Selection<'a> {
     /// (DEC-012), so carrying the walk is what lets either say what a traversal
     /// did; `get` never carries one.
     pub walk: Option<Walk<'a>>,
+    /// The words the selection was searched for, so that a printer can show the
+    /// matching text of the returned entities and of no others.
+    pub search: Option<&'a search::Query>,
 }
 
 impl<'a> Selection<'a> {
@@ -122,6 +129,7 @@ pub fn select<'a>(store: &'a Entities, spec: &'a Spec) -> Result<Selection<'a>, 
             backlinks: spec.backlinks.as_ref(),
             depth: spec.depth,
             budget: spec.budget,
+            search: spec.search.as_ref(),
         },
     )
 }
@@ -151,6 +159,7 @@ pub fn get<'a>(store: &'a Entities, ids: &'a [Id]) -> Selection<'a> {
             // `get` passes the default budget for coherence only: no walk runs,
             // so no expansion can spend it.
             budget: DEFAULT_BUDGET,
+            search: None,
         },
     )
     .expect("get supplies no sort keys, so no sort value is validated")
@@ -175,10 +184,11 @@ struct Request<'a> {
     backlinks: Option<&'a Fields>,
     depth: u64,
     budget: u64,
+    search: Option<&'a search::Query>,
 }
 
-/// Roots → where → walk → keep → order → limit. Both public constructors are this one
-/// call.
+/// Roots → where → walk → keep → search → order → limit. Both public constructors
+/// are this one call.
 fn run<'a>(store: &'a Entities, request: Request<'a>) -> Result<Selection<'a>, Reject> {
     let mut ids: Vec<&'a Id> = Vec::new();
     let mut missing: Vec<&'a Id> = Vec::new();
@@ -229,6 +239,12 @@ fn run<'a>(store: &'a Entities, request: Request<'a>) -> Result<Selection<'a>, R
     // walk recorded it. Before the sort and the cap, so `limit` counts kept entities.
     retain(&mut ids, store, request.keep);
 
+    // Best first. Order keys then replace the ranking, and search has only filtered.
+    // The whole store is passed, so that what was dropped still counts in the scores.
+    if let Some(query) = request.search {
+        ids = search::rank(store, query, &ids);
+    }
+
     order::sort_ids(&mut ids, store, request.keys)?;
 
     let cap = request.limit.cap();
@@ -262,6 +278,7 @@ fn run<'a>(store: &'a Entities, request: Request<'a>) -> Result<Selection<'a>, R
         truncated,
         reasons,
         walk,
+        search: request.search,
     })
 }
 
@@ -507,6 +524,21 @@ mod tests {
             selected(&select(&store, &discovery).expect("nothing to sort")),
             ["c", "a", "b"]
         );
+    }
+
+    #[test]
+    fn a_selection_carries_its_query() {
+        let store = sample();
+        let searched = parse(json!({"search": "alpha"}));
+        let unsearched = parse(json!({}));
+
+        let selection = select(&store, &searched).expect("nothing to sort");
+        assert_eq!(selection.search, searched.search.as_ref());
+        assert_eq!(selected(&selection), ["a"]);
+
+        let selection = select(&store, &unsearched).expect("nothing to sort");
+        assert_eq!(selection.search, None);
+        assert_eq!(get(&store, &[Id::new("a")]).search, None);
     }
 
     #[test]

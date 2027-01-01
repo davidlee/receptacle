@@ -1,14 +1,6 @@
 //! Search: which entities hold the words asked for, in what order, and what to show
 //! of each.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "nothing calls search until a query can name words"
-    )
-)]
-
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
@@ -58,7 +50,7 @@ const PREFIX_MINIMUM: usize = 3;
 
 /// The words of one search, grouped into terms.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Query {
+pub struct Query {
     /// Each stem and the words that have it: a term. Words with one stem are one
     /// term, so repeating a word in another form cannot count it twice.
     terms: BTreeMap<String, BTreeSet<String>>,
@@ -344,6 +336,7 @@ fn best_string<'a>(entity: &'a Value, query: &Query) -> Option<Excerpt<'a>> {
 }
 
 /// The text to show beside a match. Empty when only the entity's id matched.
+#[cfg_attr(not(test), expect(dead_code, reason = "no printer shows snippets yet"))]
 pub(crate) fn snippet(entity: &Value, query: &Query) -> String {
     best_string(entity, query).map_or_else(String::new, |excerpt| excerpt.window())
 }

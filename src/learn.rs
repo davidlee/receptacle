@@ -4,7 +4,7 @@
 //! the surface belongs to and no build number. It covers the commands, the
 //! `rec_id` identity contract and the older stores it refuses, minted ids, the patch and
 //! reference conventions, `DROP`, the batch responses, the census and which of its
-//! absences are evidence, the eleven query keys with their defaults, the predicate
+//! absences are evidence, the twelve query keys with their defaults, the predicate
 //! summary including missing versus null, traversal in both directions with what
 //! `budget` does not bound, the envelope's conditional `traversal` member and its
 //! truncation reasons, the edge set reachable without a traversal, the one-call
@@ -20,7 +20,7 @@
 //! whitespace-flattened text — so they hold a sentence, not its line breaks. A
 //! prose pin is a substring match and can be satisfied by a claim that merely
 //! moved; the structural pin is the key block, which
-//! `the_guide_teaches_exactly_the_eleven_keys` reads rather than restates.
+//! `the_guide_teaches_exactly_the_twelve_keys` reads rather than restates.
 //!
 //! The examples the recipe prints are [`EXAMPLE_KEEP`], [`EXAMPLE_TRAVERSE`],
 //! [`EXAMPLE_FOLLOW`], [`EXAMPLE_FILTER`], [`EXAMPLE_SINCE`] and
@@ -234,6 +234,7 @@ Short form
     --refers F=ID[,ID]     the field refers to any of the ids, the $refers operator
     --since T              rec_updated at or after T, a UTC date or time
     --from=ID              append one root; --from is the escape for a hostile id
+    --search \"WORDS\"       search for any of the words, best matches first
   A condition always filters the answer. Beside --follow or --backlinks it
   filters what the walk reached, roots included, and the walk still passes
   through what it drops; with no direction it filters the selection. To choose
@@ -276,7 +277,7 @@ Short form
     receptacle q --has body --order title:desc
 
 Querying
-  A specification object accepts eleven keys and nothing else. A query of {} returns
+  A specification object accepts twelve keys and nothing else. A query of {} returns
   every entity, subject to the default limit of 100, and an unknown key is
   reported plainly rather than with a guessed release. Each key addresses a
   stored field by name: identity is addressed as \"rec_id\" in where, keep,
@@ -289,6 +290,15 @@ Querying
   depth:     a nonnegative integer, default 1. 0 is roots-only.
   keep:      a predicate object like where's, applied to what the walk reached.
              Absent means true.
+  search:    a string of words; only entities holding any of them are returned.
+             Words are looked for in ids and in string values, but not in field
+             names, numbers, references or an entity's recorded times. Case is
+             ignored. A word matches words of the same stem; one of three or more
+             characters also matches words that begin with it. Best matches come
+             first unless order is given, and limit keeps the best. Beside a walk
+             it filters what was reached, roots included. A word no entity holds
+             answers empty at exit 0, but empty with truncated true is not proof
+             of absence.
   select:    the fields to return. Absent returns every field but rec_created and
              rec_updated. \"rec_id\" is always returned, whatever select names.
   order:     [{\"field\": NAME, \"direction\": \"asc\" | \"desc\"}]. Missing values sort
@@ -301,13 +311,13 @@ Querying
              false or absent asks for nothing.
   The whole request is validated before the store is opened, locked or created:
   an unknown key, an unknown operator, a malformed predicate, a fractional,
-  negative or oversized depth, and a zero limit or budget are all exit 2 and
-  write nothing. depth or budget without follow, backlinks or edges is accepted
-  and inert, because there is no walk. follow: [] is a supplied traversal that
-  follows nothing, which is not the same request as an absent follow — and it is
-  the same request as edges: true, which is the spelling to use. A traversal that
-  follows nothing expands nothing: it discovers nothing, spends no budget and
-  cannot truncate.
+  negative or oversized depth, a zero limit or budget, and a search holding no
+  word are all exit 2 and write nothing. depth or budget without follow,
+  backlinks or edges is accepted and inert, because there is no walk. follow: []
+  is a supplied traversal that follows nothing, which is not the same request as
+  an absent follow — and it is the same request as edges: true, which is the
+  spelling to use. A traversal that follows nothing expands nothing: it discovers
+  nothing, spends no budget and cannot truncate.
   where is the roots-only filter: it decides which roots enter the walk and never
   which discovered entity is returned. keep is the filter on the answer: it
   applies to everything the walk reached, roots included, before order and limit,
@@ -740,16 +750,17 @@ mod tests {
         rest[..to].split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    /// The eleven specification keys, in the order the guide teaches them. `Spec`
+    /// The twelve specification keys, in the order the guide teaches them. `Spec`
     /// accepts exactly these and nothing else, so a key the guide names that is
     /// not here is a claim about behaviour receptacle does not have (VA-1).
-    const KEYS: [&str; 11] = [
+    const KEYS: [&str; 12] = [
         "from",
         "where",
         "follow",
         "backlinks",
         "depth",
         "keep",
+        "search",
         "select",
         "order",
         "limit",
@@ -1201,11 +1212,13 @@ mod tests {
         );
     }
 
-    /// The keys the guide teaches are exactly the eleven (re-cut from ten when
-    /// DEC-046 added `keep`). The key block is the guide's own list, so a twelfth name in it would advertise behaviour receptacle
-    /// does not have (VA-1), and a missing one would hide behaviour it does.
+    /// The keys the guide teaches are exactly the twelve (re-cut from ten when
+    /// DEC-046 added `keep`, and from eleven for `search`). The key block is the
+    /// guide's own list, so a thirteenth name in it would advertise behaviour
+    /// receptacle does not have (VA-1), and a missing one would hide behaviour it
+    /// does. The short form's flag for `search` is pinned here too.
     #[test]
-    fn the_guide_teaches_exactly_the_eleven_keys() {
+    fn the_guide_teaches_exactly_the_twelve_keys() {
         // The key block is the guide's own list: from `Querying` up to the
         // section that explains traversal, every two-space-indented `name:` line
         // is one specification key.
@@ -1222,7 +1235,11 @@ mod tests {
             })
             .collect();
 
-        assert_eq!(taught, KEYS, "the guide's key list is the eleven keys");
+        assert_eq!(taught, KEYS, "the guide's key list is the twelve keys");
+        assert!(
+            short_form().contains("--search \"WORDS\""),
+            "the short form lists the flag for the search key"
+        );
     }
 
     /// The heading that opens the short-form section, and the heading that ends

@@ -1,9 +1,11 @@
-//! The query specification: eleven accepted keys, and one kind of refusal.
+//! The query specification: twelve accepted keys, and one kind of refusal.
 //!
 //! `from`, `where`, `select`, `order`, `limit`, `follow`, `backlinks`, `depth`,
-//! `budget`, `edges` and `keep` are the whole surface (DEC-011, §5, DEC-046).
+//! `budget`, `edges`, `keep` and `search` are the whole surface (DEC-011, §5,
+//! DEC-046, DEC-063).
 //! `where` and `keep` are the predicate object of §6, parsed here so a malformed
-//! predicate is refused before any store access. A traversal key is either the wildcard `"*"` or an array of
+//! predicate is refused before any store access, and so is a `search` that holds no
+//! word. A traversal key is either the wildcard `"*"` or an array of
 //! top-level field names; the wildcard has that one spelling, because a mixed
 //! array would need a precedence rule between query order and lexical order that
 //! the brief does not give. The traversal keys imply neither each other nor a
@@ -33,6 +35,7 @@ use crate::fields::Fields;
 use crate::id::Id;
 use crate::order::{Direction, SortKey};
 use crate::predicate::{self, Predicate, invalid};
+use crate::search;
 
 /// The result cap when a specification supplies none (§6.2).
 pub const DEFAULT_LIMIT: u64 = 100;
@@ -115,6 +118,9 @@ pub struct Spec {
     /// before each one (§7.3). A budget without `follow` or `backlinks` starts
     /// no traversal and is inert.
     pub budget: u64,
+    /// The words an answer must match; `None` means no search. Without `order`
+    /// keys they also rank it.
+    pub search: Option<search::Query>,
 }
 
 /// Parses a query specification, rejecting anything it does not define.
@@ -135,6 +141,7 @@ pub fn parse(input: &Value) -> Result<Spec, Reject> {
         backlinks: None,
         depth: DEFAULT_DEPTH,
         budget: DEFAULT_BUDGET,
+        search: None,
     };
     let mut edges = false;
 
@@ -151,6 +158,7 @@ pub fn parse(input: &Value) -> Result<Spec, Reject> {
             "depth" => spec.depth = parse_depth(value)?,
             "budget" => spec.budget = parse_budget(value)?,
             "edges" => edges = parse_edges(value)?,
+            "search" => spec.search = Some(parse_search(value)?),
             key => {
                 return Err(Reject::UnknownSpecificationKey {
                     key: key.to_owned(),
@@ -269,6 +277,14 @@ fn parse_edges(value: &Value) -> Result<bool, Reject> {
     value.as_bool().ok_or_else(|| invalid("edges", "a boolean"))
 }
 
+/// Parses `search`: the words to look for. A string with none would ask nothing.
+fn parse_search(value: &Value) -> Result<search::Query, Reject> {
+    value
+        .as_str()
+        .and_then(search::Query::parse)
+        .ok_or_else(|| invalid("search", "a string holding at least one word"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,6 +324,7 @@ mod tests {
                 backlinks: None,
                 depth: DEFAULT_DEPTH,
                 budget: DEFAULT_BUDGET,
+                search: None,
             }
         );
         assert_eq!(DEFAULT_LIMIT, 100);
@@ -498,9 +515,32 @@ mod tests {
             ("depth", json!(0)),
             ("budget", json!(1)),
             ("edges", json!(true)),
+            ("search", json!("merge scope")),
         ] {
             assert!(spec(json!({key: value})).is_ok(), "{key} is accepted");
         }
+    }
+
+    #[test]
+    fn search_wants_a_string_holding_a_word() {
+        for value in [json!(""), json!("--"), json!(1), json!(null), json!(["a"])] {
+            assert_eq!(
+                rejection(json!({"search": value.clone()})),
+                Reject::InvalidSpecificationValue {
+                    key: "search".to_owned(),
+                    expected: "a string holding at least one word".to_owned(),
+                },
+                "{value}"
+            );
+        }
+
+        assert_eq!(
+            spec(json!({"search": "c-merge"}))
+                .expect("two words")
+                .search,
+            search::Query::parse("merge c")
+        );
+        assert_eq!(spec(json!({})).expect("no search").search, None);
     }
 
     #[test]
