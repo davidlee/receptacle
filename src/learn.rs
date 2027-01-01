@@ -372,9 +372,10 @@ Querying
   neighbour must satisfy. It holds of an entity with at least one such neighbour.
   The questions nothing answers:
     receptacle query '{\"where\":{\"type\":\"question\",\"$not\":{\"$some\":{\"backlinks\":[\"answers\"]}}}}'
-  Clauses nest, with a different relation at each hop. The decisions justified by
-  something derived from a discredited source:
-    receptacle query '{\"where\":{\"$some\":{\"follow\":[\"justified-by\"],\"where\":{\"$some\":{\"follow\":[\"derived-from\"],\"where\":{\"status\":\"discredited\"}}}}}}'
+  Put conditions that must hold on the same neighbour in one where. Nest
+  $some there to test the next hop. This finds claims where the same citation
+  has confidence of at least 0.5 and points to a discredited paper.
+    receptacle query '{\"where\":{\"type\":\"claim\",\"$some\":{\"follow\":[\"evidence\"],\"where\":{\"type\":\"citation\",\"confidence\":{\"$gte\":0.5},\"$some\":{\"follow\":[\"cited-source\"],\"where\":{\"type\":\"paper\",\"status\":\"discredited\"}}}}}}'
   $some searches the whole store, whatever from and budget say, and it tests
   neighbours without returning them. A dangling reference is not a neighbour.
   A relation name no entity uses is not refused, so under $not a misspelled name,
@@ -593,6 +594,8 @@ Conventions
   Structure advice — types, statuses, one direction per relation, a handful of
   labels — lives in the conventions sets: receptacle conventions prints them, and a
   set never validates, never selects and never touches a store.
+  For advice on when a link needs its own entity, see the built-in hygiene
+  set (receptacle conventions hygiene). A local set can override it.
   A set is found in the project, then the user config home, then the binary.
   The nearest layer carrying a name is the one in force, and the listing prints
   every file's layer, so a reader can see which file answered. A printed set is

@@ -460,6 +460,50 @@ matches every entity at exit 0, and so does the wrong direction. Run the clause 
 `$not` first: if it matches nothing, check the name and the direction in
 [`receptacle census`](#surveying-a-store).
 
+### Filtering on a relationship
+
+Suppose a claim cites a paper. If all you need is a page number to display,
+you can store `{"source":{"rec_id":"p"},"page":17}` inside the claim's
+`evidence` list. A walk follows `evidence` straight to p. You can select the
+list, but a predicate cannot test the page inside it.
+
+To filter by a citation's confidence, give the citation its own `rec_id`.
+You can declare all three entities in one call.
+
+```sh
+receptacle declare '{"rec_id":"c","type":"claim","evidence":[{"rec_id":"e","type":"citation","confidence":0.8,"cited-source":{"rec_id":"p","type":"paper","status":"discredited"}}]}'
+```
+
+The claim now stores a reference to e. The paper is two hops away.
+To find claims with a high-confidence citation to a discredited paper,
+keep both tests in the same citation's `where`.
+
+```sh
+receptacle query '{
+  "where": {
+    "type": "claim",
+    "$some": {
+      "follow": ["evidence"],
+      "where": {
+        "type": "citation",
+        "confidence": {"$gte": 0.5},
+        "$some": {
+          "follow": ["cited-source"],
+          "where": {"type": "paper", "status": "discredited"}
+        }
+      }
+    }
+  },
+  "select": []
+}'
+```
+
+This returns c. Two separate `$some` tests on the claim could take the
+confidence from one citation and the paper from another. To ask the reverse
+question, start at the paper and use `backlinks` on `cited-source`, then
+`backlinks` on `evidence`. See `receptacle conventions hygiene` for the
+tradeoffs when choosing how to store a link.
+
 ## Compact reads
 
 A listing prints one entity per line, and `get --field` prints one value alone:

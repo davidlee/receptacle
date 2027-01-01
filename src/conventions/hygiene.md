@@ -12,13 +12,12 @@ prints them and never checks them.
 2. Give anything with a lifecycle a `status`, and record the values in use
    somewhere the store can show you.
 3. Choose one direction per relation by the question you will ask. The inverse
-   is what `backlinks` answers, so the direction you pick decides which question
-   is cheap and which costs a scan.
-4. Model containment explicitly with `part-of`, before writing, not at entity 40.
-   Where the order of the parts matters, also list them on the container: a
-   walk with `follow` answers in the order a list stores its references, and a
-   walk with `backlinks` answers in `rec_id` order, so `part-of` alone keeps no
-   order.
+   is what `backlinks` answers. Storing both directions means keeping them
+   in sync.
+4. Model containment explicitly. Use `part-of` on the parts to name their
+   container. When order matters, put an ordered list of references on the
+   container instead. A walk with `follow` visits them in list order, while
+   `backlinks` answers in `rec_id` order.
 5. Keep the label vocabulary to a handful, define each in one line, and normalise
    when adding one.
 6. State whose claim a claim is.
@@ -30,6 +29,20 @@ prints them and never checks them.
    this release is built from does exactly that, and its own `vocab` is the
    evidence that it was needed.
 8. Render in bounded chunks. Render is a human channel; tool output is not.
+
+When a link needs its own entity
+
+  Use a plain reference when the field name says enough. For detail that
+  belongs only to the owner, put the reference and the detail together in
+  an embedded object. You can read that object with its owner, but a query
+  cannot filter on a field inside it.
+
+  Give the link its own entity when you need to filter, sort or amend it
+  independently. For example, a claim can list citations in `evidence`.
+  Each citation records `confidence` and points to a paper via `cited-source`.
+  Give each citation its own `rec_id` if confidence varies by claim. Editing
+  a shared citation affects every claim using it. Deleting a claim leaves
+  its citations in the store. Check `backlinks` before removing them.
 
 Seeding a set
 
