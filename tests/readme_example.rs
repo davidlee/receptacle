@@ -1,7 +1,8 @@
 //! The README's transcripts, executed (PHASE-01 EX-11, extended by PHASE-07
 //! VT-2; an earlier header named a PHASE-08 that was never planned).
 //!
-//! Every `console` block in `README.md and docs/cli.md` is a transcript, and every one is run.
+//! Every `console` block in `README.md`, `docs/cli.md` and `docs/use-cases.md` is a
+//! transcript, and every one is run.
 //! A `## ` section's blocks are one continuous transcript, executed in document
 //! order in a scratch store of that section's own, so a section can put prose
 //! between its steps and still declare, then read back, what it declared.
@@ -40,7 +41,9 @@ use common::{Scratch, receptacle};
 const README: &str = concat!(
     include_str!("../README.md"),
     "\n",
-    include_str!("../docs/cli.md")
+    include_str!("../docs/cli.md"),
+    "\n",
+    include_str!("../docs/use-cases.md")
 );
 
 /// One command of the transcript and the output the README records for it.

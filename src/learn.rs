@@ -373,6 +373,14 @@ Traversal
   otherwise need a precedence rule nobody wrote. Labels are top-level field names
   only: a reference embedded deeper is reached by naming the top-level field that
   holds it, and there is no nested path syntax.
+  With no order, a walk answers in discovery order: the roots as given, then
+  what each hop found. follow finds an entity's targets field by field, in the
+  order the request names the fields, or in lexical order under \"*\", and
+  within a field in the order its list stores them. backlinks finds the sources
+  in rec_id order. So a document that lists its parts is answered in the order
+  its author wrote, and parts that only point at their container come out by
+  id. The walk is breadth-first: at depth 2 every section comes before every
+  subsection, so a nested document is read in order one container at a time.
   depth is how many hops the walk may expand, counted from the roots. budget
   counts entity expansions — not discovered entities and not edge visits — and
   the check runs before an expansion, so a walk that empties its queue exactly at

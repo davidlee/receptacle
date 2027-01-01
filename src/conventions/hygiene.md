@@ -15,6 +15,10 @@ prints them and never checks them.
    is what `backlinks` answers, so the direction you pick decides which question
    is cheap and which costs a scan.
 4. Model containment explicitly with `part-of`, before writing, not at entity 40.
+   Where the order of the parts matters, also list them on the container: a
+   walk with `follow` answers in the order a list stores its references, and a
+   walk with `backlinks` answers in `rec_id` order, so `part-of` alone keeps no
+   order.
 5. Keep the label vocabulary to a handful, define each in one line, and normalise
    when adding one.
 6. State whose claim a claim is.

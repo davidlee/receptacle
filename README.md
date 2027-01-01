@@ -51,12 +51,20 @@ what changed since a date, newest first:
 receptacle q --since 2026-12-29 --order rec_updated:desc --select title,rec_updated
 ```
 
+## What you can do with it
+
+Short walk-throughs, each from an empty directory:
+
+- [Write a document](https://github.com/davidlee/receptacle/blob/main/docs/use-cases.md#write-a-document), and keep its open questions, decisions, research and drafts beside it.
+- [Keep a decision log](https://github.com/davidlee/receptacle/blob/main/docs/use-cases.md#keep-a-decision-log): what was decided, which question it answered, and what it replaced.
+- [Hand work over between sessions](https://github.com/davidlee/receptacle/blob/main/docs/use-cases.md#hand-work-over-between-sessions): notes that grow, and a list of what is still open.
+
 ## Documentation
 
 Run `receptacle learn` for the guide bundled with your binary. It works without a store.
 `receptacle learn traversal` prints one section.
 
-- [CLI guide](https://github.com/davidlee/receptacle/blob/main/docs/cli.md) covers queries, graph traversal, commands and recovery.
+- [CLI reference](https://github.com/davidlee/receptacle/blob/main/docs/cli.md) covers queries, graph traversal, commands and recovery.
 - [Store format](https://github.com/davidlee/receptacle/blob/main/docs/store-format.md) describes the files and durability guarantees.
 
 ## License

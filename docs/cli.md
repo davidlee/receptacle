@@ -567,6 +567,44 @@ an edge, so a broken link looks like no link. Both are readable in the envelope,
 and a drawing has no room for either — which is the reason the renderer inside
 `receptacle` has to keep saying it.
 
+## The order a walk answers in
+
+With no `order`, a walk answers in discovery order: the roots as given, then what
+each hop found. `follow` finds an entity's targets field by field — in the order
+the request names the fields, or in lexical order under `"*"` — and within a field
+in the order its list stores them. `backlinks` finds the sources in `rec_id`
+order. So a container that lists its parts is answered in the order its author
+wrote, and parts that only point at their container come out by id:
+
+```console
+$ receptacle declare -c '[{"rec_id":"guide","title":"Guide","sections":[{"rec_id":"s-setup","title":"Setup","part-of":{"rec_id":"guide"},"sections":[{"rec_id":"s-install","title":"Install","part-of":{"rec_id":"s-setup"}}]},{"rec_id":"s-first-run","title":"First run","part-of":{"rec_id":"guide"}},{"rec_id":"s-faq","title":"Questions","part-of":{"rec_id":"guide"}}]}]'
+{"counts":{"created":5,"unchanged":0,"updated":0},"generated":[],"missing":[]}
+$ receptacle r guide --follow sections -f tsv
+guide	Guide
+s-setup	Setup
+s-first-run	First run
+s-faq	Questions
+$ receptacle r guide --backlinks part-of -f tsv
+guide	Guide
+s-faq	Questions
+s-first-run	First run
+s-setup	Setup
+```
+
+The walk is breadth-first, so a deeper walk answers level by level and not as an
+outline: `Install` belongs under `Setup`, and comes after every top-level section.
+
+```console
+$ receptacle r guide --follow sections --depth 2 -f tsv
+guide	Guide
+s-setup	Setup
+s-first-run	First run
+s-faq	Questions
+s-install	Install
+```
+
+To read a nested document in order, walk one container at a time.
+
 ## Sharp edges
 
 - **`rec_id` is structural at every depth; `id` is yours.** An embedded object
