@@ -114,3 +114,13 @@ to 741, Traversal 764 to 696, Filtering 537 to 478, References 173 to 138.
 
 Not touched: "Labels and rendering", whose advice overlaps the conventions
 (IMP-038 is the place to decide it).
+
+## After the Codex review of 99b4682 (2027-01-01)
+
+Both findings reproduced and fixed in Predicates, with the behaviour added to
+the test in `tests/predicates.rs`:
+
+- A contradiction is refused only where it must hold. Two `$not`s cancel, so
+  `{"$not":{"$not":…}}` is refused; anywhere inside an `$or` it is not.
+- A field no entity carries matches every entity under `$exists` false or
+  `$not`. Predicates warns of it, and Short form says the same of `--missing`.

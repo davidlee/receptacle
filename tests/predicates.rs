@@ -434,7 +434,8 @@ fn a_not_that_some_entity_could_satisfy_is_accepted() {
 
 /// Where the contradiction check stops (DEC-027), as the guide's Predicates section
 /// says it: a field's contradiction is refused on its own, and is an ordinary false
-/// inside `$or` and `$not`; `$and` clauses are not compared with each other.
+/// anywhere inside `$or` and under one `$not`; `$and` clauses are not compared with
+/// each other.
 #[test]
 fn a_contradiction_inside_or_and_not_and_across_and_clauses_is_not_refused() {
     let entities = [
@@ -449,9 +450,19 @@ fn a_contradiction_inside_or_and_not_and_across_and_clauses_is_not_refused() {
         &["query", &json!({"where": contradiction}).to_string()],
     );
     assert_eq!(refused.code, 2, "{}", refused.stdout);
+    // Two `$not`s cancel, so the contradiction must hold again.
+    let twice_negated = json!({"where": {"$not": {"$not": contradiction}}});
+    let refused = receptacle(&scratch, &["query", &twice_negated.to_string()]);
+    assert_eq!(refused.code, 2, "{}", refused.stdout);
 
     for (predicate, expected) in [
         (json!({"$or": [contradiction.clone()]}), vec![]),
+        (
+            json!({"$or": [{"$not": {"$not": contradiction.clone()}}, {"y": 3}]}),
+            vec!["b"],
+        ),
+        // A field no entity carries: absent everywhere, so its absence matches all.
+        (json!({"nosuch": {"$exists": false}}), vec!["a", "b"]),
         (json!({"$or": [contradiction.clone(), {"y": 3}]}), vec!["b"]),
         (json!({"$not": contradiction.clone()}), vec!["a", "b"]),
         (json!({"$and": [{"y": 2}, {"y": 3}]}), vec![]),

@@ -478,7 +478,7 @@ Short form
   that refers to ide-040: it answers empty at exit 0. Ask --refers
   concerns=ide-040 instead.
   A field name no entity carries answers empty at exit 0 rather than an error, so
-  a typo reads as an answer.
+  a typo reads as an answer. Under --missing a typo matches every entity.
   On r, --ids and --select choose what is selected; --show-ids and --show-fields
   (-i, -s) choose what is displayed. On r, a hyphen-led id always goes after --,
   because a word such as -title is read as -t itle without an error.
@@ -574,10 +574,13 @@ Predicates
   passes, as {\"$not\":{\"rec_id\":{\"$exists\":true}}}, is accepted and matches
   nothing.
   A missing field fails every operator except $exists, $ne included: status $ne
-  open leaves out an entity with no status. present null is present: null is an
-  ordinary stored value, so $exists true holds of it and a plain null matches
+  open leaves out an entity with no status. A present null is present: null is
+  an ordinary stored value, so $exists true holds of it and a plain null matches
   it. A field no entity carries is not an error. It fails every operator as a
-  missing field does, so a misspelled field name answers empty at exit 0.
+  missing field does, so a misspelled field name answers empty at exit 0. Under
+  $exists false or $not it does the opposite and matches every entity, so check
+  the name in receptacle census before you trust a search for what lacks a
+  field.
   $ is reserved in a condition, so an embedded object whose keys begin with $ has
   to be compared with an explicit $eq, and a field whose own name begins with $
   cannot be filtered.
@@ -590,9 +593,10 @@ Predicates
       {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}.
     - Conditions in different $and clauses are not compared: two clauses that
       cannot both hold match nothing.
-    - Inside an $or or a $not a contradiction is not refused. The branch matches
-      nothing, so the $or still matches through its other branches, and the $not
-      matches every entity.
+    - A contradiction is refused only where it must hold. Anywhere inside an
+      $or, or under one $not, it is not refused: the branch matches nothing, so
+      the $or still matches through its other branches, and the $not matches
+      every entity. Two $nots cancel, so a contradiction under both is refused.
     - Only the store can answer a condition on a neighbour, so an $elemMatch that
       holds a $some is not checked against $eq or $in on the same field.
 
@@ -1320,6 +1324,8 @@ mod tests {
             "an $in whose members each satisfy a different condition",
             "Conditions in different $and clauses are not compared",
             "the $or still matches through its other branches",
+            "Two $nots cancel, so a contradiction under both is refused",
+            "Under $exists false or $not it does the opposite and matches every entity",
             "an $elemMatch that holds a $some is not checked against $eq or $in",
         ] {
             assert!(section.contains(claim), "Predicates omits: {claim}");
