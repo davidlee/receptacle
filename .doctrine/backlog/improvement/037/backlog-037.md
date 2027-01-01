@@ -61,10 +61,9 @@ Built without a slice, in one session.
 **Removing a reference.** References now holds a recipe that runs on the
 tutorial's graph: read the list, declare what should remain, `DROP` for the
 whole field. It ends with the graph as the tutorial left it. It says that a
-reference added between the read and the declare is lost without an error, and
-how to recover: the receipt's `previous` shows the list as it stood just before
-the write, so a reference the caller had not seen can be put back with
-`append --refs`.
+change made between the read and the declare is undone without an error (an added
+reference is lost, a removed one comes back), and how to reconcile from the
+receipt's `previous`, which shows the list as it stood just before the write.
 
 No removal verb was filed. The loss can be detected and repaired from the
 receipt, unless `--compact` was used; a verb would prevent it. Reconsider if
@@ -81,4 +80,9 @@ random), References, Deleting and Querying after the tutorial, with the three
 sections it ran already, and compares each result. Another test requires a whole
 reply in each of the five sections.
 
-**Word count of `learn all`:** 7,012 before, 7,286 after.
+**Review of da4d366.** Three findings, all reproduced and fixed: the recovery
+advice missed concurrent removals; the check before deleting used a bare id,
+which `id=2` breaks, and did not mention truncation; and the recipe read the
+list with `get --field`, which joins ids with commas that an id may also hold.
+
+**Word count of `learn all`:** 7,012 before, 7,377 after.

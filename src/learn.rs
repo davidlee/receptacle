@@ -397,19 +397,22 @@ References
   References may point forward within one batch. A target that is not stored is
   reported in \"missing\" rather than created, and the reference is stored exactly
   as written.
-  No command removes one reference from a list. Read the list, then declare the
-  references that should remain. This adds two references to a-100, in the graph
+  No command removes one reference from a list. Read the list from a JSON reply,
+  then declare the references that should remain. get --field will not do: it joins
+  ids with commas, and an id may hold a comma. This adds two references to a-100, in the graph
   that receptacle learn examples builds, and removes the first:
     receptacle append a-100 see --refs q-split,session
       \"counts\":{\"created\":0,\"unchanged\":0,\"updated\":1}
-    receptacle get a-100 --field see
-      q-split,session
+    receptacle get a-100
+      \"objects\":[{\"rec_id\":\"a-100\",\"answers\":{\"rec_id\":\"q-query\"},\"see\":[{\"rec_id\":\"q-split\"},{\"rec_id\":\"session\"}],\"title\":\"A limit of 100\",\"type\":\"answer\"}]
     receptacle declare '{\"rec_id\":\"a-100\",\"see\":[{\"rec_id\":\"session\"}]}'
       \"previous\":[{\"rec_id\":\"a-100\",\"answers\":{\"rec_id\":\"q-query\"},\"see\":[{\"rec_id\":\"q-split\"},{\"rec_id\":\"session\"}],\"title\":\"A limit of 100\",\"type\":\"answer\"}]
-  A reference added between your read and your declare is lost without an error:
-  the store cannot tell that your list is out of date. Compare the list in
-  \"previous\" with the one you read, and put back any reference you had not seen
-  with append --refs. --compact omits \"previous\", so leave it off here.
+  A change made to the list between your read and your declare is undone without an
+  error: a reference added then is lost, and one removed then comes back. The store
+  cannot tell that your list is out of date. Compare the whole list in \"previous\"
+  with the one you read, order included. If they differ, take your reference out of
+  the \"previous\" list, declare the result, and compare again, this time with the
+  list you last declared. --compact omits \"previous\", so leave it off here.
   \"DROP\" removes the whole field, whether it holds a list or one reference:
     receptacle declare '{\"rec_id\":\"a-100\",\"see\":\"DROP\"}'
       \"counts\":{\"created\":0,\"unchanged\":0,\"updated\":1}
@@ -427,7 +430,12 @@ Deleting
   is gone, and a walk over that field reports it in \"dangling\":
     receptacle q old-note --follow about
       \"objects\":[{\"rec_id\":\"old-note\",\"about\":{\"rec_id\":\"old-plan\"}}],\"dangling\":[{\"field\":\"about\",\"source\":\"old-note\",\"target\":\"old-plan\"}]
-  Before deleting, receptacle q ID --backlinks any lists what refers to an entity.
+  Before deleting, list what refers to the entity. --from= takes any id, where a bare
+  id=2 would be read as a filter:
+    receptacle q --from=q-query --backlinks any --ids
+      \"objects\":[{\"rec_id\":\"q-query\"},{\"rec_id\":\"a-100\"}],\"truncated\":false
+  The result includes the entity itself. If \"truncated\" is true, the list is not
+  complete: raise --limit, or --budget, as \"truncation_reasons\" says.
 
 Batch responses
   declare answers {\"counts\": {...}, \"generated\": [...], \"missing\": [...],
@@ -1920,10 +1928,26 @@ mod tests {
 
         for claim in [
             "declare the references that should remain",
-            "A reference added between your read and your declare is lost without an error",
+            "a reference added then is lost, and one removed then comes back",
+            "Compare the whole list in \"previous\" with the one you read, order included.",
+            "Read the list from a JSON reply",
             "Deleting the target does not remove the reference",
         ] {
             assert!(section.contains(claim), "References omits: {claim}");
+        }
+    }
+
+    /// A check before deleting that misses a reference gives false reassurance.
+    #[test]
+    fn deleting_says_how_to_find_every_incoming_reference() {
+        let section = flattened_section("\nDeleting\n", "\nBatch responses\n");
+
+        for claim in [
+            "a bare id=2 would be read as a filter",
+            "The result includes the entity itself.",
+            "If \"truncated\" is true, the list is not complete",
+        ] {
+            assert!(section.contains(claim), "Deleting omits: {claim}");
         }
     }
 
