@@ -92,7 +92,8 @@ Keep selection small.
 
 `receptacle r` takes the same line, with render's display flags beside it when you want
 them, and prints the Markdown `receptacle render` would print for the specification
-that line denotes.
+that line denotes. `receptacle f` takes the line too, with a bare word as a word to
+search for: see [Searching](#searching).
 
 The direction is the token you read first, and it is the footgun the guide warns
 about. Same root, same field, opposite direction:
@@ -154,7 +155,7 @@ Worth knowing, once each:
   carry from an earlier reply the two spellings agree on the selected set, and
   ordering is the `order` key's business in both.
 - **Choosing a walk's roots by condition takes `-j`** and the `where` key: beside a
-  direction, a condition in `q` or `r` is `keep`.
+  direction, a condition in `q`, `r` or `f` is `keep`.
 - **`--depth` needs a direction** and says so — a JSON caller may generate a depth
   it does not use, a human may not. **There is no unlimited `--limit`**: to read
   everything, give at least the `entities` count that `receptacle census` prints.
@@ -164,6 +165,45 @@ Worth knowing, once each:
   `--missing`, `--refers`, `--since`, `--edges`, `--from=ID`, `--search` — and every
   refusal it can raise are in `receptacle learn`, which prints every flag and the
   five token shapes in one place.
+
+## Searching
+
+`receptacle find` takes a query specification that holds a `search`, and `receptacle f`
+takes the short form's line. Both answer in JSON with hits, best first unless `order`
+is given:
+
+```console
+$ receptacle declare -c '[{"rec_id":"d-erasure","type":"decision","title":"Erasure is a delete","body":"A deleted entity leaves nothing behind."},{"rec_id":"t-audit","type":"tension","title":"Audit against erasure","body":"An audit wants history."}]'
+{"counts":{"created":2,"unchanged":0,"updated":0},"generated":[],"missing":[]}
+$ receptacle f erasure type=tension
+{"hits":[{"entity":{"rec_id":"t-audit","title":"Audit against erasure","type":"tension"},"snippet":"Audit against erasure"}],"missing":[],"truncated":false,"truncation_reasons":[]}
+$ receptacle find '{"search":"erasure","where":{"type":"tension"}}'
+{"hits":[{"entity":{"rec_id":"t-audit","title":"Audit against erasure","type":"tension"},"snippet":"Audit against erasure"}],"missing":[],"truncated":false,"truncation_reasons":[]}
+```
+
+| member | what it holds |
+| --- | --- |
+| `hits` | the matches |
+| `hits[].entity` | the object `query` would return for the same `select` |
+| `hits[].snippet` | text around a match, with `…` where text was cut; `""` when only the id matched |
+| `missing`, `truncated`, `truncation_reasons` | as in `query`'s reply |
+
+- There is no `dangling` and no `traversal` member.
+- By default `find` and `f` return at most 10 hits, each with the fields `type` and
+  `title`. A `limit` or `select` you give replaces that default, and `rec_id` is
+  always returned.
+- What a word matches is what `search` matches in any specification, as
+  [Commands](#commands) says.
+- In `f` a bare word is a search word; in `q` and `r` it is a root id. `f` takes one
+  root, as `--from=ID`, once; several go in `from`, after `-j`. The bare words in
+  order, then the words of `--search`, make one search. `f -j JSON` is `find JSON`.
+- `find` needs `search`: without a word to search for, `find` and `f` are refused with
+  exit 2.
+- **Empty hits beside `"truncated": true` is unknown, not absence.** Run the same
+  search through `query`, whose `traversal` says where the walk stopped, or give a
+  larger `budget`.
+- **The store's files are not a query surface:** a file's name is not always the id,
+  and a text search of the files has no ranking and no stems.
 
 ## Finding what changed
 
@@ -227,6 +267,8 @@ Before relying on either answer:
 | `receptacle delete <ID>...` | remove entities in one batch; incoming references are left untouched |
 | `receptacle query [JSON]` | select entities with a query specification |
 | `receptacle q [TOKEN]... [-j\|--json JSON]` | the same selection as a line of words: bare roots and `field=value` filters, with `--flags` for everything else |
+| `receptacle find [JSON]` | search with a specification that holds a `search`: hits, each with a snippet |
+| `receptacle f [TOKEN]... [-j\|--json JSON]` | `find` as a line of words: a bare word is a search word, and `--from=ID` gives a root |
 | `receptacle render [JSON]` | the same selection, printed as Markdown, or as a listing with `-f tsv` |
 | `receptacle r [TOKEN]... [-j\|--json JSON]` | the same line of words, printed as Markdown (with render's display flags) |
 | `receptacle conventions [NAME] [-f\|--format json]` | list the conventions sets of the project, the user and the binary, print one, or print it as a declaration |
@@ -239,26 +281,27 @@ directory. A relative `<dir>` is taken from the current directory, as with `git 
 saves an agent the `cd <dir> &&` prefix, which does not survive between a
 harness's shell calls and defeats a `receptacle`-prefixed permission rule.
 
-`declare`, `replace`, `query` and `render` take one JSON argument or one complete JSON value
-on stdin, when the argument is absent or is `-`. With no argument and a terminal
+`declare`, `replace`, `query`, `find` and `render` take one JSON argument or one complete
+JSON value on stdin, when the argument is absent or is `-`. With no argument and a terminal
 attached you get usage instead of a silent wait. Trailing input after the JSON
 value is refused, and so is a duplicate key inside one object. An integer that does
 not fit in 64 bits is refused too, here and in the short form, so write a longer one
 as a string, and compare with that string after `-j`. `append` reads its
 text the same way, as plain text rather than JSON. `q` and `r` take
-the same JSON after `-j`, `-` included, in place of their words. `q` or `r` with
+the same JSON after `-j`, `-` included, in place of their words, and `f` takes
+`find`'s. `q` or `r` with
 no words answers every entity, capped at 100, rather than waiting or refusing.
 
 The specification keys are `from`, `where`, `select`, `order`, `limit`,
 `follow`, `backlinks`, `depth`, `budget`, `edges`, `keep` and `search`.
-`receptacle q` compiles a line of words to this same specification, so both verbs
-obey one pipeline, one envelope and one set of exit codes. Absent `from` means every
-entity in
-`rec_id` order; absent `select` means every field but `rec_created` and
+`receptacle q` compiles a line of words to this same specification, as `r` and `f` do,
+so every verb obeys one pipeline and one set of exit codes: `q` answers with `query`'s
+envelope and `f` with `find`'s hits. Absent `from` means every entity, in `rec_id` order
+before any `order` or `search`; absent `select` means every field but `rec_created` and
 `rec_updated`, and `rec_id` is always returned whatever `select` names; `order` is
 `[{"field": NAME, "direction": "asc" | "desc"}]`, sorting missing values last
-and breaking ties by `rec_id`; and no `limit` still caps a result at 100 with
-`"truncated": true` and a reason. `where` is a predicate over
+and breaking ties by `rec_id`; and no `limit` still caps a result at 100 (10 in `find`
+and `f`) with `"truncated": true` and a reason. `where` is a predicate over
 one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists`, `$contains`,
 `$refers` (the field refers to an id, or to any of an array of ids), `$gt`,
 `$gte`, `$lt` and `$lte`,
@@ -273,22 +316,24 @@ walk still passes through an entity it drops, and without a walk it selects what
 its own — never as an array element — or an array of top-level field names,
 `depth` defaults to 1 (0 is roots only), `budget` defaults to 10000 entity
 expansions and is inert without a traversal key, and a supplied traversal key
-adds a `traversal` member carrying `depths`, `edges` and `frontier`. `edges: true`
+adds a `traversal` member to `query`'s reply, carrying `depths`, `edges` and
+`frontier`. `edges: true`
 is the way to get that member without asking for a walk: it supplies a traversal
 that follows nothing, so it discovers nothing, spends no `budget` and cannot
 truncate, and the edge set is derived from the returned objects. `get` is
 selection with the ids you name, no limit and no truncation.
 
 `search` takes a string holding at least one word, and returns only the entities
-that hold any of them; any other value is refused with exit 2. `q` and `r` take it
-as `--search "words"`. Words are looked for in ids and in string values, but not in
-field names, numbers, references or an entity's recorded times. Case is ignored.
-A word matches words of the same stem; one of three or more characters also
-matches words that begin with it. Best matches come first unless `order` is given,
-and `limit` keeps the best. Beside a walk it filters what was reached, roots
-included, and the walk still passes through an entity it drops. A word no entity
-holds answers empty at exit 0, but empty with `"truncated": true` is not proof of
-absence.
+that hold any of them; any other value is refused with exit 2. `q`, `r` and `f` take
+it as `--search "words"`. The string is split at anything that is not a letter or
+digit, so `c-merge` is the words `c` and `merge`; order and repetition change nothing.
+Words are looked for in ids and in string values, but not in field names, numbers,
+references or an entity's recorded times. Case is ignored. A word matches words of the
+same English stem; one of three or more characters also matches words that begin with
+it. Best matches come first unless `order` is given, and `limit` keeps the best. Beside
+a walk it filters what was reached, roots included, and the walk still passes through
+an entity it drops. A word no entity holds answers empty at exit 0.
+[Searching](#searching) covers `find` and `f`, which answer with hits.
 
 `render` flags, each with a one-letter spelling because they are typed often:
 `-f|--format markdown|tsv` (`markdown` is the default;
@@ -481,7 +526,8 @@ re-install; fields you add to that entity survive.
 **What `budget` does not bound.** `budget` counts entity expansions — how many
 entities the walk is allowed to open. It is not a bound on total work. Every hop
 that looks backwards scans the store for incoming references, and a query with no
-`from` or `where` scans the whole store before it has any roots at all. A small
+`from` or `where` scans the whole store before it has any roots at all. A search reads
+the whole store too: `budget` bounds only the walk. A small
 `budget` beside a `backlinks` request therefore does not mean a small amount of
 work, and `receptacle` makes no total-work claim.
 
@@ -496,8 +542,8 @@ beside the 0.1 envelope:
   if the field was never named as a traversal label, and even if `select` hid
   it. References to ids not in the store are not edges.
 - `frontier` is what discovery reached and did not expand, in discovery order. It
-  is walk-scoped: neither `keep` nor `limit` cuts it, though a depth or budget
-  boundary does.
+  is walk-scoped: `keep`, `search` and `limit` do not cut it, though a depth or
+  budget boundary does.
 
 The envelope also says why a result is incomplete: `truncated` with
 `truncation_reasons`, which is `result_limit` when ordered rows were cut and
@@ -580,7 +626,7 @@ and a drawing has no room for either — which is the reason the renderer inside
 
 ## The order a walk answers in
 
-With no `order`, a walk answers in discovery order: the roots as given, then what
+With no `order` and no `search`, a walk answers in discovery order: the roots, then what
 each hop found. `follow` finds an entity's targets field by field — in the order
 the request names the fields, or in lexical order under `"*"` — and within a field
 in the order its list stores them. `backlinks` finds the sources in `rec_id`
@@ -670,7 +716,7 @@ To read a nested document in order, walk one container at a time.
 - **`--` reaches an opaque id.** Ids are opaque, case-sensitive strings and may
   begin with a hyphen. An empty one is refused with exit 2. `--` ends flag parsing, so
   `receptacle get -- -weird-id` reaches that id and nothing else does. Without `--` the word is read as flags:
-  `-weird-id` is a usage error, but on `q` and `r` a word such as `-jane` is read
+  `-weird-id` is a usage error, but on `q`, `r` and `f` a word such as `-jane` is read
   as `-j ane`, and on `r` a word such as `-title` is read as `-t itle` without an
   error.
 - **Bodies may absorb each other, but never the completeness notice.** A body is

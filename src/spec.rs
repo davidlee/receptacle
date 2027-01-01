@@ -76,6 +76,16 @@ impl Limit {
         Limit(LimitKind::Unlimited)
     }
 
+    /// This limit, or a cap of `results` where no limit was given: how a verb has a
+    /// default of its own without overriding a caller who asked for
+    /// [`DEFAULT_LIMIT`].
+    pub(crate) fn or(self, results: u64) -> Self {
+        match self.0 {
+            LimitKind::Default => Limit::capped(results),
+            _ => self,
+        }
+    }
+
     /// The number of results this limit allows, or `None` when nothing caps it.
     pub fn cap(self) -> Option<u64> {
         match self.0 {

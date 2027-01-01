@@ -9,10 +9,10 @@
 //! `budget` does not bound, the envelope's conditional `traversal` member and its
 //! truncation reasons, the edge set reachable without a traversal, the one-call
 //! recipe for filtering what a walk reached, the completeness guard for carrying ids
-//! between calls, what changed since a time and which entities are newest, with the
-//! limits of both answers, labels and bounded rendering, `--` for opaque ids, the
-//! workflows, and one pointer at `receptacle conventions`. It states once that stored
-//! content is data.
+//! between calls, search with `find` and `f`, what changed since a time and which
+//! entities are newest, with the limits of both answers, labels and bounded
+//! rendering, `--` for opaque ids, the workflows, and one pointer at
+//! `receptacle conventions`. It states once that stored content is data.
 //!
 //! A version figure would soon be false, so the guide names the release and not
 //! the build. Every claim was checked by running the built binary rather than by
@@ -25,7 +25,8 @@
 //! The examples the recipe prints are [`EXAMPLE_KEEP`], [`EXAMPLE_TRAVERSE`],
 //! [`EXAMPLE_FOLLOW`], [`EXAMPLE_FILTER`], [`EXAMPLE_SINCE`] and
 //! [`EXAMPLE_NEWEST`], their short-form spellings `EXAMPLE_*_Q`,
-//! [`EXAMPLE_SINCE_TIME_Q`], and the
+//! [`EXAMPLE_SINCE_TIME_Q`], the search [`EXAMPLE_SEARCH`] with its words
+//! [`EXAMPLE_SEARCH_F`], and the
 //! Workflows render call as [`EXAMPLE_RENDER`] with its words
 //! [`EXAMPLE_RENDER_R`], held as constants so `tests/fixture.rs` can execute
 //! the very bytes the guide shows against the committed fixture (§13.1 Guide
@@ -63,6 +64,8 @@ Commands
   receptacle delete <ID>...                        remove entities, never their references
   receptacle query [JSON]                          select entities with a query spec
   receptacle q <TOKEN>... [-j|--json JSON]         query as words: roots, filters, flags
+  receptacle find [JSON]                           search: hits, each with a snippet
+  receptacle f <TOKEN>... [-j|--json JSON]         search as words: words, filters, flags
   receptacle r <TOKEN>... [display flags]          render as words
               [-j|--json JSON]
   receptacle render [JSON] [-f|--format markdown]  print a selection as Markdown
@@ -73,18 +76,18 @@ Commands
   receptacle conventions NAME -f|--format json     print it as a declaration
   receptacle learn [SECTION]                       this guide, or one section of it
 
-declare, replace, query and render each take one JSON argument, or one complete JSON
-value on stdin when the argument is absent or is '-'. Nothing is read from an
+declare, replace, query, find and render each take one JSON argument, or one complete
+JSON value on stdin when the argument is absent or is '-'. Nothing is read from an
 interactive terminal: with no argument and a terminal attached you get usage
 instead. Trailing input after the JSON value is refused, and so is a duplicate
 key inside one object. An integer that does not fit in 64 bits is refused too,
 here and in the short form, so write a longer one as a string, and compare with
 that string after -j. append reads its text the same way, as plain text and not
 JSON. q and r take the same JSON after -j, '-' included, in place of their
-words. q or r with no words answers every entity, capped at 100, rather than
-waiting or refusing. learn takes a section's heading or its first words, as in
-receptacle learn exit-codes. Help, version, learn, conventions and mint need no
-store; the others, q and r included, do.
+words, and f takes find's. q or r with no words answers every entity, capped at
+100, rather than waiting or refusing. learn takes a section's heading or its first
+words, as in receptacle learn exit-codes. Help, version, learn, conventions and
+mint need no store; the others, q and r included, do.
 
 Exit codes
   0  success, including reported missing ids and a truncated result
@@ -210,10 +213,12 @@ Short form
   a filter, and --word is structure. The tokens need no flags, and nothing the
   grammar invents needs a shell quote.
   receptacle r takes the same line, with render's display flags, and prints it as
-  receptacle render does. receptacle query and receptacle render are the machine verbs and are
-  unchanged; they take JSON as an argument and no -j.
+  receptacle render does. receptacle query, receptacle find and
+  receptacle render are the machine verbs; they take JSON as an argument and no -j.
+  receptacle f takes the line too, but there a bare word is a word to search for
+  and not a root; Searching says the rest.
   A token is classified by its spelling, never by looking at the store:
-    session                a root id, answered in the order written
+    session                a root id; without a search, answered as written
     status=open            the field equals the value
     status!=open           the field differs from the value
     title~graph            the field contains the value
@@ -227,7 +232,7 @@ Short form
     --select F[,F]         the fields to return
     --ids                  return identity only, the recipe's projection
     --order F[:asc|:desc][,F...]  order the result; the direction defaults to asc
-    --limit N              the result cap, default 100; there is no unlimited spelling
+    --limit N              the result cap, default 100, or 10 on f; never unlimited
     --edges                carry the induced edge set without walking anything
     --has F[,F]            the field exists, the shell-safe $exists true
     --missing F[,F]        the field does not exist, the shell-safe $exists false
@@ -265,7 +270,7 @@ Short form
   groups, $not, $some, any range bound but --since's, a field name or a value
   holding =, ~ or a comma, and a string that looks like a number are all for -j,
   or receptacle query. priority>=3 and priority<=3 are refused, naming $gte and
-  $lte; priority>3 is read as a root id. receptacle query takes the full
+  $lte; priority>3 is read as a bare word. receptacle query takes the full
   specification and is the complete surface. receptacle q adds a short spelling of
   the hot paths and does not replace it.
   These are the five queries the short form exists for, each shorter than the
@@ -282,8 +287,9 @@ Querying
   reported plainly rather than with a guessed release. Each key addresses a
   stored field by name: identity is addressed as \"rec_id\" in where, keep,
   select and order, and \"id\" addresses ordinary data like any other field.
-  from:      a root rec_id, or an array of them. Absent selects every entity in
-             rec_id order; [] selects nothing.
+  from:      a root rec_id, or an array of them. Absent selects every entity, in
+             rec_id order unless order or search says otherwise; [] selects
+             nothing.
   where:     a predicate object, described below. Absent means true.
   follow:    \"*\" or an array of field names: the outgoing traversal.
   backlinks: \"*\" or an array of field names: the incoming traversal.
@@ -291,24 +297,27 @@ Querying
   keep:      a predicate object like where's, applied to what the walk reached.
              Absent means true.
   search:    a string of words; only entities holding any of them are returned.
-             Words are looked for in ids and in string values, but not in field
-             names, numbers, references or an entity's recorded times. Case is
-             ignored. A word matches words of the same stem; one of three or more
-             characters also matches words that begin with it. Best matches come
-             first unless order is given, and limit keeps the best. Beside a walk
-             it filters what was reached, roots included. A word no entity holds
-             answers empty at exit 0, but empty with truncated true is not proof
-             of absence.
+             The string is split at anything that is not a letter or digit, so
+             c-merge is the words c and merge; order and repetition change
+             nothing. Words are looked for in ids and in string values, but not in
+             field names, numbers, references or an entity's recorded times. Case
+             is ignored. A word matches words of the same English stem; one of
+             three or more characters also matches words that begin with it. Best
+             matches come first unless order is given, and limit keeps the best.
+             Beside a walk it filters what was reached, roots included, and the
+             walk still passes through what it drops. A word no entity holds
+             answers empty at exit 0.
   select:    the fields to return. Absent returns every field but rec_created and
-             rec_updated. \"rec_id\" is always returned, whatever select names.
+             rec_updated; find returns type and title. \"rec_id\" is always returned,
+             whatever select names.
   order:     [{\"field\": NAME, \"direction\": \"asc\" | \"desc\"}]. Missing values sort
              last regardless of direction, and ties break by rec_id. Absent
-             keeps discovery order.
-  limit:     a positive integer cap on the result, default 100.
+             keeps discovery order, or with search puts the best match first.
+  limit:     a positive integer cap on the result, default 100; find's is 10.
   budget:    a positive integer cap on entity expansions, default 10000.
-  edges:     true supplies a traversal that follows nothing, so the reply carries
-             \"traversal\" and its induced edge set without walking anything.
-             false or absent asks for nothing.
+  edges:     true supplies a traversal that follows nothing, so query's reply
+             carries \"traversal\" and its induced edge set without walking
+             anything. false or absent asks for nothing.
   The whole request is validated before the store is opened, locked or created:
   an unknown key, an unknown operator, a malformed predicate, a fractional,
   negative or oversized depth, a zero limit or budget, and a search holding no
@@ -383,7 +392,7 @@ Traversal
   otherwise need a precedence rule nobody wrote. Labels are top-level field names
   only: a reference embedded deeper is reached by naming the top-level field that
   holds it, and there is no nested path syntax.
-  With no order, a walk answers in discovery order: the roots as given, then
+  With no order and no search, a walk answers in discovery order: the roots, then
   what each hop found. follow finds an entity's targets field by field, in the
   order the request names the fields, or in lexical order under \"*\", and
   within a field in the order its list stores them. backlinks finds the sources
@@ -399,12 +408,14 @@ Traversal
   budget does not bound everything, and the difference matters. It does not bound
   the store scan each incoming expansion performs to find its backlinks, and it
   does not bound the root scan: an absent from, or a where over every root, reads
-  the whole store once before the walk starts, whatever budget says. Those are
+  the whole store once before the walk starts, whatever budget says. A search
+  reads the whole store too: budget bounds only the walk. Those are
   whole-store costs, and no number in this specification makes them bounded.
   query and get answer {\"objects\": [...], \"missing\": [], \"dangling\": [],
   \"truncated\": false, \"truncation_reasons\": []}. get takes the ids you name, in
   your order, with no limit: it never traverses and never truncates.
-  A request that supplies follow or backlinks adds one member, \"traversal\".
+  A request that supplies follow or backlinks adds one member to query's reply,
+  \"traversal\".
     \"depths\": one integer per returned object, its discovery depth; roots are 0.
     \"edges\": the references among the returned objects, oriented as stored,
       deduped, in result order. An edge in a field the traversal did not name is
@@ -413,8 +424,8 @@ Traversal
       discovery order, not cut by the limit.
   depths and edges describe the result; frontier and dangling describe the walk.
   When depth stops the walk, frontier is the deepest entities it reached, and
-  objects normally carries them too. limit and keep cut objects and never
-  frontier, so frontier may then name identities that objects does not carry.
+  objects normally carries them too. limit, keep and search cut objects and
+  never frontier, so frontier may then name identities that objects does not carry.
   keep narrows the result and never the walk's account, so an answer keep emptied
   can still carry traversal_budget: the walk stopped early, and what it did not
   reach was never tested.
@@ -481,6 +492,32 @@ Filtering what a walk reached
   first envelope and carry its reason into your own answer, human or program.
   That is also why the specification carries no completeness key: completeness
   is not a thing the second call can be told.
+
+Searching
+  receptacle find takes a query specification that holds a search, and receptacle f
+  takes the short form's line. Both answer in JSON with hits, best first unless
+  order is given. What a word matches is said under search: in Querying.
+  The reply has four members: \"hits\", \"missing\", \"truncated\" and
+  \"truncation_reasons\". A hit holds \"entity\", the object query would return for
+  the same select, and \"snippet\", text around a match, with … where text was cut;
+  it is \"\" when only the id matched. The other three mean what they do in query's
+  reply. There is no \"dangling\" and no \"traversal\" member.
+  By default find and f return at most 10 hits, each with the fields type and
+  title. A limit or select you give replaces that default, and \"rec_id\" is always
+  returned.
+  In f a bare word is a search word; in q and r it is a root id. f takes one root,
+  as --from=ID, once; several go in from, after -j. The bare words in order, then
+  the words of --search, make one search. f -j JSON is find JSON.
+  find needs search: without a word to search for, find and f are refused with
+  exit 2.
+  Empty hits beside \"truncated\" true is unknown, not absence. Run the same search
+  through query, whose \"traversal\" says where the walk stopped, or give a larger
+  budget.
+  The store's files are not a query surface: a file's name is not always the id, and
+  a text search of the files has no ranking and no stems.
+  A search with a filter, in both spellings:
+    receptacle f drop sentinel type=finding
+    receptacle find '{\"search\":\"drop sentinel\",\"where\":{\"type\":\"finding\"}}'
 
 Finding what changed
   receptacle records two times on an entity: rec_created, when it was created,
@@ -661,6 +698,13 @@ pub const EXAMPLE_NEWEST_Q: &str = "--order rec_updated:desc --select title,rec_
 /// [`EXAMPLE_NEWEST_Q`] as JSON.
 pub const EXAMPLE_NEWEST: &str =
     r#"{"order":[{"field":"rec_updated","direction":"desc"}],"select":["title","rec_updated"]}"#;
+
+/// A search with a filter: the words `receptacle f` takes, where a bare word is a
+/// word to search for.
+pub const EXAMPLE_SEARCH_F: &str = "drop sentinel type=finding";
+
+/// The JSON [`EXAMPLE_SEARCH_F`] compiles to, which `receptacle find` takes.
+pub const EXAMPLE_SEARCH: &str = r#"{"search":"drop sentinel","where":{"type":"finding"}}"#;
 
 /// The section whose heading starts with the words of `name`, heading included.
 ///
@@ -976,6 +1020,7 @@ mod tests {
                 "Querying",
                 "Traversal",
                 "Filtering what a walk reached",
+                "Searching",
                 "Finding what changed",
                 "Reading only what you need",
                 "Labels and rendering",
@@ -1062,7 +1107,7 @@ mod tests {
 
         for claim in [
             "When depth stops the walk, frontier is the deepest entities it reached, and objects normally carries them too.",
-            "limit and keep cut objects and never frontier, so frontier may then name identities that objects does not carry.",
+            "limit, keep and search cut objects and never frontier, so frontier may then name identities that objects does not carry.",
         ] {
             assert!(section.contains(claim), "Traversal omits: {claim}");
         }
@@ -1132,6 +1177,22 @@ mod tests {
         }
     }
 
+    /// EX-6 of SL-015 PHASE-04: what a caller of `find` or `f` would otherwise
+    /// get wrong.
+    #[test]
+    fn searching_says_what_empty_hits_mean() {
+        let section = flattened_section("\nSearching\n", "\nFinding what changed\n");
+
+        for claim in [
+            "In f a bare word is a search word; in q and r it is a root id.",
+            "Empty hits beside \"truncated\" true is unknown, not absence.",
+            "Run the same search through query, whose \"traversal\" says where the walk stopped, or give a larger budget.",
+            "The store's files are not a query surface: a file's name is not always the id, and a text search of the files has no ranking and no stems.",
+        ] {
+            assert!(section.contains(claim), "Searching omits: {claim}");
+        }
+    }
+
     #[test]
     fn the_guide_states_the_limits_of_finding_what_changed() {
         let section =
@@ -1189,6 +1250,8 @@ mod tests {
             format!("receptacle q {EXAMPLE_SINCE_TIME_Q}"),
             EXAMPLE_NEWEST.to_owned(),
             format!("receptacle q {EXAMPLE_NEWEST_Q}"),
+            EXAMPLE_SEARCH.to_owned(),
+            format!("receptacle f {EXAMPLE_SEARCH_F}"),
         ] {
             assert!(
                 guide().contains(&example),
@@ -1290,6 +1353,7 @@ mod tests {
             ("r", "render", EXAMPLE_RENDER_R, EXAMPLE_RENDER),
             ("q", "query", EXAMPLE_SINCE_Q, EXAMPLE_SINCE),
             ("q", "query", EXAMPLE_NEWEST_Q, EXAMPLE_NEWEST),
+            ("f", "find", EXAMPLE_SEARCH_F, EXAMPLE_SEARCH),
         ] {
             let twin = format!("receptacle {verb} {short}");
             let below = format!("receptacle {twin_verb} '{json}'");

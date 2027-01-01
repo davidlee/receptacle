@@ -24,7 +24,8 @@ use serde_json::{Value, json};
 use receptacle::learn::{
     EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP,
     EXAMPLE_KEEP_Q, EXAMPLE_NEWEST, EXAMPLE_NEWEST_Q, EXAMPLE_RENDER, EXAMPLE_RENDER_R,
-    EXAMPLE_SINCE, EXAMPLE_SINCE_Q, EXAMPLE_SINCE_TIME_Q, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
+    EXAMPLE_SEARCH, EXAMPLE_SEARCH_F, EXAMPLE_SINCE, EXAMPLE_SINCE_Q, EXAMPLE_SINCE_TIME_Q,
+    EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
 };
 
 mod common;
@@ -144,24 +145,30 @@ impl Declared {
 
 /// The bytes `receptacle query` prints for `request`; a refusal is a test failure.
 fn query_printed(scratch: &Scratch, request: &Value) -> String {
-    let argument = request.to_string();
-    let ran = receptacle(scratch, &["query", &argument]);
-    assert_eq!(ran.code, 0, "query {argument}: {}", ran.stderr);
-
-    ran.stdout
+    printed_by(scratch, &["query", &request.to_string()])
 }
 
 /// The bytes `receptacle q` prints for `line`; a refusal is a test failure.
+fn q_printed(scratch: &Scratch, line: &str) -> String {
+    words_printed(scratch, "q", line)
+}
+
+/// The bytes the short-form `verb` prints for `line`.
 ///
 /// The translation is the whole of the short form's front end: the line the
 /// guide prints splits on whitespace into the token list the verb takes, so what
 /// this runs is what a reader types.
-fn q_printed(scratch: &Scratch, line: &str) -> String {
-    let mut arguments = vec!["q"];
+fn words_printed(scratch: &Scratch, verb: &str, line: &str) -> String {
+    let mut arguments = vec![verb];
     arguments.extend(line.split_whitespace());
 
-    let ran = receptacle(scratch, &arguments);
-    assert_eq!(ran.code, 0, "q {line}: {}", ran.stderr);
+    printed_by(scratch, &arguments)
+}
+
+/// The bytes one successful command prints.
+fn printed_by(scratch: &Scratch, arguments: &[&str]) -> String {
+    let ran = receptacle(scratch, arguments);
+    assert_eq!(ran.code, 0, "{arguments:?}: {}", ran.stderr);
 
     ran.stdout
 }
@@ -1069,6 +1076,32 @@ fn since_a_full_time_includes_that_second() {
     let words = q_printed(&timed_store(), EXAMPLE_SINCE_TIME_Q);
 
     assert_eq!(ids_of(&parsed(&words)), ["c", "d", "e"]);
+}
+
+/// DEC-040: the search the guide prints finds the finding it names, the same
+/// bytes in both spellings.
+#[test]
+fn the_search_recipe_runs_in_both_spellings() {
+    let declared = Declared::new();
+
+    let words = words_printed(&declared.scratch, "f", EXAMPLE_SEARCH_F);
+    assert_eq!(
+        words,
+        printed_by(&declared.scratch, &["find", EXAMPLE_SEARCH]),
+        "`receptacle f {EXAMPLE_SEARCH_F}` and its JSON twin print the same bytes"
+    );
+
+    let reply = parsed(&words);
+    let hits = reply["hits"].as_array().expect("a reply carries hits");
+    assert_eq!(hits[0]["entity"]["rec_id"], "finding-receptacle-08");
+    assert_ne!(hits[0]["snippet"], json!(""), "{reply}");
+
+    let filter = &example(EXAMPLE_SEARCH)["where"];
+    assert!(
+        hits.iter()
+            .all(|hit| hit["entity"]["type"] == filter["type"]),
+        "every hit passes the recipe's filter: {reply}"
+    );
 }
 
 /// The figures were counted from the array by a script that shares no code with

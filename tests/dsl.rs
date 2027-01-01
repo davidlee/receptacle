@@ -10,7 +10,7 @@
 //! Nothing here opens a store: `compile` is a pure function of the line it is
 //! handed, and a case that needed a directory would be testing the verb.
 
-use receptacle::dsl::{self, Flags, Line};
+use receptacle::dsl::{self, BareWord, Flags, Line};
 use receptacle::error::Reject;
 use receptacle::learn::{
     EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP, EXAMPLE_KEEP_Q,
@@ -79,6 +79,7 @@ fn compiled(printed: &str) -> Result<Value, Reject> {
 
     dsl::compile(&Line {
         tokens: &tokens,
+        bare: BareWord::Root,
         flags,
     })
 }
@@ -262,6 +263,7 @@ fn an_equals_that_spells_a_range_is_refused_naming_its_operator() {
     let range = |token: &str| {
         let refusal = dsl::compile(&Line {
             tokens: &[token.to_owned()],
+            bare: BareWord::Root,
             flags: Flags::default(),
         })
         .expect_err(token);
@@ -299,6 +301,7 @@ fn a_value_with_outer_whitespace_is_text() {
 
         dsl::compile(&Line {
             tokens: &tokens,
+            bare: BareWord::Root,
             flags,
         })
         .expect("the line compiles")
@@ -375,6 +378,7 @@ fn search_sets_the_key_it_names() {
     let searched = |words: &str| {
         dsl::compile(&Line {
             tokens: &[],
+            bare: BareWord::Root,
             flags: Flags {
                 search: Some(words.to_owned()),
                 ..Flags::default()
@@ -387,6 +391,7 @@ fn search_sets_the_key_it_names() {
     // A defect `compile` finds is reported before the specification sees the words.
     let refusal = dsl::compile(&Line {
         tokens: &[],
+        bare: BareWord::Root,
         flags: Flags {
             from: Some(String::new()),
             search: Some(String::new()),
@@ -1004,5 +1009,55 @@ fn numeric_flags_are_read_by_the_same_value_rule_as_a_token() {
     assert_eq!(
         refused("--limit all").to_string(),
         "the limit is a positive number and has no unlimited spelling; to read everything, give at least the number of entities, which receptacle census prints"
+    );
+}
+
+// `f`'s one difference (DEC-034): a word with no operator is searched for, so only
+// `--from` names a root. The words are built by hand, because `argv` cannot carry
+// a quoted `--search "a b"`.
+#[test]
+fn a_bare_word_of_f_is_a_search_word() {
+    let object = |bare, tokens: &[&str], flags: Flags| {
+        let tokens: Vec<String> = tokens.iter().map(|word| (*word).to_owned()).collect();
+
+        dsl::compile(&Line {
+            tokens: &tokens,
+            bare,
+            flags,
+        })
+        .expect("the line compiles")
+    };
+    let search = |words: &str| Flags {
+        search: Some(words.to_owned()),
+        ..Flags::default()
+    };
+
+    let spelled = json!({"search": "a b", "where": {"x": {"$eq": 1}}});
+    assert_eq!(
+        object(BareWord::Search, &["a", "x=1", "b"], Flags::default()),
+        spelled
+    );
+    assert_eq!(object(BareWord::Root, &["x=1"], search("a b")), spelled);
+
+    assert_eq!(
+        object(BareWord::Search, &["b", "c"], search("a")),
+        json!({"search": "b c a"}),
+        "the bare words come first, in the order written"
+    );
+    assert_eq!(
+        object(
+            BareWord::Search,
+            &["a"],
+            Flags {
+                from: Some("r".to_owned()),
+                ..Flags::default()
+            }
+        ),
+        json!({"from": ["r"], "search": "a"})
+    );
+    assert_eq!(
+        object(BareWord::Search, &["x=1"], Flags::default()),
+        json!({"where": {"x": {"$eq": 1}}}),
+        "no word, no `search`"
     );
 }

@@ -22,7 +22,7 @@ use crate::append::{self, Addition};
 use crate::census;
 use crate::conventions;
 use crate::declare::{self, Batch};
-use crate::dsl::{self, Flags, Line};
+use crate::dsl::{self, BareWord, Flags, Line};
 use crate::entity::{Entities, Form, require_entity};
 use crate::error::{Error, Reject};
 use crate::id::{HYPHEN_FREE, Id, IdSource, Occupied};
@@ -82,6 +82,8 @@ pub enum Request {
     Query(Query),
     /// Render a selection as Markdown.
     Render(Render),
+    /// Search, and answer with hits.
+    Find(Find),
     /// Fetch entities by id.
     Get(Get),
     /// Print one field of one entity.
@@ -105,6 +107,7 @@ impl Request {
             Request::Replace(command) => store.run(&mut Stamped::new(command, now)),
             Request::Query(command) => store.run(&mut ReadOnly(command)),
             Request::Render(command) => store.run(&mut ReadOnly(command)),
+            Request::Find(command) => store.run(&mut ReadOnly(command)),
             Request::Get(command) => store.run(&mut ReadOnly(command)),
             Request::GetField(command) => store.run(&mut ReadOnly(command)),
             Request::Census(command) => store.run(&mut ReadOnly(command)),
@@ -300,6 +303,42 @@ impl Reader for Render {
     }
 }
 
+/// `find`'s default result cap.
+const FIND_LIMIT: u64 = 10;
+
+/// `find`'s default projection.
+const FIND_SELECT: [&str; 2] = ["type", "title"];
+
+/// `find` and `f`: the same selection, answered as hits.
+pub struct Find {
+    /// The specification: it holds a `search`, and `find`'s defaults are applied.
+    spec: Spec,
+}
+
+impl Find {
+    /// The one way to a `find`, so that `f` cannot differ from it: refuses a
+    /// specification without `search`, and fills in what was not given.
+    fn new(mut spec: Spec) -> Result<Self, Reject> {
+        if spec.search.is_none() {
+            return Err(Reject::MissingSearch);
+        }
+
+        spec.limit = spec.limit.or(FIND_LIMIT);
+        spec.select
+            .get_or_insert_with(|| FIND_SELECT.map(str::to_owned).to_vec());
+
+        Ok(Self { spec })
+    }
+}
+
+impl Reader for Find {
+    fn answer(&self, entities: &Entities) -> Result<String, Reject> {
+        let selection = select::select(entities, &self.spec)?;
+
+        Ok(serialise(&select::hits(&selection)))
+    }
+}
+
 /// `get`: selection with explicit roots, no projection and no cap (DEC-001).
 pub struct Get {
     /// The requested ids, in the order given.
@@ -389,7 +428,7 @@ struct Cli {
     command: Option<Sub>,
 }
 
-// The selection line q and r share: tokens, q's flags, and `-j` (DEC-043, DEC-044).
+// The selection line q, r and f share: tokens, q's flags, and `-j` (DEC-043, DEC-044).
 #[derive(Debug, clap::Args)]
 pub struct SelectionArgs {
     // The positional carries no attribute, on purpose: `trailing_var_arg` and
@@ -502,6 +541,16 @@ enum Sub {
     },
     /// Query with a line of words: `field=value` filters, bare words are roots.
     Q {
+        #[command(flatten)]
+        selection: SelectionArgs,
+    },
+    /// Search with one JSON query specification: hits, each with a snippet.
+    Find {
+        /// One specification object with a `search`; `-` reads stdin.
+        json: Option<String>,
+    },
+    /// Search with a line of words: bare words are searched for, `--from` is a root.
+    F {
         #[command(flatten)]
         selection: SelectionArgs,
     },
@@ -634,8 +683,18 @@ fn invocation(
             })))
         }
         Sub::Q { selection } => Ok(Invocation::Request(Request::Query(Query {
-            spec: selection.specification(stdin_is_terminal, stdin)?,
+            spec: selection.specification(BareWord::Root, stdin_is_terminal, stdin)?,
         }))),
+        Sub::Find { json } => {
+            let input = operand(json.as_deref(), stdin_is_terminal, stdin)?;
+
+            Ok(Invocation::Request(Request::Find(Find::new(spec::parse(
+                &input,
+            )?)?)))
+        }
+        Sub::F { selection } => Ok(Invocation::Request(Request::Find(Find::new(
+            selection.specification(BareWord::Search, stdin_is_terminal, stdin)?,
+        )?))),
         Sub::Render { json, display } => {
             // The flags are validated before the operand is read, so a refusal
             // never waits on stdin (DEC-008).
@@ -654,7 +713,7 @@ fn invocation(
             let format = display.format()?;
 
             Ok(Invocation::Request(Request::Render(Render {
-                spec: selection.specification(stdin_is_terminal, stdin)?,
+                spec: selection.specification(BareWord::Root, stdin_is_terminal, stdin)?,
                 format,
             })))
         }
@@ -681,10 +740,15 @@ fn invocation(
 
 impl SelectionArgs {
     /// The line compiled and parsed, or `-j`'s specification: the short form's
-    /// contribution to step 1, on `q` and `r` alike. `-j` is the whole
+    /// contribution to step 1, on `q`, `r` and `f` alike. `-j` is the whole
     /// specification, so anything beside it is refused before an operand is read
     /// (DEC-044).
-    fn specification(self, stdin_is_terminal: bool, stdin: &mut dyn Read) -> Result<Spec, Error> {
+    fn specification(
+        self,
+        bare: BareWord,
+        stdin_is_terminal: bool,
+        stdin: &mut dyn Read,
+    ) -> Result<Spec, Error> {
         let value = match self.json {
             Some(_) if !self.tokens.is_empty() || self.flags != Flags::default() => {
                 return Err(Reject::JsonBesideSelection.into());
@@ -692,6 +756,7 @@ impl SelectionArgs {
             Some(json) => operand(Some(&json), stdin_is_terminal, stdin)?,
             None => dsl::compile(&Line {
                 tokens: &self.tokens,
+                bare,
                 flags: self.flags,
             })?,
         };
@@ -997,11 +1062,51 @@ mod tests {
 
         // EX-6: the verb list names `r`, on a line of its own. `text.contains("r")`
         // would be satisfied by almost every word in the help, so the assertion is
-        // that some line *starts* with it.
-        assert!(
-            text.lines()
-                .any(|line| line.split_whitespace().next() == Some("r")),
-            "the verb list names r on a line of its own: {text}"
+        // that some line *starts* with it. `f` and `find` are held to the same.
+        for verb in ["r", "find", "f"] {
+            assert!(
+                text.lines()
+                    .any(|line| line.split_whitespace().next() == Some(verb)),
+                "the verb list names {verb} on a line of its own: {text}"
+            );
+        }
+    }
+
+    /// The specification a `find` or `f` line selects with, defaults applied.
+    fn find_spec(invocation: Result<Invocation, Error>) -> Spec {
+        let Request::Find(command) = request(invocation.expect("the line is valid")) else {
+            panic!("the fixture is a search");
+        };
+
+        command.spec
+    }
+
+    #[test]
+    fn f_with_json_is_find() {
+        let specification = r#"{"search":"a","from":"r","limit":3}"#;
+        let found = find_spec(parse_of(&["find", specification]));
+
+        assert_eq!(find_spec(parse_of(&["f", "-j", specification])), found);
+        assert_eq!(
+            find_spec(parse_of(&["f", "a", "--from", "r", "--limit", "3"])),
+            found
+        );
+        assert_eq!(
+            find_spec(parse_with(&["f", "-j", "-"], specification, true)),
+            found
+        );
+    }
+
+    #[test]
+    fn find_reads_stdin_as_query_does() {
+        let piped = r#"{"search":"a"}"#;
+        let operand = find_spec(parse_of(&["find", piped]));
+
+        assert_eq!(find_spec(parse_with(&["find", "-"], piped, true)), operand);
+        assert_eq!(find_spec(parse_with(&["find"], piped, false)), operand);
+        assert_eq!(
+            rejection(parse_with(&["find"], piped, true)),
+            Reject::MissingInput
         );
     }
 

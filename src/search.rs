@@ -336,7 +336,6 @@ fn best_string<'a>(entity: &'a Value, query: &Query) -> Option<Excerpt<'a>> {
 }
 
 /// The text to show beside a match. Empty when only the entity's id matched.
-#[cfg_attr(not(test), expect(dead_code, reason = "no printer shows snippets yet"))]
 pub(crate) fn snippet(entity: &Value, query: &Query) -> String {
     best_string(entity, query).map_or_else(String::new, |excerpt| excerpt.window())
 }

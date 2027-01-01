@@ -1,5 +1,5 @@
 //! `search`: which of a selection's entities hold the words asked for, and in what
-//! order the four verbs that take a specification answer with them.
+//! order the verbs that take a specification answer with them.
 //!
 //! What matches and how it scores is pinned beside the module, in `src/search.rs`.
 //! This file pins where the step sits: after `where`, the walk and `keep`, before

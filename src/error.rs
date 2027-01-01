@@ -234,6 +234,8 @@ pub enum Reject {
     /// `-j` beside a token or a selection flag: `-j` carries the whole
     /// specification (DEC-044).
     JsonBesideSelection,
+    /// A `find` or `f` specification has no `search`, so there is nothing to find.
+    MissingSearch,
     /// One JSON object in the input gives the same key twice, which would lose
     /// the earlier assignment. Refused as the key is read, before a `Value`
     /// exists (DEC-001 rule 1).
@@ -612,6 +614,10 @@ impl fmt::Display for Reject {
                 formatter,
                 "-j takes the whole specification; drop the tokens and selection flags beside it"
             ),
+            Reject::MissingSearch => write!(
+                formatter,
+                "find needs search: give f a word to search for, or find a \"search\" key"
+            ),
             Reject::DuplicateKey { key } => write!(
                 formatter,
                 "duplicate JSON key: {key}, and one object cannot give a key twice"
@@ -869,7 +875,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 41] = [
+        let cases: [(Error, u8); 42] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -1093,6 +1099,7 @@ mod tests {
             (Reject::UnreachableLimit.into(), INVALID_INPUT),
             (Reject::ConflictingSelection.into(), INVALID_INPUT),
             (Reject::JsonBesideSelection.into(), INVALID_INPUT),
+            (Reject::MissingSearch.into(), INVALID_INPUT),
             (sample_store_failure().into(), STORE_FAILURE),
             (sample_artefact_not_loaded().into(), STORE_FAILURE),
         ];
@@ -1358,6 +1365,18 @@ mod tests {
         assert_eq!(
             refusal.to_string(),
             "a word beginning with { is not read as a token: a JSON specification goes after -j, and an id after --from="
+        );
+    }
+
+    // Asserted whole (DEC-030): `find` and `f` reach it, so it names the repair in
+    // the spelling of each.
+    #[test]
+    fn find_without_search_names_the_repair() {
+        let refusal = Reject::MissingSearch;
+
+        assert_eq!(
+            refusal.to_string(),
+            "find needs search: give f a word to search for, or find a \"search\" key"
         );
     }
 

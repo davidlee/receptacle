@@ -317,17 +317,57 @@ fn project_one(selection: &Selection<'_>, id: &Id) -> Value {
     Value::Object(object)
 }
 
+/// The reply of `find`: the selection's entities, projected as [`project`] does,
+/// each beside a snippet of its stored text, which is beside the entity so that no
+/// stored field can collide with it. A walk's `dangling` and `traversal` are
+/// `query`'s to report; that it was cut short is reported here too, so that no
+/// hits is not read as absence.
+///
+/// # Panics
+///
+/// If the selection was not searched.
+pub(crate) fn hits(selection: &Selection<'_>) -> Value {
+    let query = selection
+        .search
+        .expect("`find` refuses a specification without `search`");
+    let hits = selection
+        .ids
+        .iter()
+        .map(|id| {
+            let mut hit = json!({
+                "snippet": search::snippet(stored_entity(selection.store, id), query),
+            });
+            hit["entity"] = project_one(selection, id);
+
+            hit
+        })
+        .collect();
+
+    let mut reply = json!({
+        "missing": selection.missing,
+        "truncated": selection.truncated,
+        "truncation_reasons": reasons(selection),
+    });
+    reply["hits"] = Value::Array(hits);
+
+    reply
+}
+
+/// The `truncation_reasons` member's strings.
+fn reasons(selection: &Selection<'_>) -> Vec<&'static str> {
+    selection
+        .reasons
+        .iter()
+        .map(|reason| reason.as_str())
+        .collect()
+}
+
 /// The query/get response envelope: the projected objects plus every diagnostic,
 /// present even when empty or false.
 ///
 /// The five 0.1 members are always there; `traversal` is the one conditional
 /// member, present exactly when the selection came from a walk (§8.1).
 pub fn envelope(selection: &Selection<'_>) -> Value {
-    let reasons: Vec<&str> = selection
-        .reasons
-        .iter()
-        .map(|reason| reason.as_str())
-        .collect();
     // Empty without a walk, so the member is always there.
     let dangling = selection
         .walk
@@ -338,7 +378,7 @@ pub fn envelope(selection: &Selection<'_>) -> Value {
         "missing": selection.missing,
         "dangling": dangling,
         "truncated": selection.truncated,
-        "truncation_reasons": reasons,
+        "truncation_reasons": reasons(selection),
     });
 
     // Inside `json!` every returned entity would be copied a second time.

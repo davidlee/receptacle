@@ -413,6 +413,26 @@ first two were run by the worker and again by the orchestrator.
 `tests/search.rs` was written after the key and the step, which the unit tests had driven. It
 was seen red by making the key unknown again: all ten tests failed.
 
+### PHASE-04, mutation probes and VA-1
+
+One edit each by the orchestrator, then the file restored; its sha256 matched every time.
+
+| mutation | test that turned red |
+| --- | --- |
+| `find` keeps the specification's default limit | `the_defaults_give_way` |
+| `find`'s 10 overrides a given limit | `the_defaults_give_way` |
+| the snippet is cut from the projected entity | `a_stored_snippet_field_is_the_entitys_own` |
+| no refusal without `search` | `find_and_f_need_search` |
+| `--search`'s words before the bare ones | `a_bare_word_of_f_is_a_search_word` |
+
+`the_search_recipe_runs_in_both_spellings` was never red: the verbs existed before it.
+
+VA-1's first reading, by a fresh read-only agent, failed the documents. Sentences older than
+`find` had become false beside a search ("with no order, a walk answers in discovery order",
+"a request that supplies follow adds `traversal`"), and both documents lacked how the string
+is split, that `frontier` is not cut by search, and that a search reads the whole store.
+All were corrected; the orchestrator read the corrected text against the findings.
+
 ## Autonomy log
 
 - PHASE-01 · VA-1 · 15 disputed row/target pairs settled by one rule, "answers the whole need by itself": 14 removed, `vocab` kept in row 13; no need or pattern changed · the checker's verdict was "partly" or "no" on each, confirmed by reading the store · sub-orchestrator
@@ -422,3 +442,6 @@ was seen red by making the key unknown again: all ten tests failed.
 - PHASE-02 · EX-5 · one function, `search::rank`, both filters and sorts · PHASE-03 runs `order::sort_ids` after it, which does nothing without keys and otherwise replaces the order totally, so no separate filter is needed · sub-orchestrator
 - PHASE-03 · EX-1 · `search::Query` is `pub` inside its `pub(crate)` module, as `Predicate` is · `Spec` and `Selection` are public and hold it in public fields; nothing outside the crate can name it · sub-orchestrator
 - PHASE-03 · EX-7 · the guide's `search` entry already says that an empty answer with `truncated` true is not proof of absence · the key is usable from this phase; PHASE-04 pins its own sentence and may move this one · sub-orchestrator
+- PHASE-04 · EX-6 · the sentence on an empty answer with `truncated` true moved from the `search` entry to 'Searching', in the guide and docs/cli.md · one copy, where the next step is given · sub-orchestrator
+- PHASE-04 · EX-6 · sentences outside 'Searching' that search made false or incomplete were corrected too, and the pin in `traversal_says_when_frontier_and_objects_differ` widened to name search · EX-7 asks the documents to agree, and the `query` half of these dates from PHASE-03 · sub-orchestrator
+- PHASE-04 · EX-7 · README.md states the defaults, the bare word and "unknown, not absence", and links to docs/cli.md 'Searching' for the rest · it is an introduction; what it says agrees with the guide · sub-orchestrator

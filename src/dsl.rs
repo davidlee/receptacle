@@ -1,5 +1,6 @@
 //! The short form's compiler: one argument line of words, and the specification
-//! object it denotes. The human verbs `q` and `r` share it.
+//! object it denotes. The human verbs `q`, `r` and `f` share it; they differ in
+//! what a [`BareWord`] is.
 //!
 //! This is a front-end, not a second engine. It emits the object [`crate::spec`]
 //! already reads and lets that read it, so "the short form adds no semantics" is
@@ -24,11 +25,22 @@ use crate::error::Reject;
 use crate::input::refuse_long_integer;
 use crate::timestamp::parse_cutoff;
 
-/// One `receptacle q` argument line, already lexed by the shell and cut into flags by
+/// What a bare word, one with no operator, is on the caller's verb.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BareWord {
+    /// A root id: `q` and `r`.
+    Root,
+    /// A word to search for: `f`.
+    Search,
+}
+
+/// One `q`, `r` or `f` argument line, already lexed by the shell and cut into flags by
 /// clap.
 pub struct Line<'a> {
     /// The bare positional words, in source order.
     pub tokens: &'a [String],
+    /// What the verb makes of a word with no operator.
+    pub bare: BareWord,
     /// The flags, as clap handed them over.
     pub flags: Flags,
 }
@@ -100,6 +112,7 @@ pub struct Flags {
 /// [`crate::spec::parse`] already keeps.
 pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
     let mut roots: Vec<Value> = Vec::new();
+    let mut words: Vec<&str> = Vec::new();
     let mut filter = Filter::default();
     let mut spec = Map::new();
     let flags = &line.flags;
@@ -116,7 +129,10 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         }
 
         match spelled_operators(token).as_slice() {
-            [] => roots.push(Value::String(token.clone())),
+            [] => match line.bare {
+                BareWord::Root => roots.push(Value::String(token.clone())),
+                BareWord::Search => words.push(token),
+            },
             [one] => {
                 let (at, spelling, key) = *one;
                 let field = &token[..at];
@@ -254,10 +270,13 @@ pub fn compile(line: &Line<'_>) -> Result<Value, Reject> {
         roots.push(Value::String(raw.clone()));
     }
 
-    // The words are text whatever they look like, so they skip the value rule. One with
-    // no word in it is the specification's to refuse.
-    if let Some(raw) = &flags.search {
-        spec.insert("search".to_owned(), Value::String(raw.clone()));
+    // The words are text whatever they look like, so they skip the value rule: the bare
+    // ones in order, then `--search`'s. A string with no word in it is the
+    // specification's to refuse, and so is `find`'s want of one.
+    words.extend(flags.search.as_deref());
+
+    if !words.is_empty() {
+        spec.insert("search".to_owned(), Value::String(words.join(" ")));
     }
 
     // `from` and the filter are written last because the tokens and the flags above

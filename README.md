@@ -55,6 +55,19 @@ $ receptacle render '{"from":"principles"}' # or shorter: receptacle r principle
 - three
 ```
 
+To search, give `f` some words, or give `find` the same search as JSON. By default the
+answer is up to ten hits, best first, each with a snippet. A bare word in `f` is a word
+to search for, not an id as it is in `q` and `r`.
+
+```console
+$ receptacle f two
+{"hits":[{"entity":{"rec_id":"principles","title":"principles"},"snippet":"- one\n- two\n- three"}],"missing":[],"truncated":false,"truncation_reasons":[]}
+```
+
+Empty hits beside `"truncated": true` means the answer is unknown. For the rest, see
+[Searching](https://github.com/davidlee/receptacle/blob/main/docs/cli.md#searching)
+or run `receptacle learn searching`.
+
 When a write creates or changes an entity, Receptacle records the time, in
 `rec_created` and `rec_updated`. Replies leave both out unless you select them. To list
 what changed since a date, newest first:
