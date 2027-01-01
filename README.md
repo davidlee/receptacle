@@ -5,8 +5,10 @@ and their connections as JSON, then query them or render them as Markdown.
 Any agent with access to the store can read the project history.
 
 Each working directory has its own `.receptacle/` store. Use `receptacle -C <dir>`
-to select another directory. Commit the store to share it or add it to
-`.gitignore` to keep it local.
+to select another directory. Commit the store to share it, or add it to
+`.gitignore` to keep it to yourself.
+
+There's no server - it runs on demand.
 
 ## Install
 
@@ -40,20 +42,38 @@ Short walk-throughs, each from an empty directory:
 - [Trace a finding across a codebase](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/trace-a-finding.md): findings that rest on several places in the code, and which of those places to check again.
 - [Draw a concept map](https://github.com/davidlee/receptacle/blob/main/docs/use-cases/draw-a-concept-map.md): concepts with definitions and named links, printed as a glossary or drawn with Graphviz or D2.
 
-## Take a peek
+## Conventions
+
+Receptacle is general-purpose. To encourage consistent, reusable patterns, it supports `conventions` - topical guidance served by the CLI. Conventions can be per-project or per-user.
+
+To learn how to make your own: `receptacle learn conventions`.
+
+## Hello World
 
 Each entity is a JSON object. Set `rec_id` yourself or let Receptacle generate
-an eight-character ID. By default, `render` displays the title and body as Markdown.
+an eight-character ID. Agents will probably be doing most of this.
+
 
 ```console
 $ receptacle declare '{"rec_id":"principles","title":"principles","body":"- one\n- two\n- three"}'
 {"counts":{"created":1,"unchanged":0,"updated":0},"generated":[],"missing":[],"previous":[]}
-$ receptacle render '{"from":"principles"}' # or shorter: receptacle r principles
+```
+
+By default, `render` displays the title and body as Markdown.
+
+```console
+$ receptacle render '{"from":"principles"}'
 ## principles
 
 - one
 - two
 - three
+```
+
+I'm not a big fan of actually typing JSON. This is the same thing, but shorter.
+
+``` console
+$ receptacle r principles
 ```
 
 To search, give `f` some words, or give `find` the same search as JSON. By default the
@@ -65,7 +85,7 @@ $ receptacle f two
 {"hits":[{"entity":{"rec_id":"principles","title":"principles"},"snippet":"- one\n- two\n- three"}],"missing":[],"truncated":false,"truncation_reasons":[]}
 ```
 
-Empty hits beside `"truncated": true` means the answer is unknown. For the rest, see
+Empty hits beside `"truncated": true` means nothing matched. For the rest, see
 [Searching](https://github.com/davidlee/receptacle/blob/main/docs/cli.md#searching)
 or run `receptacle learn searching`.
 
@@ -81,8 +101,9 @@ receptacle q --since 2026-12-29 --order rec_updated:desc --select title,rec_upda
 
 Run `receptacle learn` for a quick start and section index. Use
 `receptacle learn traversal` for one section or `receptacle learn all` for
-the full guide. All three work without a store.
+the full guide. They don't need a store to exist.
 
+There's also some reference material:
 - [CLI reference](https://github.com/davidlee/receptacle/blob/main/docs/cli.md) covers queries, graph traversal, commands and recovery.
 - [Store format](https://github.com/davidlee/receptacle/blob/main/docs/store-format.md) describes the files and durability guarantees.
 
