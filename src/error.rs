@@ -186,6 +186,9 @@ pub enum Reject {
         /// The member's name.
         member: String,
     },
+    /// A `$some` clause inside `$elemMatch` asks for `backlinks`, which nothing can
+    /// hold of an embedded object (IMP-031).
+    EmbeddedBacklinks,
     /// One field's conditions cannot all hold, so no entity can satisfy this
     /// predicate. Provable from the condition list alone.
     ContradictoryFieldConditions {
@@ -574,6 +577,11 @@ impl fmt::Display for Reject {
             Reject::UnknownSomeMember { member } => {
                 write!(formatter, "unknown $some member: {member}")
             }
+            Reject::EmbeddedBacklinks => write!(
+                formatter,
+                "backlinks in $some is not available inside $elemMatch: an embedded object \
+                 has no rec_id for a reference to name, so only follow can hold of it"
+            ),
             Reject::ContradictoryFieldConditions {
                 field,
                 contradiction,
@@ -875,7 +883,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 42] = [
+        let cases: [(Error, u8); 43] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -990,6 +998,7 @@ mod tests {
                 .into(),
                 INVALID_INPUT,
             ),
+            (Reject::EmbeddedBacklinks.into(), INVALID_INPUT),
             (Reject::NegatedTautology.into(), INVALID_INPUT),
             (
                 Reject::NothingToDrop {

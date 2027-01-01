@@ -5,14 +5,17 @@
 //! (DEC-046). Which is [`crate::select`]'s business: the whole surface here is one
 //! JSON [`Value`] in and a `bool` out. There is no coercion, regex,
 //! JSONPath, nested-field syntax or executable predicate: a field name addresses
-//! a top-level member of the object, and the ten operators (`$eq`, `$ne`, `$in`,
-//! `$exists`, `$contains`, `$refers`, `$gt`, `$gte`, `$lt`, `$lte`) plus the
-//! four clauses are the whole language.
+//! a top-level member of the object, and the eleven operators (`$eq`, `$ne`, `$in`,
+//! `$exists`, `$contains`, `$refers`, `$gt`, `$gte`, `$lt`, `$lte`, `$elemMatch`)
+//! plus the four clauses are the whole language.
+//!
+//! `$elemMatch` is the one operator that takes a predicate: it tests it on an object
+//! embedded in the field, whose members are that predicate's top-level fields (IMP-031).
 //!
 //! Three of the clauses combine predicates over that one entity. The fourth, `$some`,
 //! asks about its neighbours, which this module cannot see. So a parsed [`Predicate`]
-//! cannot be evaluated until [`crate::relation`] has replaced each `$some` with the ids
-//! it holds of ([`Ids`]).
+//! cannot be evaluated until [`crate::relation`] has replaced each `$some` with what to
+//! look for on the candidate itself ([`Resolved`]).
 //!
 //! This module and everything it reaches touch neither the store, nor the clock,
 //! nor the filesystem (VA-1): there is no `crate::store`, no `std::fs` and no
@@ -29,7 +32,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Number, Value};
 
-use crate::entity::{ENTITY_ID, references};
+use crate::entity::{ENTITY_ID, reference_id, references, scan_refs};
 use crate::error::Reject;
 use crate::fields::Fields;
 use crate::numeric;
@@ -37,11 +40,11 @@ use crate::numeric;
 /// A predicate over one entity's top-level fields and its neighbours (§6.1).
 ///
 /// `S` is what a `$some` clause carries: the [`Neighbour`] it asks for as parsed, and
-/// the [`Ids`] it holds of once resolved. Only the second can be evaluated.
+/// the [`Resolved`] test once the store has answered it. Only the second can be evaluated.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Predicate<S = Neighbour> {
     /// One top-level field, with every condition ANDed.
-    Field(String, Vec<Condition>),
+    Field(String, Vec<Condition<S>>),
     /// Every predicate holds; an empty list is true.
     And(Vec<Predicate<S>>),
     /// At least one predicate holds; an empty list is false.
@@ -71,12 +74,36 @@ pub enum Direction {
     Backlinks,
 }
 
-/// The ids a resolved `$some` clause holds of.
+/// A set of stored entities' ids.
 pub type Ids<'a> = BTreeSet<&'a str>;
 
-/// One condition on one top-level field (§6.1).
+/// A `$some` clause once the store has answered it: a test of the candidate alone.
+///
+/// The two directions differ because an embedded object can be asked only one of them.
+/// It has no `rec_id`, so its outgoing references are all it has to test.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Condition {
+pub enum Resolved<'a> {
+    /// The candidate refers, from one of `fields`, to one of `neighbours`: the stored
+    /// entities that satisfy the clause's `where`.
+    Follow { fields: Fields, neighbours: Ids<'a> },
+    /// The candidate is one of these entities, which a matching neighbour refers to.
+    Backlinks(Ids<'a>),
+}
+
+/// What a predicate is tested on, which decides what its `$some` clauses may ask.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    /// A stored entity.
+    Entity,
+    /// An object embedded in one, which `$elemMatch` selected.
+    Embedded,
+}
+
+/// One condition on one top-level field (§6.1).
+///
+/// `S` is [`Predicate`]'s, for the predicate `$elemMatch` carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Condition<S = Neighbour> {
     /// Present and structurally equal to the operand.
     Eq(Value),
     /// Present and not structurally equal to the operand.
@@ -97,6 +124,9 @@ pub enum Condition {
         inclusive: bool,
         limit: Limit,
     },
+    /// Holding an embedded object the predicate holds of: the field's value when that
+    /// is a plain object, or a plain object that is a member of its array (IMP-031).
+    ElemMatch(Box<Predicate<S>>),
 }
 
 /// Which side of its limit a bound admits.
@@ -146,6 +176,7 @@ enum Operator {
     Contains,
     Refers,
     Bound(Side, bool),
+    ElemMatch,
 }
 
 impl Operator {
@@ -163,6 +194,7 @@ impl Operator {
             "$gte" => Some(Self::Bound(Side::Above, true)),
             "$lt" => Some(Self::Bound(Side::Below, false)),
             "$lte" => Some(Self::Bound(Side::Below, true)),
+            "$elemMatch" => Some(Self::ElemMatch),
             _ => None,
         }
     }
@@ -180,7 +212,7 @@ pub fn parse(key: &str, value: &Value) -> Result<Predicate, Reject> {
     let members = value
         .as_object()
         .ok_or_else(|| invalid(key, "a predicate object"))?;
-    let predicate = parse_predicate(members)?;
+    let predicate = parse_predicate(members, Scope::Entity)?;
 
     match refusal(&predicate, true) {
         Some(refusal) => Err(refusal),
@@ -194,15 +226,21 @@ pub fn parse(key: &str, value: &Value) -> Result<Predicate, Reject> {
 /// itself for every clause operand, so a check at its end would run once per
 /// operand — and one of those operands is not demanded. [`parse`] is the single
 /// external ingress, and it calls [`refusal`] once over the finished AST.
-fn parse_predicate(members: &Map<String, Value>) -> Result<Predicate, Reject> {
+///
+/// `scope` is what the predicate will be tested on. The combining clauses pass it on,
+/// `$elemMatch` enters an embedded object, and a `$some` clause's `where` returns to a
+/// stored entity.
+fn parse_predicate(members: &Map<String, Value>, scope: Scope) -> Result<Predicate, Reject> {
     let mut clauses = Vec::new();
 
     for (key, value) in members {
         match key.as_str() {
-            "$and" => clauses.push(Predicate::And(parse_all("$and", value)?)),
-            "$or" => clauses.push(Predicate::Or(parse_all("$or", value)?)),
-            "$not" => clauses.push(parse_not(value)?),
-            "$some" => clauses.push(parse_some(value)?),
+            "$and" => clauses.push(Predicate::And(parse_all("$and", value, scope)?)),
+            "$or" => clauses.push(Predicate::Or(parse_all("$or", value, scope)?)),
+            "$not" => clauses.push(Predicate::Not(Box::new(parse_operand(
+                "$not", value, scope,
+            )?))),
+            "$some" => clauses.push(parse_some(value, scope)?),
             operator if operator.starts_with('$') => {
                 // A defined operator in the wrong position is a different defect
                 // from a name the language does not define.
@@ -226,7 +264,7 @@ fn parse_predicate(members: &Map<String, Value>) -> Result<Predicate, Reject> {
 }
 
 /// Parses `$and` or `$or`: an array of predicate objects.
-fn parse_all(operator: &str, value: &Value) -> Result<Vec<Predicate>, Reject> {
+fn parse_all(operator: &str, value: &Value, scope: Scope) -> Result<Vec<Predicate>, Reject> {
     const EXPECTED: &str = "an array of predicate objects";
 
     let items = value
@@ -240,41 +278,48 @@ fn parse_all(operator: &str, value: &Value) -> Result<Vec<Predicate>, Reject> {
                 .as_object()
                 .ok_or_else(|| invalid_predicate(operator, EXPECTED))?;
 
-            parse_predicate(members)
+            parse_predicate(members, scope)
         })
         .collect()
 }
 
-/// Parses `$not`: exactly one predicate object, negated.
-fn parse_not(value: &Value) -> Result<Predicate, Reject> {
-    const OPERATOR: &str = "$not";
-
+/// Parses the operand of `$not` or `$elemMatch`: exactly one predicate object.
+fn parse_operand(operator: &str, value: &Value, scope: Scope) -> Result<Predicate, Reject> {
     let members = value
         .as_object()
-        .ok_or_else(|| invalid_predicate(OPERATOR, "a predicate object"))?;
+        .ok_or_else(|| invalid_predicate(operator, "a predicate object"))?;
 
-    Ok(Predicate::Not(Box::new(parse_predicate(members)?)))
+    parse_predicate(members, scope)
 }
 
 /// Parses `$some`: a direction with its fields, and optionally what the neighbour must
 /// satisfy (DEC-059).
-fn parse_some(value: &Value) -> Result<Predicate, Reject> {
-    const EXPECTED: &str =
-        "an object with exactly one of follow and backlinks, and an optional where";
+///
+/// Nothing can refer to an embedded object, which has no `rec_id`, so of one the clause
+/// may only `follow`. `backlinks` is refused there and not left to fail: under a `$not`
+/// it would hold of everything. The neighbour is a stored entity whatever asked for it.
+fn parse_some(value: &Value, scope: Scope) -> Result<Predicate, Reject> {
+    let expected = match scope {
+        Scope::Entity => {
+            "an object with exactly one of follow and backlinks, and an optional where"
+        }
+        Scope::Embedded => "an object with follow, and an optional where",
+    };
 
-    let malformed = || invalid_predicate("$some", EXPECTED);
+    let malformed = || invalid_predicate("$some", expected);
     let mut asked = None;
     let mut r#where = Predicate::And(Vec::new());
 
     for (member, value) in value.as_object().ok_or_else(malformed)? {
         let direction = match member.as_str() {
             "follow" => Direction::Follow,
+            "backlinks" if scope == Scope::Embedded => return Err(Reject::EmbeddedBacklinks),
             "backlinks" => Direction::Backlinks,
             "where" => {
                 let members = value
                     .as_object()
                     .ok_or_else(|| invalid_member(member, "a predicate object"))?;
-                r#where = parse_predicate(members)?;
+                r#where = parse_predicate(members, Scope::Entity)?;
                 continue;
             }
             _ => {
@@ -347,6 +392,9 @@ fn parse_field(field: &str, value: &Value) -> Result<Predicate, Reject> {
 
 /// Parses one operator inside a field condition. The four clauses are
 /// predicate-level keys, so inside a condition object they are misplaced.
+///
+/// No operator depends on what the field belongs to: `$elemMatch` selects an embedded
+/// object whether it starts from an entity or from another embedded object.
 fn parse_condition(name: &str, operand: &Value) -> Result<Condition, Reject> {
     let operator = Operator::parse(name).ok_or_else(|| match clause_operand(name) {
         Some(operand) => Reject::MisplacedPredicateClause {
@@ -378,6 +426,8 @@ fn parse_condition(name: &str, operand: &Value) -> Result<Condition, Reject> {
                 limit,
             })
             .ok_or_else(|| invalid_predicate(name, "a number or a string")),
+        Operator::ElemMatch => parse_operand(name, operand, Scope::Embedded)
+            .map(|predicate| Condition::ElemMatch(Box::new(predicate))),
     }
 }
 
@@ -444,7 +494,14 @@ fn invalid_member(member: &str, expected: &str) -> Reject {
 /// cannot disagree with the query it refuses. The steps are fixed, so the
 /// sentence does not depend on the object's key order or on the caller's `$in`
 /// array order: the first branch that fires names it.
+///
+/// An `$elemMatch` counts as a condition beside `$exists: false` and is otherwise not
+/// judged here: it has no [`Condition::rank`], so a bounded value is never tested
+/// against it. That refuses nothing satisfiable. What its own predicate demands is
+/// [`refusal`]'s to judge.
 fn contradiction(conditions: &[Condition]) -> Option<String> {
+    let holds = |condition: &Condition, value: &Value| condition.holds(Some(value), &unjudged);
+
     // 1. No value is a member of nothing.
     if conditions
         .iter()
@@ -486,7 +543,7 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
         let failed = |operator: fn(&Condition) -> bool| {
             conditions
                 .iter()
-                .any(|condition| operator(condition) && !condition.holds(Some(pinned)))
+                .any(|condition| operator(condition) && !holds(condition, pinned))
         };
 
         if failed(|condition| matches!(condition, Condition::Ne(_))) {
@@ -499,7 +556,7 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
 
         return ranked
             .iter()
-            .find(|(_, condition)| !condition.holds(Some(pinned)))
+            .find(|(_, condition)| !holds(condition, pinned))
             .map(|((_, operator), _)| format!("{operator} is not satisfied by the $eq value"));
     }
 
@@ -529,9 +586,15 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
             !members
                 .iter()
                 .filter(|member| survives(member))
-                .any(|member| condition.holds(Some(member)))
+                .any(|member| holds(condition, member))
         })
         .map(|((_, operator), _)| format!("{operator} is not satisfied by any value $in lists"))
+}
+
+/// What [`contradiction`] answers for an embedded predicate it does not judge: that it
+/// may hold.
+fn unjudged(_: &Predicate, _: &Value) -> bool {
+    true
 }
 
 /// Walks the parsed predicate carrying whether it must hold, and returns why it
@@ -546,14 +609,23 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
 ///
 /// A `$some` that must hold needs a neighbour, so its own `where` must be able to hold.
 /// One that must not hold is never refused: any entity may have no neighbour.
+///
+/// An `$elemMatch` is the same: a field that must hold needs an embedded object, so the
+/// operator's predicate must be able to hold, and a field that must not hold may always
+/// be absent.
 fn refusal(predicate: &Predicate, demanded: bool) -> Option<Reject> {
     match predicate {
-        Predicate::Field(field, conditions) if demanded => {
-            contradiction(conditions).map(|contradiction| Reject::ContradictoryFieldConditions {
+        Predicate::Field(field, conditions) if demanded => contradiction(conditions)
+            .map(|contradiction| Reject::ContradictoryFieldConditions {
                 field: field.clone(),
                 contradiction,
             })
-        }
+            .or_else(|| {
+                conditions.iter().find_map(|condition| match condition {
+                    Condition::ElemMatch(embedded) => refusal(embedded, true),
+                    _ => None,
+                })
+            }),
         Predicate::Field(..) => None,
         Predicate::And(children) if demanded => {
             children.iter().find_map(|child| refusal(child, true))
@@ -590,9 +662,13 @@ impl<S> Predicate<S> {
         };
 
         match self {
-            Predicate::Field(field, conditions) => {
-                Predicate::Field(field.clone(), conditions.clone())
-            }
+            Predicate::Field(field, conditions) => Predicate::Field(
+                field.clone(),
+                conditions
+                    .iter()
+                    .map(|condition| condition.map_some(some))
+                    .collect(),
+            ),
             Predicate::And(predicates) => Predicate::And(all(predicates)),
             Predicate::Or(predicates) => Predicate::Or(all(predicates)),
             Predicate::Not(predicate) => Predicate::Not(Box::new(predicate.map_some(some))),
@@ -601,9 +677,9 @@ impl<S> Predicate<S> {
     }
 }
 
-impl Predicate<Ids<'_>> {
-    /// Whether `entity` — one full stored entity, `rec_id` included — satisfies this
-    /// predicate (§6.3).
+impl Predicate<Resolved<'_>> {
+    /// Whether `entity` satisfies this predicate (§6.3): one full stored entity, `rec_id`
+    /// included, or an object embedded in one that `$elemMatch` selected.
     ///
     /// A non-object entity is treated as carrying no field at all, so every
     /// field condition sees an absent value.
@@ -612,29 +688,79 @@ impl Predicate<Ids<'_>> {
             Predicate::Field(field, conditions) => {
                 let value = entity.as_object().and_then(|members| members.get(field));
 
-                conditions.iter().all(|condition| condition.holds(value))
+                conditions.iter().all(|condition| {
+                    condition.holds(value, &|embedded, object| embedded.holds(object))
+                })
             }
             Predicate::And(predicates) => {
                 predicates.iter().all(|predicate| predicate.holds(entity))
             }
             Predicate::Or(predicates) => predicates.iter().any(|predicate| predicate.holds(entity)),
             Predicate::Not(predicate) => !predicate.holds(entity),
-            Predicate::Some(ids) => entity
+            Predicate::Some(Resolved::Follow { fields, neighbours }) => scan_refs(entity)
+                .any(|(field, target)| fields.includes(field) && neighbours.contains(target)),
+            Predicate::Some(Resolved::Backlinks(holders)) => entity
                 .get(ENTITY_ID)
                 .and_then(Value::as_str)
-                .is_some_and(|id| ids.contains(id)),
+                .is_some_and(|id| holders.contains(id)),
         }
     }
 }
 
-impl Condition {
+/// The objects `$elemMatch` may select in a field's value: the value itself, or the
+/// immediate members of its array, where each is a plain object.
+///
+/// A reference is not one: the entity it names is tested in its own right, through
+/// `$some`. Nor is a scalar, a `null` or a nested array.
+fn embedded_objects(value: &Value) -> impl Iterator<Item = &Value> {
+    let members = match value {
+        Value::Array(items) => items.as_slice(),
+        one => std::slice::from_ref(one),
+    };
+
+    members
+        .iter()
+        .filter(|member| member.is_object() && matches!(reference_id(member), Ok(None)))
+}
+
+impl<S> Condition<S> {
+    /// The same condition, with what each `$some` clause of an embedded predicate
+    /// carries replaced by `some` of it.
+    fn map_some<T>(&self, some: &impl Fn(&S) -> T) -> Condition<T> {
+        match self {
+            Condition::Eq(operand) => Condition::Eq(operand.clone()),
+            Condition::Ne(operand) => Condition::Ne(operand.clone()),
+            Condition::In(operands) => Condition::In(operands.clone()),
+            Condition::Exists(want) => Condition::Exists(*want),
+            Condition::Contains(operand) => Condition::Contains(operand.clone()),
+            Condition::Refers(ids) => Condition::Refers(ids.clone()),
+            Condition::Bound {
+                side,
+                inclusive,
+                limit,
+            } => Condition::Bound {
+                side: *side,
+                inclusive: *inclusive,
+                limit: limit.clone(),
+            },
+            Condition::ElemMatch(embedded) => {
+                Condition::ElemMatch(Box::new(embedded.map_some(some)))
+            }
+        }
+    }
+
     /// Whether this condition holds of `field`: that field's value, or `None`
-    /// when the entity does not carry it.
+    /// when the entity does not carry it. `selects` decides whether an embedded
+    /// predicate holds of one object, which depends on what `S` is.
     ///
     /// Missing is distinct from present-`null`: only `$exists` can hold of a
     /// missing field, and its boolean decides. Equality is `serde_json`'s; only
     /// the bounds order values, and there `1` and `1.0` are one.
-    fn holds(&self, field: Option<&Value>) -> bool {
+    fn holds(
+        &self,
+        field: Option<&Value>,
+        selects: &impl Fn(&Predicate<S>, &Value) -> bool,
+    ) -> bool {
         match self {
             Condition::Eq(operand) => field.is_some_and(|value| value == operand),
             Condition::Ne(operand) => field.is_some_and(|value| value != operand),
@@ -672,12 +798,16 @@ impl Condition {
                     Ordering::Equal => *inclusive,
                     Ordering::Greater => *side == Side::Above,
                 }),
+            Condition::ElemMatch(embedded) => field.is_some_and(|value| {
+                embedded_objects(value).any(|object| selects(embedded, object))
+            }),
         }
     }
 
     /// This condition's place among those `contradiction` judges after `$ne` and
-    /// `$in`, with the operator it names; `None` for the four decided earlier.
-    /// Exhaustive, so a new condition cannot be left out unnoticed.
+    /// `$in`, with the operator it names; `None` for the four decided earlier, and for
+    /// `$elemMatch`, which it does not judge. Exhaustive, so a new condition cannot be
+    /// left out unnoticed.
     fn rank(&self) -> Option<(u8, &'static str)> {
         match self {
             Condition::Contains(_) => Some((0, "$contains")),
@@ -690,7 +820,11 @@ impl Condition {
                 (Side::Below, false) => (4, "$lt"),
                 (Side::Below, true) => (5, "$lte"),
             }),
-            Condition::Eq(_) | Condition::Ne(_) | Condition::In(_) | Condition::Exists(_) => None,
+            Condition::Eq(_)
+            | Condition::Ne(_)
+            | Condition::In(_)
+            | Condition::Exists(_)
+            | Condition::ElemMatch(_) => None,
         }
     }
 }
@@ -715,7 +849,7 @@ mod tests {
         parse(&input).expect_err("the fixture predicate should have been refused")
     }
 
-    fn field<S>(name: &str, conditions: Vec<Condition>) -> Predicate<S> {
+    fn field<S>(name: &str, conditions: Vec<Condition<S>>) -> Predicate<S> {
         Predicate::Field(name.to_owned(), conditions)
     }
 
@@ -1485,8 +1619,9 @@ mod properties {
         for (left, first) in &conditions {
             for (right, second) in &conditions {
                 let request = json!({"y": {*left: first, *right: second}});
-                let predicate = parse_predicate(request.as_object().expect("an object"))
-                    .expect("the predicate is well formed");
+                let predicate =
+                    parse_predicate(request.as_object().expect("an object"), Scope::Entity)
+                        .expect("the predicate is well formed");
                 if refusal(&predicate, true).is_none() {
                     continue;
                 }
@@ -1504,7 +1639,8 @@ mod properties {
         #[test]
         fn a_refused_predicate_holds_of_no_entity(value in predicate()) {
             let members = value.as_object().expect("a predicate is an object");
-            let predicate = parse_predicate(members).expect("the predicate is well formed");
+            let predicate = parse_predicate(members, Scope::Entity)
+                .expect("the predicate is well formed");
 
             if refusal(&predicate, true).is_some() {
                 let store = store();

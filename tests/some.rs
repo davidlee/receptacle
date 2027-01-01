@@ -8,34 +8,13 @@
 use std::collections::BTreeSet;
 
 use proptest::prelude::*;
-use receptacle::select::select;
-use receptacle::spec;
 use serde_json::{Value, json};
 
 mod common;
-use common::{Scratch, assert_refused, parse, store};
-
-/// The ids `specification` selects from `entities`, in result order.
-fn selected(entities: &[Value], specification: Value) -> Vec<String> {
-    let store = store(entities);
-    let specification = parse(specification);
-
-    select(&store, &specification)
-        .expect("a filter is not a sort failure")
-        .ids
-        .iter()
-        .map(|id| id.as_str().to_owned())
-        .collect()
-}
+use common::{Scratch, assert_refused, refusal, selected};
 
 fn matching(entities: &[Value], predicate: Value) -> Vec<String> {
     selected(entities, json!({ "where": predicate }))
-}
-
-fn refusal(predicate: Value) -> String {
-    spec::parse(&json!({ "where": predicate }))
-        .expect_err("the predicate should have been refused")
-        .to_string()
 }
 
 /// A decision justified by an answer that derives from a discredited source, one whose

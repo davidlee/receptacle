@@ -257,7 +257,95 @@ Release waits for S3. After S1 the operator works and is undocumented.
 
 ## Progress
 
-Nothing built yet.
+### S1: engine (2027-01-01, Fable)
+
+Built test-first. `just check` is green. The operator works through `where`
+and `keep` and is undocumented: `learn` and `docs/cli.md` are untouched.
+
+**What was built**
+
+- `src/predicate.rs`: `$elemMatch` is the eleventh field operator,
+  `Condition::ElemMatch(Box<Predicate<S>>)`. `Condition` now takes
+  `Predicate`'s parameter `S`, and `map_some` reaches into a field's
+  conditions. So the operator sits among the field's conditions, where the
+  contradiction check can see it.
+- Candidates are one function, `embedded_objects`: the value when it is a
+  plain object, or the plain objects that are immediate members of its array.
+  A reference is told from a plain object by `entity::reference_id`, the
+  existing definition.
+- The parser carries a `Scope` (`Entity` or `Embedded`). `$and`, `$or` and
+  `$not` pass it on, `$elemMatch` enters `Embedded`, and the `where` of a
+  `$some` returns to `Entity`. In `Embedded` scope, `backlinks` is refused at
+  parse with the new `Reject::EmbeddedBacklinks`.
+- The resolved form of `$some` is the new `predicate::Resolved`. `Follow`
+  holds the field list and the ids of the matching stored neighbours, and is
+  tested by scanning the candidate's own references with `scan_refs`.
+  `Backlinks` holds the ids of the entities referred to, tested against the
+  candidate's `rec_id` as before. `src/relation.rs` builds both.
+- `refusal` passes demand from a demanded field into the predicate of each
+  `$elemMatch` on it, as it does for `$some`. A field that need not hold is
+  never refused on that account.
+- `tests/elem_match.rs`: 18 tests. They cover the c1/c2/c3 table, the five
+  metanoia runs, both walkthroughs, and the rest of the acceptance list.
+  Every answer is asked through `where` and `keep`, which must agree.
+
+**What I chose**
+
+- One evaluation path for `follow`. A stored entity and an embedded object
+  are tested the same way, by scanning the candidate. Before, a `follow`
+  clause was resolved to the ids of the entities that hold it, so a test was
+  one set lookup. Now each test scans that candidate's references. The
+  passes over the store per clause are unchanged. The reason: two paths for
+  one direction would be a parallel implementation.
+- Refusal wording, all provisional:
+  - `backlinks in $some is not available inside $elemMatch: an embedded
+    object has no rec_id for a reference to name, so only follow can hold of
+    it`
+  - `$elemMatch must be a predicate object`
+  - in object scope, a `$some` without a direction is told `$some must be an
+    object with follow, and an optional where`.
+  - `$elemMatch` beside the fields gets the existing misplaced-operator
+    sentence.
+- An object whose `rec_id` is malformed is not a candidate. No stored value
+  has one. Only a caller's `$eq` or `$in` operand can, so this matters to S2.
+- Test helpers `selected` and `refusal` moved from `tests/some.rs` to
+  `tests/common`, so the new file shares them.
+
+**Checked by mutation**
+
+Nine single-line mutations of `src/predicate.rs`, each run against
+`tests/elem_match.rs`. Eight failed at least one test. The ninth (scope not
+passed through `$and`) survived. A case was added, and the mutation now
+fails it.
+
+**For S2**
+
+- `contradiction` does not judge `$elemMatch` beside `$eq` or `$in`:
+  `Condition::rank` returns `None` for it, and the placeholder `unjudged`
+  answers "may hold" for an embedded predicate. S2 gives the operator a rank
+  and replaces `unjudged` with an evaluation when the predicate holds no
+  `$some`. `Predicate::map_some` visits every `$some` at any depth, so it
+  can answer that question.
+- Until then the first witness
+  (`{"x":{"$eq":[{"n":1}],"$elemMatch":{"n":2}}}`) is accepted and answers
+  empty at exit 0. No test pins that.
+- The property test in `src/predicate.rs` is unchanged apart from passing
+  `Scope::Entity` to `parse_predicate`. Its generator still puts `backlinks`
+  anywhere, which is legal because it never generates `$elemMatch`.
+- `Predicate::holds` now calls `scan_refs` on the candidate, which panics on
+  a malformed `rec_id`. Stored data cannot hold one. A caller's operand can,
+  so S2 must not evaluate a predicate with `$some` against a bounded value.
+  The settled rule already excludes that.
+
+**Open**
+
+- `Condition::map_some` copies seven variants to change one. Splitting the
+  value conditions from `ElemMatch` would remove it, at the cost of
+  rewriting most `Condition::…` constructions in the unit tests. Not done.
+- The module doc of `src/predicate.rs` says eleven operators and `learn`
+  says ten. S3 owns `learn`. No test pins the count.
+- The refusal table in `src/error.rs` grew from 42 to 43 rows. S3 should
+  check whether any document lists the refusals.
 
 ## Not in scope
 

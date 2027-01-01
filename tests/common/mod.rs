@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use receptacle::cli::{self, Invocation};
 use receptacle::entity::{Entities, Form, serialise};
 use receptacle::id::Id;
+use receptacle::select::select;
 use receptacle::spec;
 use receptacle::store::index::Index;
 use receptacle::store::{INDEX_BASENAME, LOCK_BASENAME, Store};
@@ -286,6 +287,26 @@ pub fn keys(value: &Value) -> BTreeSet<&str> {
 /// A specification the fixture asserts is valid.
 pub fn parse(input: Value) -> spec::Spec {
     spec::parse(&input).expect("the fixture specification is valid")
+}
+
+/// The ids `specification` selects from `entities`, in result order.
+pub fn selected(entities: &[Value], specification: Value) -> Vec<String> {
+    let store = store(entities);
+    let specification = parse(specification);
+
+    select(&store, &specification)
+        .expect("a filter is not a sort failure")
+        .ids
+        .iter()
+        .map(|id| id.as_str().to_owned())
+        .collect()
+}
+
+/// The sentence that refuses `predicate` as a `where`.
+pub fn refusal(predicate: Value) -> String {
+    spec::parse(&json!({ "where": predicate }))
+        .expect_err("the predicate should have been refused")
+        .to_string()
 }
 
 /// An entity with an id and a body, and nothing else.
