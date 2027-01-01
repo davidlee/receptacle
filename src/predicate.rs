@@ -244,11 +244,14 @@ fn parse_predicate(members: &Map<String, Value>, scope: Scope) -> Result<Predica
             operator if operator.starts_with('$') => {
                 // A defined operator in the wrong position is a different defect
                 // from a name the language does not define.
-                return Err(match Operator::parse(operator) {
-                    Some(_) => Reject::MisplacedPredicateOperator {
+                return Err(match (Operator::parse(operator), scope) {
+                    (Some(_), Scope::Entity) => Reject::MisplacedPredicateOperator {
                         operator: operator.to_owned(),
                     },
-                    None => unknown(operator),
+                    (Some(_), Scope::Embedded) => Reject::EmbeddedOperator {
+                        operator: operator.to_owned(),
+                    },
+                    (None, _) => unknown(operator),
                 });
             }
             field => clauses.push(parse_field(field, value)?),

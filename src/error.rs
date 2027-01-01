@@ -186,6 +186,9 @@ pub enum Reject {
         /// The member's name.
         member: String,
     },
+    /// A field operator directly inside `$elemMatch`, as MongoDB allows for an array of
+    /// plain values. An embedded object is tested by its fields (IMP-031).
+    EmbeddedOperator { operator: String },
     /// A `$some` clause inside `$elemMatch` asks for `backlinks`, which nothing can
     /// hold of an embedded object (IMP-031).
     EmbeddedBacklinks,
@@ -579,8 +582,13 @@ impl fmt::Display for Reject {
             }
             Reject::EmbeddedBacklinks => write!(
                 formatter,
-                "backlinks in $some is not available inside $elemMatch: an embedded object \
-                 has no rec_id for a reference to name, so only follow can hold of it"
+                "backlinks in $some is not available inside $elemMatch: nothing can refer to \
+                 an embedded object, which has no rec_id. Use follow"
+            ),
+            Reject::EmbeddedOperator { operator } => write!(
+                formatter,
+                "$elemMatch tests embedded objects, so {operator} needs a field of that \
+                 object: {{\"$elemMatch\": {{\"<field>\": {{\"{operator}\": <operand>}}}}}}"
             ),
             Reject::ContradictoryFieldConditions {
                 field,
@@ -883,7 +891,7 @@ mod tests {
 
     #[test]
     fn the_boundary_maps_each_failure_class_to_its_exit_code() {
-        let cases: [(Error, u8); 43] = [
+        let cases: [(Error, u8); 44] = [
             (Reject::MissingCommand.into(), INVALID_INPUT),
             (
                 Reject::UnknownCommand("frobnicate".to_owned()).into(),
@@ -999,6 +1007,13 @@ mod tests {
                 INVALID_INPUT,
             ),
             (Reject::EmbeddedBacklinks.into(), INVALID_INPUT),
+            (
+                Reject::EmbeddedOperator {
+                    operator: "$gte".to_owned(),
+                }
+                .into(),
+                INVALID_INPUT,
+            ),
             (Reject::NegatedTautology.into(), INVALID_INPUT),
             (
                 Reject::NothingToDrop {

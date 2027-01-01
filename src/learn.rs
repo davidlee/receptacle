@@ -409,7 +409,10 @@ Querying
   $elemMatch also holds of an entity with no such object, or without the field.
   Some questions have no query. A predicate cannot compare two fields of one
   entity, match a regular expression or ignore case, though search does. No query
-  can sort by a value inside an embedded object, or return that object alone. A reply holds entities and not counts or sums.
+  can sort by a value inside an embedded object, or return that object alone.
+  No query can apply a range operator to the plain numbers or strings in an array.
+  $gt and the others do not match an array, and $elemMatch skips plain values. A
+  reply holds entities and not counts or sums.
   For any of these, select the fields and finish the work yourself. For the largest
   value of a field, order it desc with limit 1; \"truncated\" is then true whenever more than
   one entity matched. A walk follows the same fields at every hop, so following a
@@ -1015,6 +1018,7 @@ mod tests {
             "compare two fields of one entity",
             "sort by a value inside an embedded object, or return that object alone",
             "match a regular expression",
+            "apply a range operator to the plain numbers or strings in an array",
             "A reply holds entities and not counts or sums",
             "order it desc with limit 1",
             "A walk follows the same fields at every hop",

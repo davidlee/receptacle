@@ -490,8 +490,8 @@ fn a_walk_keeps_what_it_reached_by_an_embedded_object() {
 
 // ── refusals ────────────────────────────────────────────────────────────────
 
-const LOCAL_BACKLINKS: &str = "backlinks in $some is not available inside $elemMatch: an embedded \
-     object has no rec_id for a reference to name, so only follow can hold of it";
+const LOCAL_BACKLINKS: &str = "backlinks in $some is not available inside $elemMatch: nothing can \
+     refer to an embedded object, which has no rec_id. Use follow";
 
 /// An embedded object has no identity, so nothing can refer to it. Refused wherever it
 /// sits, because under `$not` it would be true of everything.
@@ -530,6 +530,19 @@ fn a_malformed_operator_is_refused_naming_it() {
     assert_eq!(
         refusal(json!({"$elemMatch": {"n": 1}})),
         r#"predicate operator $elemMatch belongs inside a field's condition object: {"<field>": {"$elemMatch": <operand>}}"#
+    );
+    // MongoDB tests plain values this way. Here the operator needs a field of the object.
+    for inner in [json!({"$gte": 5}), json!({"$not": {"$gte": 5}})] {
+        assert_eq!(
+            refusal(json!({"x": {"$elemMatch": inner}})),
+            r#"$elemMatch tests embedded objects, so $gte needs a field of that object: {"$elemMatch": {"<field>": {"$gte": <operand>}}}"#,
+            "{inner}"
+        );
+    }
+    // A neighbour is a stored entity again, so the general sentence returns.
+    assert_eq!(
+        refusal(json!({"x": {"$elemMatch": {"$some": {"follow": ["s"], "where": {"$gte": 5}}}}})),
+        r#"predicate operator $gte belongs inside a field's condition object: {"<field>": {"$gte": <operand>}}"#
     );
     // In object scope the clause has one direction, and the refusal offers no other.
     assert_eq!(

@@ -475,9 +475,18 @@ object's fields are not listed. Whether `census` should list them is not decided
 codebase", and not the other, whose example `learn` and `docs/cli.md` already use. It is
 `docs/use-cases/trace-a-finding.md`, and its commands are executed.
 
+**The refusals, reviewed with David on 2027-01-01.** Every refusal the operator can give
+was triggered and read. Two changed, and the rest stand, as does the name:
+
+- `backlinks` inside `$elemMatch` now ends by saying to use `follow`.
+- A field operator directly inside it, as `{"$elemMatch":{"$gte":5}}`, has its own sentence
+  (`Reject::EmbeddedOperator`). MongoDB allows that form for an array of plain values. The
+  general sentence suggested adding a field, which on such an array answers empty at exit 0.
+
+Both guides now say that no query can range-test the plain values in an array.
+
 **Left to David**
 
-- The names: `$elemMatch` and the refusal sentences are still provisional.
 - The release and the push.
 
 ## Not in scope

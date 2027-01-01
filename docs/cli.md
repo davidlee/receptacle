@@ -364,6 +364,8 @@ go to stderr, and a failure never prints a success envelope.
   `search` does.
 - Sort by a value inside an embedded object, or return that object without its owner's
   whole field.
+- Apply a range operator to the plain numbers or strings in an array. `$gt` and the others
+  do not match an array, and `$elemMatch` skips plain values.
 - Count or sum. A reply holds entities, so select the fields and finish the work
   yourself. The largest value of a field needs no such work: `order` it `desc` with
   `limit` 1.
