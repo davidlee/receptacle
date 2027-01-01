@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 mod common;
 use common::{Scratch, assert_refused, refusal, selected};
+use receptacle::learn::{EXAMPLE_ELEM_MATCH, EXAMPLE_ELEM_MATCH_SOME};
 
 /// The ids `predicate` holds of, which `where` and `keep` must agree on.
 fn matching(entities: &[Value], predicate: Value) -> Vec<String> {
@@ -105,36 +106,46 @@ fn a_nested_elem_match_selects_an_object_inside_the_selected_object() {
     );
 }
 
-/// use-cases.md, "Compare alternatives against requirements".
+/// The predicate of a query the guide prints, so the request tested is the one taught.
+fn taught(example: &str) -> Value {
+    let query: Value = serde_json::from_str(example).expect("the guide's example is JSON");
+
+    query["where"].clone()
+}
+
+/// use-cases.md, "Compare alternatives against requirements", asked as `learn` asks it.
 #[test]
 fn a_failed_assessment_is_bound_to_its_own_requirement() {
     let store = |incremental: &str| {
-        let assessment = |requirement: &str, result: &str| json!({"requirement": {"rec_id": requirement}, "result": result});
+        let assessment = |requirement: &str, result: &str, score: u8| {
+            json!({
+                "requirement": {"rec_id": requirement},
+                "result": result,
+                "score": score,
+            })
+        };
 
         [
             json!({"rec_id": "offline", "type": "requirement", "priority": "mandatory"}),
             json!({"rec_id": "incremental", "type": "requirement", "priority": incremental}),
             json!({"rec_id": "a", "type": "candidate", "assessments": [
-                assessment("offline", "fail"),
-                assessment("incremental", "pass"),
+                assessment("offline", "fail", 1),
+                assessment("incremental", "pass", 8),
             ]}),
             json!({"rec_id": "b", "type": "candidate", "assessments": [
-                assessment("offline", "pass"),
-                assessment("incremental", "fail"),
+                assessment("offline", "pass", 2),
+                assessment("incremental", "fail", 4),
             ]}),
             json!({"rec_id": "c", "type": "candidate", "assessments": []}),
         ]
     };
-    let fails_a_mandatory_requirement = json!({
-        "type": "candidate",
-        "assessments": {"$elemMatch": {
-            "result": "fail",
-            "$some": {
-                "follow": ["requirement"],
-                "where": {"type": "requirement", "priority": "mandatory"},
-            },
-        }},
-    });
+    let fails_a_mandatory_requirement = taught(EXAMPLE_ELEM_MATCH_SOME);
+
+    // b's failure and its score below 3 are on different assessments.
+    assert_eq!(
+        matching(&store("optional"), taught(EXAMPLE_ELEM_MATCH)),
+        ["a"]
+    );
 
     assert_eq!(
         matching(&store("optional"), fails_a_mandatory_requirement.clone()),

@@ -434,6 +434,49 @@ The second fix supersedes two details above: `holds_locally` is gone, and
 `Condition::rank` no longer looks for a `$some`. `Condition::holds` now exists
 only for a resolved condition, so S1's `selects` closure is gone too.
 
+### S3: teaching (2027-01-01, Opus)
+
+`just check` is green. No behaviour changed.
+
+**What was written**
+
+- `learn`, "Querying": the operator, which field to name at each scope, the silent empty
+  answer from naming the outer field again, and when contradictions are looked for. Two
+  examples, printed from constants (`EXAMPLE_ELEM_MATCH`, `EXAMPLE_ELEM_MATCH_SOME`) that
+  `tests/elem_match.rs` runs. The false limit is gone. In its place: no query can sort by a
+  value inside an embedded object, or return that object alone.
+- `docs/cli.md`: a section, "Testing an embedded object", whose examples are executed. Its
+  "Filtering on a relationship" also said a predicate cannot test a page inside an embedded
+  object, which the handover's table missed. Corrected.
+- The hygiene set: give a link its own entity to refer to it, sort or amend it, or to start
+  from its target and filter by the link's own fields. Filtering from the owner is no
+  longer a reason.
+- The brief, RFC-002's row and paragraph, and DEC-027's amendment (narrowed completeness,
+  and the corrected `$in` row).
+- No document lists the refusals, so the new one in `src/error.rs` needed no other edit.
+
+**What I chose.** The `$some` example in `learn` is the candidate that fails a mandatory
+requirement, and not the discredited source with a confidence bound. The fresh-agent check
+asks the second, and would otherwise have tested copying.
+
+**The fresh-agent check: passed.** Three runs of `deepseek-flash` through quotient, each
+told to use only `learn` and given the store of the acceptance table. They were not told
+which operator to use. Each ran `census`, then `query '{}'`, then one `$elemMatch` query,
+which answered `c3`. None named `evidence` again inside it, and none tripped on the
+spelling. Limits of the evidence: one model, one question, and a store small enough to read
+whole. Four earlier runs are not counted, because quotient's jail hid the binary (three)
+or mounted the store read-only (one), and receptacle must open its lock to read.
+
+**What the check found.** `census` lists top-level fields only, while the guides say its
+names are complete, so `confidence` looked unused. Both guides now say that an embedded
+object's fields are not listed. Whether `census` should list them is not decided.
+
+**Left to David**
+
+- Whether the two walkthroughs in use-cases.md are published in `docs/use-cases/`.
+- The names: `$elemMatch` and the refusal sentences are still provisional.
+- The release and the push.
+
 ## Not in scope
 
 - Qualifying an incoming reference by a field of the embedded object around

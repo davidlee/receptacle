@@ -269,9 +269,9 @@ Short form
   hyphen-led id always goes after --, because a word such as -title is read as
   -t itle without an error.
   What the short form cannot say is not a gap in the store: grouping, $or of
-  groups, $not, $some, any range bound but --since's, a field name or a value
-  holding =, ~ or a comma, and a string that looks like a number are all for -j,
-  or receptacle query. priority>=3 and priority<=3 are refused, naming $gte and
+  groups, $not, $some, $elemMatch, any range bound but --since's, a field name or
+  a value holding =, ~ or a comma, and a string that looks like a number are all
+  for -j, or receptacle query. priority>=3 and priority<=3 are refused, naming $gte and
   $lte; priority>3 is read as a bare word. receptacle query takes the full
   specification and is the complete surface. receptacle q adds a short spelling of
   the hot paths and does not replace it.
@@ -347,16 +347,21 @@ Querying
   with no $ key is a literal and means $eq; one with only $ keys is an operator
   object and its operators are ANDed; a value mixing the two is refused, naming
   the field. The field operators are $eq, $ne, $in, $exists, $contains, $refers,
-  $gt, $gte, $lt and $lte. The last four take a number or a string and match
-  only a field of the same type: numbers by value, strings by their UTF-8 bytes.
-  Two conditions can match nothing without being an error: bounds that cross
-  with no $eq or $in, as {\"n\":{\"$gt\":8,\"$lt\":2}}, and an $in whose members each
-  satisfy a different condition, as {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}. Only
-  conditions on one field are checked together: a contradiction between $and
-  clauses, or inside an $or, is not refused and matches nothing. $refers takes
-  an id or an array of ids, and holds of a field that refers to any of them: one
-  reference, an array of them, or one nested deeper, stored target or not. Under
-  $not it also holds of an entity without the field. A missing field fails every
+  $gt, $gte, $lt, $lte and $elemMatch. $gt, $gte, $lt and $lte take a number or a
+  string and match only a field of the same type: numbers by value, strings by
+  their UTF-8 bytes. $elemMatch tests an embedded object, as described below.
+  Most contradictions between conditions on one field are refused. Contradictions
+  are looked for in the request alone, before the store is opened, and some
+  conditions match nothing without being an error: bounds that cross with no $eq
+  or $in, as {\"n\":{\"$gt\":8,\"$lt\":2}}, and an $in whose members each satisfy a
+  different condition, as {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}. Only the store
+  can answer a condition on a neighbour, so an $elemMatch that holds a $some is
+  not checked against $eq or $in on the same field. Only conditions on one field
+  are checked together: a contradiction between $and clauses, or inside an $or,
+  is not refused and matches nothing.
+  $refers takes an id or an array of ids, and holds of a field that refers to any
+  of them: one reference, an array of them, or one nested deeper, stored target or
+  not. Under $not it also holds of an entity without the field. A missing field fails every
   operator except $exists, whose boolean decides — present null is present, and
   null is an ordinary stored value rather than an absence. A field no entity
   carries is not an error: it fails every operator exactly as a missing field on
@@ -383,9 +388,28 @@ Querying
   or the wrong direction, matches every entity at exit 0. Run the clause without
   $not first: if it matches nothing, check the name and the direction in
   receptacle census.
+  $elemMatch tests a predicate on one embedded object: the plain object a field
+  holds, or any one plain object in the array it holds. Every condition must hold
+  on that same object. Suppose each candidate stores its assessments like this:
+    {\"rec_id\":\"a\",\"type\":\"candidate\",\"assessments\":[{\"requirement\":{\"rec_id\":\"offline\"},\"result\":\"fail\",\"score\":1}]}
+  This finds candidates with a failed assessment that scored below 3:
+    receptacle query '{\"where\":{\"assessments\":{\"$elemMatch\":{\"result\":\"fail\",\"score\":{\"$lt\":3}}}}}'
+  Inside $elemMatch, name the object's own fields and never the outer field again:
+  naming assessments inside it would answer empty at exit 0. In a $some there,
+  follow names a field of the object, and the where of that $some is about the
+  stored neighbour. This finds candidates that fail a mandatory requirement:
+    receptacle query '{\"where\":{\"assessments\":{\"$elemMatch\":{\"result\":\"fail\",\"$some\":{\"follow\":[\"requirement\"],\"where\":{\"priority\":\"mandatory\"}}}}}}'
+  A walk from the candidate still names assessments, the top-level field.
+  Nothing can refer to an embedded object, so backlinks is refused directly inside
+  $elemMatch; the where of a $some inside it may use backlinks again.
+  receptacle census does not list an embedded object's fields, so read one entity
+  to see them.
+  Nest another $elemMatch to test an object inside the object. A reference is not
+  an embedded object: test what it refers to with $some or $refers. Under $not,
+  $elemMatch also holds of an entity with no such object, or without the field.
   Some questions have no query. A predicate cannot compare two fields of one
-  entity, test one value inside an embedded object, match a regular expression or
-  ignore case, though search does. A reply holds entities and not counts or sums.
+  entity, match a regular expression or ignore case, though search does. No query
+  can sort by a value inside an embedded object, or return that object alone. A reply holds entities and not counts or sums.
   For any of these, select the fields and finish the work yourself. For the largest
   value of a field, order it desc with limit 1; \"truncated\" is then true whenever more than
   one entity matched. A walk follows the same fields at every hop, so following a
@@ -683,6 +707,15 @@ pub const EXAMPLE_FOLLOW_Q: &str = "session --follow part-of --depth 2 --ids";
 /// identity rather than a `where` of its own.
 pub const EXAMPLE_FILTER_Q: &str = "IDS status=open --ids";
 
+/// `$elemMatch` on data with no reference: both conditions hold of one assessment.
+/// `tests/elem_match.rs` runs it, and [`EXAMPLE_ELEM_MATCH_SOME`], on one store.
+pub const EXAMPLE_ELEM_MATCH: &str =
+    r#"{"where":{"assessments":{"$elemMatch":{"result":"fail","score":{"$lt":3}}}}}"#;
+
+/// `$elemMatch` with a `$some` inside it, which follows a reference the selected
+/// object holds: the candidates that fail a mandatory requirement (IMP-031).
+pub const EXAMPLE_ELEM_MATCH_SOME: &str = r#"{"where":{"assessments":{"$elemMatch":{"result":"fail","$some":{"follow":["requirement"],"where":{"priority":"mandatory"}}}}}}"#;
+
 /// The Workflows recipe's "read them back" call: one entity, addressed by its
 /// `rec_id`, with the two fields a reader wants — the JSON argument the guide
 /// hands to `receptacle render`.
@@ -847,7 +880,7 @@ mod tests {
         // Whole words: `$gt` is a substring of `$gte`, and `$lt` of `$lte`.
         let guide = guide();
         let words: std::collections::BTreeSet<&str> = guide
-            .split(|c: char| c != '$' && !c.is_ascii_lowercase())
+            .split(|c: char| c != '$' && !c.is_ascii_alphabetic())
             .collect();
         for taught in [
             "$and",
@@ -864,6 +897,7 @@ mod tests {
             "$gte",
             "$lt",
             "$lte",
+            "$elemMatch",
         ] {
             assert!(words.contains(taught), "the guide omits {taught}");
         }
@@ -979,7 +1013,7 @@ mod tests {
 
         for limit in [
             "compare two fields of one entity",
-            "test one value inside an embedded object",
+            "sort by a value inside an embedded object, or return that object alone",
             "match a regular expression",
             "A reply holds entities and not counts or sums",
             "order it desc with limit 1",
@@ -994,6 +1028,26 @@ mod tests {
                 !short_form().contains(impossible),
                 "the short form sends {impossible} to receptacle query, which refuses it"
             );
+        }
+    }
+
+    /// IMP-031: which field to name at each scope, and what answers empty at exit 0.
+    #[test]
+    fn querying_says_what_elem_match_tests_and_which_fields_to_name() {
+        let section = flattened_section("\nQuerying\n", "\nTraversal\n");
+
+        for claim in [
+            "Every condition must hold on that same object",
+            "Inside $elemMatch, name the object's own fields and never the outer field again",
+            "follow names a field of the object",
+            "the where of that $some is about the stored neighbour",
+            "backlinks is refused directly inside $elemMatch",
+            "A reference is not an embedded object",
+            "Contradictions are looked for in the request alone, before the store is opened",
+            "an $elemMatch that holds a $some is not checked against $eq or $in",
+            "receptacle census does not list an embedded object's fields, so read one entity to see them",
+        ] {
+            assert!(section.contains(claim), "Querying omits: {claim}");
         }
     }
 
@@ -1285,6 +1339,8 @@ mod tests {
             format!("receptacle q {EXAMPLE_NEWEST_Q}"),
             EXAMPLE_SEARCH.to_owned(),
             format!("receptacle f {EXAMPLE_SEARCH_F}"),
+            EXAMPLE_ELEM_MATCH.to_owned(),
+            EXAMPLE_ELEM_MATCH_SOME.to_owned(),
         ] {
             assert!(
                 guide().contains(&example),

@@ -33,11 +33,12 @@ When a link needs its own entity
 
   Use a plain reference when the field name says enough. For detail that
   belongs only to the owner, put the reference and the detail together in
-  an embedded object. You can read that object with its owner, but a query
-  cannot filter on a field inside it.
+  an embedded object. You read that object with its owner, and `$elemMatch`
+  finds owners by the fields inside it.
 
-  Give the link its own entity when you need to filter, sort or amend it
-  independently. For example, a claim can list citations in `evidence`.
+  Give the link its own entity when you need to refer to it, sort it or amend
+  it independently, or to start from its target and filter by the link's own
+  fields. For example, a claim can list citations in `evidence`.
   Each citation records `confidence` and points to a paper via `cited-source`.
   A walk applies every selected label at every hop. Using `cited-source`
   avoids following an unrelated `source` on the claim itself.

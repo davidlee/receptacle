@@ -173,6 +173,7 @@ Plain values imply structural equality. An object containing operator keys is an
 - $gte: greater than or equal, by the same rule.
 - $lt: less than, by the same rule.
 - $lte: less than or equal, by the same rule.
+- $elemMatch: a predicate object; the field is a plain embedded object it holds of, or an array with at least one such object as an immediate member.
 - Missing fields fail every field operator except the appropriate $exists test.
 - No coercion, regex, JSONPath, nested-field syntax, executable predicates or Lua.
 
@@ -185,6 +186,16 @@ $some is a clause beside $and, $or and $not. It holds of an entity with at least
 - where, optional: a predicate the neighbour must satisfy. It may hold another $some.
 - The whole store is searched, whatever from and budget say. A dangling reference is not a neighbour.
 - A relation name no entity uses is not refused; the guide warns that it matches everything under $not.
+
+$elemMatch tests every condition on the same embedded object (IMP-031):
+#+begin_src json
+{"where":{"assessments":{"$elemMatch":{"result":"fail","$some":{"follow":["requirement"],"where":{"priority":"mandatory"}}}}}}
+#+end_src
+
+- Fields inside it, and the follow of a $some inside it, are the embedded object's. The where of that $some tests a stored entity, with the full predicate language.
+- References, scalars, nulls and nested arrays are not candidates. Another $elemMatch selects an object inside the object.
+- backlinks directly inside it is refused, even under $not: nothing can refer to an object with no rec_id.
+- Beside $eq or $in it is checked against the given values before store access, unless it holds a $some at any depth.
 
 ** Traversal
 Any embedded object containing =rec_id= is a reference under the entity conventions. Scan inside selected top-level fields, recursively through embedded values/arrays. A backlink's label is the originating top-level field, even if the reference is nested deeper.

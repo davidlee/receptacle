@@ -12,7 +12,7 @@ the question is decidable by evaluation, and a false answer is refused by name:
 | --- | --- |
 | nothing, with `$exists:false` beside anything else | absence and presence cannot both hold |
 | one value — `$eq v` present | evaluate every other condition on `v` |
-| a finite set — `$in S` present | some member of `S` must satisfy every other condition |
+| a finite set — `$in S` present | each other condition must hold of some member of `S` (corrected 2027-01-01, below) |
 | nothing at all — neither `$eq` nor `$in` | nothing is provable |
 
 **Position.** A proof about one field is not yet a proof about the query. The check is
@@ -99,6 +99,30 @@ So inside a negated `$and`, a `$some` is always the child that can be false.
 
 A relation name no entity uses is the same case as a field no entity carries, and is
 decided the same way: taught, not refused.
+
+## Amended 2027-01-01: `$elemMatch`, and what `$in` requires
+
+Added by IMP-031, whose `$elemMatch` tests a predicate on one object embedded in a field.
+
+**Position.** A demanded `$elemMatch` passes demand to its own predicate, as `$some` does.
+One that need not hold is never refused on that account: a field may hold no object.
+
+**Decidability narrows.** Beside `$eq` or `$in`, an `$elemMatch` is evaluated on the given
+values like any other condition, unless its predicate holds a `$some` at any depth. Then it
+is left out of that check, because only the store can answer for a neighbour. The other
+conditions on the field are still checked. So this can never hold, and is not refused:
+
+    {"x":{"$eq":[{"n":1}],"$elemMatch":{"n":2,"$some":{"follow":["r"]}}}}
+
+Catching it needs partial evaluation through the predicate's Boolean structure, which the
+diagnostic is not worth. Soundness is unchanged: nothing refused can hold in any store.
+
+**The `$in` row, corrected.** The table above said, and this record's `choice` field
+still says, that some member of `S` must satisfy every other condition. SL-013 (range operators; its design, "Refusing impossible conditions",
+step 2) replaced that, and this record was not updated. The rule in force: members equal
+to `$ne` are removed, then each other condition needs a witness among those left. Different
+members may be witnesses for different conditions, so `{"n":{"$in":[1,9],"$gt":2,"$lt":8}}`
+is accepted and matches nothing. `learn` teaches this.
 
 ## Why refuse rather than diagnose
 

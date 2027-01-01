@@ -132,7 +132,7 @@ $ receptacle q --refers questions=q-query --select title
 {"dangling":[],"missing":[],"objects":[{"rec_id":"receptacle","title":"Receptacle"}],"truncated":false,"truncation_reasons":[]}
 ```
 
-**What it cannot say, and the JSON that can.** `$or`, `$and`, `$not` and `$some` have no short
+**What it cannot say, and the JSON that can.** `$or`, `$and`, `$not`, `$some` and `$elemMatch` have no short
 form at all, and of the range operators it has only `--since`:
 
 ```console
@@ -308,10 +308,11 @@ and breaking ties by `rec_id`; and no `limit` still caps a result at 100 (10 in 
 and `f`) with `"truncated": true` and a reason. `where` is a predicate over
 one entity's top-level fields — `$eq`, `$ne`, `$in`, `$exists`, `$contains`,
 `$refers` (the field refers to an id, or to any of an array of ids), `$gt`,
-`$gte`, `$lt` and `$lte`,
+`$gte`, `$lt` and `$lte`, and `$elemMatch` to test
+[an object embedded in the field](#testing-an-embedded-object),
 ANDed by default, with `$and`, `$or` and `$not` to compose, and `$some` to ask
 about [the entities one reference away](#asking-about-neighbours) — and it filters the
-named roots only, before any traversal. The last four take a number or a string
+named roots only, before any traversal. The four range operators take a number or a string
 and match only a field of the same type: numbers by value, strings by their UTF-8
 bytes. `keep` takes the same predicate and
 filters what the walk reached, roots included, before `order` and `limit`; the
@@ -359,8 +360,10 @@ go to stderr, and a failure never prints a success envelope.
 
 **What no query can ask.** These have no spelling in JSON either:
 
-- Compare two fields of one entity, test one value inside an embedded object, match a
-  regular expression, or ignore case, though `search` does.
+- Compare two fields of one entity, match a regular expression, or ignore case, though
+  `search` does.
+- Sort by a value inside an embedded object, or return that object without its owner's
+  whole field.
 - Count or sum. A reply holds entities, so select the fields and finish the work
   yourself. The largest value of a field needs no such work: `order` it `desc` with
   `limit` 1.
@@ -418,7 +421,8 @@ $ receptacle census
   inferred from an id.
 - `rec_id`, `rec_created` and `rec_updated` are left out of `fields` and `values`, and
   `type` is left out of `values`.
-- **Names are complete.** A type, field or relation that is not listed is not used.
+- **Names are complete.** A type, field or relation that is not listed is not used. Fields
+  are an entity's own: those of an object embedded in one are not listed.
 - **Values are not.** A value is a string without whitespace, alone or as an item of an
   array. A field appears only when such values are used at least twice each on average,
   which keeps out paths, hashes and one-word titles. To learn whether a value is used,
@@ -462,13 +466,14 @@ matches every entity at exit 0, and so does the wrong direction. Run the clause 
 
 ### Filtering on a relationship
 
-Suppose a claim cites a paper. If all you need is a page number to display,
-you can store `{"source":{"rec_id":"p"},"page":17}` inside the claim's
-`evidence` list. A walk follows `evidence` straight to p. You can select the
-list, but a predicate cannot test the page inside it.
+Suppose a claim cites a paper. If the details belong only to the claim, you can
+store `{"source":{"rec_id":"p"},"page":17}` inside the claim's `evidence` list.
+A walk follows `evidence` straight to p, and [`$elemMatch`](#testing-an-embedded-object)
+finds claims by what the list holds.
 
-To filter by a citation's confidence, give the citation its own `rec_id`.
-You can declare all three entities in one call.
+Give the citation its own `rec_id` to refer to it, sort citations or amend one
+alone. You also need that to start at the paper and filter by a citation's
+confidence. You can declare all three entities in one call.
 
 ```sh
 receptacle declare '{"rec_id":"c","type":"claim","evidence":[{"rec_id":"e","type":"citation","confidence":0.8,"cited-source":{"rec_id":"p","type":"paper","status":"discredited"}}]}'
@@ -503,6 +508,54 @@ confidence from one citation and the paper from another. To ask the reverse
 question, start at the paper and use `backlinks` on `cited-source`, then
 `backlinks` on `evidence`. See `receptacle conventions hygiene` for the
 tradeoffs when choosing how to store a link.
+
+## Testing an embedded object
+
+`$elemMatch` tests a predicate on one embedded object: the plain object a field holds, or
+any one plain object in the array it holds. Every condition must hold on that same object.
+
+Here each candidate tool records how it did against each requirement:
+
+```console
+$ receptacle declare -c '[{"rec_id":"offline","type":"requirement","priority":"mandatory"},{"rec_id":"incremental","type":"requirement","priority":"optional"},{"rec_id":"a","type":"candidate","assessments":[{"requirement":{"rec_id":"offline"},"result":"fail","score":1},{"requirement":{"rec_id":"incremental"},"result":"pass","score":8}]},{"rec_id":"b","type":"candidate","assessments":[{"requirement":{"rec_id":"offline"},"result":"pass","score":2},{"requirement":{"rec_id":"incremental"},"result":"fail","score":4}]}]'
+{"counts":{"created":4,"unchanged":0,"updated":0},"generated":[],"missing":[]}
+$ receptacle query '{"where":{"assessments":{"$elemMatch":{"result":"fail","score":{"$lt":3}}}},"select":[]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"a"}],"truncated":false,"truncation_reasons":[]}
+```
+
+b has a failure and a score below 3, but on different assessments, so it does not match.
+
+A `$some` inside `$elemMatch` follows a reference that the same object holds. Which
+candidates fail a mandatory requirement?
+
+```console
+$ receptacle query '{"where":{"assessments":{"$elemMatch":{"result":"fail","$some":{"follow":["requirement"],"where":{"priority":"mandatory"}}}}},"select":[]}'
+{"dangling":[],"missing":[],"objects":[{"rec_id":"a"}],"truncated":false,"truncation_reasons":[]}
+```
+
+Each level of that query names the fields of a different thing:
+
+| where you are | whose fields you name | in the example |
+| --- | --- | --- |
+| the outer `where`, and a walk's `follow` | the stored entity's | `assessments` |
+| inside `$elemMatch`, and the `follow` of a `$some` there | the embedded object's | `result`, `requirement` |
+| the `where` of that `$some` | the stored neighbour's | `priority` |
+
+**Naming the outer field again inside `$elemMatch` is not refused.** The object has no
+field of that name, so the query answers empty at exit 0.
+
+- It works in `where` and `keep`. The reply holds the owner, not the object that matched.
+- References, text, numbers, nulls and arrays inside the array are skipped. Test what a
+  reference refers to with `$some` or `$refers`.
+- `receptacle census` does not list an embedded object's fields. Read one entity to see them.
+- Nest another `$elemMatch` to test an object inside the object.
+- Nothing can refer to an embedded object, so `backlinks` directly inside `$elemMatch` is
+  refused with exit 2. The `where` of a `$some` inside it may use `backlinks` again.
+- Under `$not` it also holds of an entity with no such object, or without the field.
+- Contradictions are looked for in the request alone, before the store is opened. Beside
+  `$eq` or `$in` on the same field, an `$elemMatch` that no given value satisfies is
+  refused with exit 2. One that holds a `$some` is not checked against those values,
+  because only the store can answer for a neighbour. It may match nothing at exit 0.
 
 ## Compact reads
 
