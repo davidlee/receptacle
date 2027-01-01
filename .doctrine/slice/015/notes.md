@@ -6,7 +6,7 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: 2027-01-01 · plan reviewed, awaiting David's approval · 8a85ef1
+fresh-as-of: 2027-01-01 · slice `ready`, plan approved by David · 4912ed1
 
 ### Produced
 
@@ -202,3 +202,27 @@ pending and has not ruled on it separately.
   replaces step 5's pooled count in RV-041 F-4; the per-row win, loss and tie are
   unchanged. Claude recommended it, because `rg` lists more than ten files for most of the
   words, so the words could hide a poor result on phrases. His reply: "your rec".
+
+## Implementation run
+
+User rulings, 2027-01-01:
+
+- David approved the plan and the start of execution ("yes").
+- Execution runs under `/super-orchestrator` with **Anthropic subagents as the workers,
+  not pi**, at every tier, the `sub-orchestrator` agent included.
+- The verdict rule: see "Planning".
+
+Already settled, so not an interrupt:
+
+- `rust-stemmers` `=1.2.0` is an accepted new runtime dependency (DEC-063). Any other new
+  dependency, or another version, is David's decision.
+
+Facts checked before the run:
+
+- `just check` exits 0 on the host at `4912ed1` (about 12 s warm). Host gate command:
+  `just check`.
+- Metanoia's `.receptacle` is clean at its HEAD, `109f96d`.
+- `receptacle` on PATH is 0.6.5, which has no search. New behaviour is in
+  `target/debug/receptacle`.
+
+## Autonomy log

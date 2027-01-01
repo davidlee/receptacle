@@ -1,7 +1,7 @@
 id = 15
 slug = "ranked-search"
 title = "Search: find entities by the words they contain, ranked, with a snippet"
-status = "design"
+status = "ready"
 created = "2027-01-01"
 updated = "2027-01-01"
 tags = []
