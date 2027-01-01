@@ -337,6 +337,23 @@ fails it.
   so S2 must not evaluate a predicate with `$some` against a bounded value.
   The settled rule already excludes that.
 
+**Codex review of 9fe8e0b (2027-01-01)**
+
+No findings against S1 and no review ledger opened. The reviewer reports 72
+CLI comparisons through `where` and `keep` beyond the committed tests. It
+raised one point for S2, which predates S1:
+
+- Beside `$in`, `contradiction` lets each condition find its witness in a
+  different listed value (the comment in step 4 of `contradiction` says so).
+  DEC-027's table says some one member must satisfy every other condition.
+  The two disagree.
+- So giving `$elemMatch` a rank is not enough to refuse this, which no
+  stored value can satisfy:
+  `{"x":{"$in":[[{"n":1}],[{"n":2}]],"$contains":{"n":1},"$elemMatch":{"n":2}}}`
+- S2 should pin that case, and state which rule holds when it records the
+  change against DEC-027. I confirmed the code comment. I did not check the
+  reviewer's citation of SL-013's design.
+
 **Open**
 
 - `Condition::map_some` copies seven variants to change one. Splitting the
