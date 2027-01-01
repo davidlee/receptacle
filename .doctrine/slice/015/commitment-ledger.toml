@@ -1,0 +1,835 @@
+schema = "commitment-ledger/1"
+
+[[extracted]]
+section = "sec-1"
+fingerprint = "fbcbdf1c0f40"
+
+[[extracted]]
+section = "sec-2"
+fingerprint = "fcaed8a4907d"
+
+[[extracted]]
+section = "sec-3"
+fingerprint = "70628ccf3f53"
+
+[[extracted]]
+section = "sec-4"
+fingerprint = "5a0e3b589d08"
+
+[[extracted]]
+section = "sec-5"
+fingerprint = "8776139c7036"
+
+[[commitment]]
+id = "C-01"
+kind = "explicit"
+source = { section = "sec-1", heading = "The key" }
+quote = '''
+`search` takes one string. `spec::parse` splits it into words with the tokenizer that
+reads the store, so `c-merge` is the words `c` and `merge`, and case is folded. Words with
+the same stem form one term (see "Terms"), so the order of the words and a repeated word
+change nothing.'''
+satisfied_by = ["PHASE-02/EX-3", "PHASE-03/EX-1"]
+how = "one tokenizer for query and store; terms are a stem-ordered set"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-02"
+kind = "explicit"
+source = { section = "sec-1", heading = "The key" }
+quote = '''
+| a string with at least one word | accepted |
+| not a string | refused, exit 2, by the existing invalid-value refusal: `search` wants "a string holding at least one word" |
+| a string with no word (`""`, `"--"`) | the same refusal |'''
+satisfied_by = ["PHASE-03/EX-1"]
+how = "the criterion quotes the wanted text and both empty spellings"
+needs = ["C-01"]
+gated_by = ["PHASE-03/EN-1"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-03"
+kind = "explicit"
+source = { section = "sec-1", heading = "The key" }
+quote = '''
+The refusal happens at parse, before any store is read (DEC-004). A word that no entity
+holds is not refused: it matches nothing (DEC-027).'''
+satisfied_by = ["PHASE-03/EX-1"]
+how = "refused before a store is opened; an unheld word is empty at exit 0"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-04"
+kind = "explicit"
+source = { section = "sec-1", heading = "The key" }
+quote = '''
+`search` is refused as an unknown key today, so no existing query changes meaning
+(DEC-019).'''
+satisfied_by = ["PHASE-03/EX-4"]
+how = "the four reply suites pass unedited"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-05"
+kind = "explicit"
+source = { section = "sec-1", heading = "The verbs" }
+quote = '''
+| `find [JSON]` | a specification; `-` or no argument reads stdin, as `query` does | hits |
+| `f TOKENS` | words, filters and flags | hits |'''
+satisfied_by = ["PHASE-04/EX-1", "PHASE-04/EX-4"]
+how = "both verbs print hits; find reads its operand as query does"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-06"
+kind = "explicit"
+source = { section = "sec-1", heading = "The verbs" }
+quote = '''
+`find` refuses a specification without `search` (a new refusal: "find needs search").
+`f` with no search word reaches the same refusal, because it compiles to the same
+specification.'''
+satisfied_by = ["PHASE-04/EX-3"]
+how = "one new refusal, reached by both verbs"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-07"
+kind = "explicit"
+source = { section = "sec-1", heading = "The verbs" }
+quote = '''
+`find` applies two defaults to its specification before selecting: `limit` 10 where none
+is given, and `select` of `type` and `title` where none is given. Everything else in the
+specification means what it means to `query`.'''
+satisfied_by = ["PHASE-04/EX-2"]
+how = "both defaults give way to given values"
+needs = ["C-02"]
+gated_by = ["PHASE-04/EN-1"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-08"
+kind = "explicit"
+source = { section = "sec-1", heading = "The short form" }
+quote = '''
+| a bare word | a root id | a search word |
+| `field=value`, `field~text`, … | a filter | a filter |
+| `--from=ID` | a root | a root: the only way to give one |
+| `--search "words"` | the search words | more search words, added to the bare ones |
+| every other flag | as documented | the same |'''
+satisfied_by = ["PHASE-04/EX-4", "PHASE-03/EX-6"]
+how = "PHASE-03 adds --search to q and r; PHASE-04 gives f its reading of a bare word"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-09"
+kind = "explicit"
+source = { section = "sec-1", heading = "The short form" }
+quote = '''
+The bare words of `f`, in order, joined by spaces, then the words of `--search`, become
+the `search` string. `f -j JSON` is `find JSON`.'''
+satisfied_by = ["PHASE-04/EX-4"]
+how = "order, join and -j are in the criterion"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-10"
+kind = "explicit"
+source = { section = "sec-1", heading = "The short form" }
+quote = '''
+The compiler still emits a specification object and hands it to `spec::parse`
+(DEC-038). `f` adds no meaning that `find` lacks (DEC-034); it refuses nothing of its own
+(DEC-039). The grammar stays a bare `Vec<String>` with flags (DEC-037).'''
+satisfied_by = ["PHASE-04/EX-4", "PHASE-03/EX-6"]
+how = "one specification object out of dsl::compile, no refusal of its own"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-11"
+kind = "explicit"
+source = { section = "sec-1", heading = "The short form" }
+quote = '''
+The cost is that one token means two things across verbs. The guide states it where
+`f` is introduced.'''
+satisfied_by = ["PHASE-04/EX-6"]
+how = "a pinned sentence of the Searching section"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-12"
+kind = "explicit"
+source = { section = "sec-2", heading = "An entity's text" }
+quote = '''
+The text of an entity is its own `rec_id` and its **strings**. One traversal yields the
+strings. The score and the snippet both read its result, so a string that is not scored is
+never shown.'''
+satisfied_by = ["PHASE-02/EX-4"]
+how = "one traversal, read by score and snippet"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-13"
+kind = "explicit"
+source = { section = "sec-2", heading = "An entity's text" }
+quote = '''
+The traversal visits the entity's values in **reading order**: an object's members by
+field name, in the byte order `serde_json`'s map already iterates in; an array's items in
+their own order; depth first. It yields every string value at any depth, except:
+
+- **at the root only**, the values of `rec_id`, `rec_created` and `rec_updated`. The two
+  times are reserved at the root and nowhere else (`entity::is_reserved_time`,
+  `docs/store-format.md`). In an embedded object they are the caller's data, and text.
+- a reference (an object holding `rec_id`, below the root), which is skipped whole: the
+  id it names is not text. `entity::reference_id` recognises it, as it does for
+  `entity::scan_refs`, so the two cannot disagree.
+
+Field names, numbers, booleans and null are not strings.'''
+satisfied_by = ["PHASE-02/EX-4"]
+how = "reading order and each exclusion are in the criterion"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-14"
+kind = "explicit"
+source = { section = "sec-2", heading = "An entity's text" }
+quote = '''
+`orchid` finds this entity, with the snippet `orchid`. `2027` and `y` do not find it.'''
+satisfied_by = ["PHASE-02/EX-4"]
+how = "the entity is the test fixture"
+needs = ["C-13"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-15"
+kind = "explicit"
+source = { section = "sec-2", heading = "Tokens" }
+quote = '''
+A token is a maximal run of alphanumeric characters, lowercased. `src/memory.rs` is
+`src`, `memory`, `rs`. The tokenizer reports each token's byte span, which the snippet
+needs.'''
+satisfied_by = ["PHASE-02/EX-2"]
+how = "the criterion adds that spans index the original text"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-16"
+kind = "explicit"
+source = { section = "sec-2", heading = "When a token matches a word" }
+quote = '''
+A token matches a query word when either holds:
+
+- their English stems are equal (`rust-stemmers`, Snowball English)
+- the word has three or more characters and the token begins with it
+
+An entity matches when any of its tokens matches any query word.'''
+satisfied_by = ["PHASE-02/EX-3"]
+how = "both arms and the three-character floor"
+needs = ["C-15"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-17"
+kind = "explicit"
+source = { section = "sec-2", heading = "Terms" }
+quote = '''
+DEC-064 says a repeated query word counts once. This design fixes what "repeated" means:
+query words with the same stem are one **term**. A token matches a term when it matches
+any of the term's words. The terms of a query are a set, ordered by stem.'''
+satisfied_by = ["PHASE-02/EX-3"]
+how = "terms are a set ordered by stem"
+needs = ["C-16"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-18"
+kind = "explicit"
+source = { section = "sec-2", heading = "Terms" }
+quote = '''
+So `agree agreed` gives the hits and the scores of `agree`, in either order: no hit is
+lost to the merge, and no occurrence is counted twice within a term.'''
+satisfied_by = ["PHASE-02/EX-3"]
+how = "VT-2 compares the three spellings"
+needs = ["C-17"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-19"
+kind = "explicit"
+source = { section = "sec-2", heading = "Terms" }
+quote = '''
+Two words with different stems are two terms, and one token may match both: `vocabulary`
+matches `vocab` by prefix and `vocabulary` by stem, in the query `vocab vocabulary`. It
+then counts once for each term. That is accepted: the caller asked for both.'''
+satisfied_by = ["PHASE-02/EX-5", "PHASE-02/EX-6"]
+how = "counted per term in the score, once in the snippet count"
+needs = ["C-17"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-20"
+kind = "explicit"
+source = { section = "sec-2", heading = "Terms" }
+quote = '''
+The sum over terms is taken in stem order, so the same query gives the same bits whatever
+order its words were written in.'''
+satisfied_by = ["PHASE-02/EX-5"]
+how = "stem order is in the criterion"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-21"
+kind = "explicit"
+source = { section = "sec-2", heading = "The score" }
+quote = '''
+Okapi BM25, written in this crate, with k1 = 1.2 and b = 0.75.
+
+```
+N      entities in the store
+avgdl  mean token count of an entity's text
+for a term w and an entity e:
+  f(w,e)  the number of e's tokens that match w
+  n(w)    the number of entities with f(w,e) > 0
+  idf(w)  ln(1 + (N - n(w) + 0.5) / (n(w) + 0.5))
+score(e) = sum over w of  idf(w) * f(w,e) * (k1 + 1) / (f(w,e) + k1 * (1 - b + b * |e| / avgdl))'''
+satisfied_by = ["PHASE-02/EX-5"]
+how = "the formula and both constants"
+needs = ["C-16"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-22"
+kind = "explicit"
+source = { section = "sec-2", heading = "The score" }
+quote = '''
+`N`, `avgdl` and `n(w)` are taken over the whole store, whatever the selection holds. A
+score therefore does not move when a filter or a walk is added.'''
+satisfied_by = ["PHASE-02/EX-5"]
+how = "whole-store statistics whichever ids are ranked; PHASE-03/VT-1 checks it again with a filter"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-23"
+kind = "explicit"
+source = { section = "sec-2", heading = "The score" }
+quote = '''
+There is no field weight, and the score is not printed (DEC-063).'''
+satisfied_by = ["PHASE-02/EX-5", "PHASE-04/EX-1"]
+how = "the formula has no weight; the exact members of the reply leave no place for a score"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-24"
+kind = "explicit"
+source = { section = "sec-2", heading = "The order" }
+quote = '''
+Scores are `f64`. Before two are compared, each is rounded to a whole number of
+millionths, as an unsigned integer. The larger comes first; equal numbers order by
+`rec_id` ascending, which is DEC-006's final tie-break. The order is total.'''
+satisfied_by = ["PHASE-02/EX-5"]
+how = "millionths as unsigned integers, then rec_id"
+needs = ["C-21"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-25"
+kind = "explicit"
+source = { section = "sec-2", heading = "The order" }
+quote = '''
+two
+platforms disagree only when a score lies within about 1e-16 of a rounding boundary. The
+tests keep wide margins between the scores they compare.'''
+satisfied_by = ["PHASE-02/EX-7"]
+how = "wide margins or exact equality"
+verdict = "deferred"
+note = "macOS itself is proved by CI after a push; the audit cites the run"
+
+[[commitment]]
+id = "C-26"
+kind = "explicit"
+source = { section = "sec-2", heading = "Cost" }
+quote = '''
+Each search tokenizes the whole store and stems each distinct token once. Nothing is
+stored'''
+satisfied_by = ["PHASE-02/EX-5"]
+how = "each distinct token stemmed once; a pure module has nowhere to store an index"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-27"
+kind = "explicit"
+source = { section = "sec-3", heading = "Where search sits in a selection" }
+quote = '''
+- **Beside a walk.** Search filters what the walk reached, roots included, as `keep`
+  does (DEC-046). The walk still passes through what search drops, and `traversal` is
+  reported as the walk recorded it (DEC-012).'''
+satisfied_by = ["PHASE-03/EX-2"]
+how = "filters what was reached, roots included; the walk account unchanged"
+needs = ["C-24"]
+gated_by = ["PHASE-03/EN-1"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-28"
+kind = "explicit"
+source = { section = "sec-3", heading = "Where search sits in a selection" }
+quote = '''
+- **Without a walk.** Search filters the selection, after `where`.'''
+satisfied_by = ["PHASE-03/EX-2"]
+how = "the same step, with no walk before it"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-29"
+kind = "explicit"
+source = { section = "sec-3", heading = "Where search sits in a selection" }
+quote = '''
+- **Beside `order`.** Explicit keys replace the ranking; search then only filters
+  (DEC-006: `order` replaces discovery order).'''
+satisfied_by = ["PHASE-03/EX-2"]
+how = "search only filters when order keys are given"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-30"
+kind = "explicit"
+source = { section = "sec-3", heading = "Where search sits in a selection" }
+quote = '''
+- **Beside `limit`.** The cap applies after the ranking, so the best are kept.
+  `result_limit` is reported when matches were cut, as today.'''
+satisfied_by = ["PHASE-03/EX-2"]
+how = "the limit follows the ranking"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-31"
+kind = "explicit"
+source = { section = "sec-3", heading = "Where search sits in a selection" }
+quote = '''
+- **Beside `budget`.** A walk that ran out of budget reports `traversal_budget` as
+  today. The search itself always reads the whole store, so its statistics are complete;
+  what may be incomplete is the set the walk reached, and the reply already says so.
+  "No hits" from a truncated walk is therefore marked truncated, and cannot be read as
+  absence (RFC-002's rule).'''
+satisfied_by = ["PHASE-03/EX-5", "PHASE-04/EX-5"]
+how = "query and find halves of one walk"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-32"
+kind = "explicit"
+source = { section = "sec-3", heading = "The case that must not read as absence" }
+quote = '''
+| `find` | `"hits":[]`, `"truncated":true`, `"truncation_reasons":["traversal_budget"]`, and no `traversal` member |
+| `query` with the same `search` | `"objects":[]`, the same two members, and `traversal` with its `frontier` |'''
+satisfied_by = ["PHASE-03/EX-5", "PHASE-04/EX-5"]
+how = "each row of the table has its criterion"
+needs = ["C-27"]
+gated_by = ["PHASE-04/EN-1"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-33"
+kind = "explicit"
+source = { section = "sec-3", heading = "The case that must not read as absence" }
+quote = '''
+`find` says that the answer is incomplete; `query` also says where the walk stopped. The
+guide teaches this: empty hits beside `truncated` is "unknown", and the next step is the
+same search through `query`, or a larger `budget`.'''
+satisfied_by = ["PHASE-04/EX-6"]
+how = "a pinned claim of the Searching section"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-34"
+kind = "explicit"
+source = { section = "sec-3", heading = "The case that must not read as absence" }
+quote = '''
+`Selection` carries a borrow of it so that a
+printer can build snippets for the entities that survived the cap, and for no others.'''
+satisfied_by = ["PHASE-03/EX-3"]
+how = "the selection carries the query"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-35"
+kind = "explicit"
+source = { section = "sec-3", heading = "The case that must not read as absence" }
+quote = '''
+`query` and `render` print a selection as they do now. With `search`, their objects and
+their envelope have the same members as without it: only which entities, and in what
+order, changes. `find` is a third printer of the same selection.'''
+satisfied_by = ["PHASE-03/EX-4"]
+how = "same members; only which entities and what order changes"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-36"
+kind = "explicit"
+source = { section = "sec-4", heading = "The reply of `find`" }
+quote = '''
+| `hits` | the matches, best first |
+| `hits[].entity` | the object `query` would return for this entity, built by the same projection; `rec_id` is always present, and a selected field the entity lacks is omitted (DEC-007) |
+| `hits[].snippet` | text around a match; see below |
+| `missing` | `--from` ids that are not stored, as in the query envelope |
+| `truncated`, `truncation_reasons` | as in the query envelope |'''
+satisfied_by = ["PHASE-04/EX-1"]
+how = "the reply is pinned whole once"
+needs = ["C-34"]
+gated_by = ["PHASE-04/EN-1"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-37"
+kind = "explicit"
+source = { section = "sec-4", heading = "The reply of `find`" }
+quote = '''
+There is no `dangling` and no `traversal` member. A caller that needs a walk's provenance
+asks `query` with `search`.'''
+satisfied_by = ["PHASE-04/EX-1"]
+how = "the criterion names both absent members"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-38"
+kind = "explicit"
+source = { section = "sec-4", heading = "The reply of `find`" }
+quote = '''
+The snippet is beside the entity and not inside it, so a stored field named `snippet`
+cannot collide with it, and DEC-007's rule that an object holds stored fields is kept.'''
+satisfied_by = ["PHASE-04/EX-1"]
+how = "an entity with its own snippet field is a test case"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-39"
+kind = "explicit"
+source = { section = "sec-4", heading = "The snippet" }
+quote = '''
+1. Take the entity's strings, in reading order (both defined under "An entity's text").
+   Its `rec_id` is not one of them, so it is not a candidate.
+2. Count, in each string, the tokens that match at least one term; a token that matches
+   two terms counts once. Choose the string with the most; the first in reading order
+   wins a tie.
+3. Take 80 characters before the first matching token and 80 after it, counted in
+   characters and cut on character boundaries.
+4. Put `…` at an end where text was cut.'''
+satisfied_by = ["PHASE-02/EX-6"]
+how = "all four steps are in the criterion"
+needs = ["C-12", "C-17"]
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-40"
+kind = "explicit"
+source = { section = "sec-4", heading = "The snippet" }
+quote = '''
+A match is found by the search's own rule, stem or prefix, so every hit whose match is in
+a string value has a snippet. When the only match is in `rec_id`, the snippet is the
+empty string.'''
+satisfied_by = ["PHASE-02/EX-6"]
+how = "a stem match and an id-only match are both tested"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-41"
+kind = "explicit"
+source = { section = "sec-4", heading = "The snippet" }
+quote = '''
+For the query
+`merge`, an entity declared as `{"z":"merge last","a":"merge first"}` gives the snippet
+`merge first`.'''
+satisfied_by = ["PHASE-02/EX-6"]
+how = "the exact example is a test"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-42"
+kind = "explicit"
+source = { section = "sec-4", heading = "The snippet" }
+quote = '''
+`find` prints JSON only.'''
+satisfied_by = ["PHASE-04/EX-1"]
+how = "the criterion says JSON only"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-43"
+kind = "explicit"
+source = { section = "sec-5", heading = "Design targets" }
+quote = '''
+`search.rs` knows nothing of specifications, selections or replies: it takes entities
+and words and returns scores and text. `select.rs` owns where search sits; `cli.rs` owns
+which printer runs. `order.rs` does not change: a score is not a stored field, and the
+ranking is a separate sort used only when no keys were given.'''
+satisfied_by = ["PHASE-02/EX-7", "PHASE-03/EX-2"]
+how = "no such type is named in the module; order.rs is unchanged"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-44"
+kind = "explicit"
+source = { section = "sec-5", heading = "Design targets" }
+quote = '''
+The stemmer is reached through one function in `search.rs`, so the crate has one call
+site.'''
+satisfied_by = ["PHASE-02/EX-1"]
+how = "one function"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-45"
+kind = "explicit"
+source = { section = "sec-5", heading = "Evidence needed for acceptance" }
+quote = '''
+| existing replies are unchanged | the existing suites pass untouched: `tests/compatibility.rs`, `tests/selection.rs`, `tests/traversal.rs`, `tests/keep.rs` |'''
+satisfied_by = ["PHASE-03/EX-4"]
+how = "VA-1 checks the diff for the same four files"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-46"
+kind = "explicit"
+source = { section = "sec-5", heading = "Evidence needed for acceptance" }
+quote = '''
+| refusals | `search` not a string; `search` with no word; `find` without `search`; `f` with no word; each at exit 2 with no store read |'''
+satisfied_by = ["PHASE-03/EX-1", "PHASE-04/EX-3"]
+how = "two refusals land with the key, two with the verbs"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-47"
+kind = "explicit"
+source = { section = "sec-5", heading = "Evidence needed for acceptance" }
+quote = '''
+| the guide | the guide's own completeness tests pass; the recipe is executed (DEC-040) |'''
+satisfied_by = ["PHASE-03/EX-7", "PHASE-04/EX-6"]
+how = "each phase documents what it adds; the recipe runs"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-48"
+kind = "explicit"
+source = { section = "sec-5", heading = "Design targets" }
+quote = '''
+| `src/learn.rs` | the two verbs in the commands table; `--search` in the short-form table; `search` in the list of keys; a "Searching" section with one executed recipe; the sentence about the store's files |'''
+satisfied_by = ["PHASE-03/EX-7", "PHASE-04/EX-6"]
+how = "the key and flag in PHASE-03; the verbs, section, recipe and files sentence in PHASE-04"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-49"
+kind = "explicit"
+source = { section = "sec-5", heading = "Design targets" }
+quote = '''
+| `docs/cli.md`, `README.md` | the same facts as the guide |'''
+satisfied_by = ["PHASE-03/EX-7", "PHASE-04/EX-7"]
+how = "VA-1 of PHASE-04 reads the three against each other"
+verdict = "proportionate"
+note = ""
+
+[[commitment]]
+id = "C-50"
+kind = "explicit"
+source = { section = "sec-5", heading = "Evidence needed for acceptance" }
+quote = '''
+| better than `rg` | by hand at audit, on metanoia: for the 13 words and 7 phrases of the research round, the first ten of `find` against `rg -l`, recorded in the slice notes |'''
+satisfied_by = ["PHASE-01/EX-3"]
+how = "the phase fixes the procedure; the audit runs it"
+verdict = "deferred"
+note = "measured by hand at audit, by the rule of C-52"
+
+[[commitment]]
+id = "C-51"
+kind = "explicit"
+source = { section = "sec-5", heading = "Governing decisions and limits" }
+quote = '''
+Not verified in this design: the `rust-stemmers` 1.2.0 API, which the plan's first phase
+must confirm before anything depends on it.'''
+satisfied_by = ["PHASE-02/EX-1"]
+how = "the first step of the first phase with code"
+verdict = "proportionate"
+note = "see the variance"
+
+[[commitment]]
+id = "C-52"
+kind = "explicit"
+source = { review = "RV-041", finding = "F-4" }
+quote = '''
+Correct. The evidence row records ten hits beside file names and states no rule, so it cannot fail. The question is whether the planned check would notice that search does not beat the baseline: route control. Under the route's rule the criterion stays on this ledger for the plan to read, and the design row is not rewritten.
+
+The incorrect candidate the check must reject: for the phrase who decided erasure, find returns the wanted record tenth, or not at all, while rg for erasure lists a few files that include it. The criterion must count that query as a loss for find. A second candidate: a comparison made against the research prototype's substring set in place of rg over the store's files. The criterion must refuse it as a baseline.
+
+What the criterion must assert.
+
+1. A table exists in the slice notes, committed before find can run on metanoia, with one row for each of the 13 words and 7 phrases of the research round. Each row holds: the information need, in one sentence; the acceptable targets, as one or more stored rec_id values that answer the need; and the baseline pattern, which for a word is the word and for a phrase is the one word or regular expression an agent would grep for. Targets are chosen by reading the store, not from any search output. The research round already saw the prototype's first five results for the seven phrases; where a row reuses that expectation, the row says so.
+
+2. The baseline is run in the metanoia checkout, at a recorded commit, as three steps: rg with -l and -i for the row's pattern over the .receptacle directory, leaving out index.json; the rec_id member of each listed file read with jq, because a file name is the id only when the id is plain; then receptacle r with those ids. The baseline's cost for the row is the number of files listed, because rg does not rank and every listed entity must be read. The baseline misses when no target is among them.
+
+3. find is run as receptacle f with the row's word or phrase and no other argument. Its cost is the rank of the first target among its ten hits. It misses when no target is among them.
+
+4. Each row is judged by one rule. Win: find hits, and the baseline misses or lists more files than find's rank. Loss: find misses and the baseline hits, or find's rank is greater than the number of files listed. Tie: every other case, including both missing.
+
+5. The verdict: search beats the baseline when the wins outnumber the losses. Every loss is recorded with its cause. The table, the per-row costs and the verdict go in the slice notes. A verdict that search does not beat the baseline is raised as an audit finding, and IMP-030's alternative, documenting the rg and jq recipe in learn, goes to David.
+
+What the obligation needs of its host phases. The table of step 1 must be committed in a phase that ends before any phase in which find exists, so that its author cannot have inspected results; the commit order is the proof. The measurement of steps 2 to 5 needs the finished find and belongs to the audit, verified by hand. The threshold in step 5 is my proposal, not a decision David has made; it is put to him with the design.
+'''
+satisfied_by = ["PHASE-01/EX-1", "PHASE-01/EX-2", "PHASE-01/EX-3", "PHASE-01/EX-4", "PHASE-01/EX-5"]
+how = "each criterion cites the finding; the phase ends before any search code"
+gated_by = ["PHASE-02/EN-1"]
+verdict = "deferred"
+note = "steps 2 to 5 are measured at audit; the verdict rule is David's to set (PHASE-01/EX-4)"
+
+[[proof]]
+criterion = "PHASE-01/VA-1"
+proves = ["PHASE-01/EX-1", "PHASE-01/EX-2"]
+
+[[proof]]
+criterion = "PHASE-01/VA-2"
+proves = ["PHASE-01/EX-1", "PHASE-01/EX-3", "PHASE-01/EX-5"]
+
+[[proof]]
+criterion = "PHASE-01/VH-1"
+proves = ["PHASE-01/EX-4"]
+
+[[proof]]
+criterion = "PHASE-02/VT-1"
+proves = ["PHASE-02/EX-1", "PHASE-02/EX-2"]
+
+[[proof]]
+criterion = "PHASE-02/VT-2"
+proves = ["PHASE-02/EX-3"]
+
+[[proof]]
+criterion = "PHASE-02/VT-3"
+proves = ["PHASE-02/EX-4"]
+
+[[proof]]
+criterion = "PHASE-02/VT-4"
+proves = ["PHASE-02/EX-5", "PHASE-02/EX-7"]
+
+[[proof]]
+criterion = "PHASE-02/VT-5"
+proves = ["PHASE-02/EX-6"]
+
+[[proof]]
+criterion = "PHASE-02/VA-1"
+proves = ["PHASE-02/EX-3", "PHASE-02/EX-4", "PHASE-02/EX-5", "PHASE-02/EX-6"]
+
+[[proof]]
+criterion = "PHASE-03/VT-1"
+proves = ["PHASE-03/EX-1", "PHASE-03/EX-2", "PHASE-03/EX-4"]
+
+[[proof]]
+criterion = "PHASE-03/VT-2"
+proves = ["PHASE-03/EX-5"]
+
+[[proof]]
+criterion = "PHASE-03/VT-3"
+proves = ["PHASE-03/EX-1"]
+
+[[proof]]
+criterion = "PHASE-03/VT-4"
+proves = ["PHASE-03/EX-1"]
+
+[[proof]]
+criterion = "PHASE-03/VT-5"
+proves = ["PHASE-03/EX-6"]
+
+[[proof]]
+criterion = "PHASE-03/VT-6"
+proves = ["PHASE-03/EX-7"]
+
+[[proof]]
+criterion = "PHASE-03/VT-7"
+proves = ["PHASE-03/EX-3"]
+
+[[proof]]
+criterion = "PHASE-03/VA-1"
+proves = ["PHASE-03/EX-2", "PHASE-03/EX-4"]
+
+[[proof]]
+criterion = "PHASE-04/VT-1"
+proves = ["PHASE-04/EX-1", "PHASE-04/EX-2", "PHASE-04/EX-5"]
+
+[[proof]]
+criterion = "PHASE-04/VT-2"
+proves = ["PHASE-04/EX-3"]
+
+[[proof]]
+criterion = "PHASE-04/VT-3"
+proves = ["PHASE-04/EX-4"]
+
+[[proof]]
+criterion = "PHASE-04/VT-4"
+proves = ["PHASE-04/EX-4", "PHASE-04/EX-6"]
+
+[[proof]]
+criterion = "PHASE-04/VT-5"
+proves = ["PHASE-04/EX-6"]
+
+[[proof]]
+criterion = "PHASE-04/VT-6"
+proves = ["PHASE-04/EX-6"]
+
+[[proof]]
+criterion = "PHASE-04/VT-7"
+proves = ["PHASE-04/EX-3"]
+
+[[proof]]
+criterion = "PHASE-04/VA-1"
+proves = ["PHASE-04/EX-6", "PHASE-04/EX-7"]
+
+[[variance]]
+commitment = "C-51"
+class = "realisation"
+change = "the stemmer's API was probed in a scratch crate at planning, and is pinned by test in PHASE-02, the first phase with code, not in PHASE-01; nothing depends on it earlier"
+basis = "the planning probe, recorded in plan.md"
+phase = "plan"
+retires = false
+successor = ""

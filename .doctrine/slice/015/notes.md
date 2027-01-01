@@ -20,7 +20,7 @@ fresh-as-of: 2027-01-01 · design locked (run revision 31) · 2930758 (design wo
 
 - RV-041's F-4 (answered, route `control`): verified after `doctrine slice phases`
 - the verdict rule in F-4's response: Claude's proposal, not ruled on by David
-- `rust-stemmers` 1.2.0 API: unverified; the plan's first phase confirms it
+- `rust-stemmers` 1.2.0 API: probed at planning (see "Planning"); pinned by test in PHASE-02
 
 ## Design surface triage, 2027-01-01
 
@@ -187,3 +187,12 @@ and turn it into phase criteria:
 The raiser verifies F-4 after `doctrine slice phases`, against those criteria. The verdict
 rule (wins outnumber losses) is Claude's proposal; David accepted the design with it
 pending and has not ruled on it separately.
+
+## Planning, 2027-01-01
+
+- `rust-stemmers` 1.2.0, probed in a scratch crate: `Stemmer::create(Algorithm::English)`,
+  `stem(&str) -> Cow<str>`. Every stem `design.md` cites is as it says. `corpus` and
+  `corpora` do not share one.
+- Metanoia tracks `.receptacle` in git, so a commit pins the store for RV-041 F-4.
+- The plan's author has read `research/raw/measurement.txt`, so must not write
+  PHASE-01's table.

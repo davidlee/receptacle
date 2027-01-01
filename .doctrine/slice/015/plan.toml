@@ -1,0 +1,142 @@
+# Implementation plan for SL-015 — the authored, durable phase plan.
+#
+# This is the single source of each phase's objective, criteria, verification,
+# and links. Runtime status lives separately under .doctrine/state/ (phase
+# tracking) — never record progress here. Hand-edit freely: the tool reads this
+# file but does not rewrite it.
+schema  = "doctrine.plan.overview"
+version = 1
+slice   = "SL-015"
+
+# Canonical spec/requirement links — cite ids, never restate what they say. The
+# plan reader does not model these yet, so nothing downstream consumes them.
+[specs]
+primary       = []
+collaborators = []
+
+[requirements]
+targets      = []
+dependencies = []
+
+# One [[phase]] per ordered phase, in execution order — the authored array order
+# IS the order; never sort by id. Ids are PHASE-NN (zero-padded), immutable and
+# never reused once authored — edits append, they never renumber, so the id
+# sequence goes non-monotonic after a split and that is expected. Criterion ids
+# are local to their phase, bare, and equally immutable
+# (`lib:reference/glossary.md` § reference forms). The prefix is
+# the only mode marker; there is no mode field. Reference a criterion from
+# another phase phase-qualified (PHASE-03/EX-8) — bare EX-8 is ambiguous.
+# Four phases. RV-041 F-4 is the only routed finding. PHASE-01 and PHASE-02 carry
+# its first obligation; its second, the measurement, belongs to the audit.
+
+[[phase]]
+id        = "PHASE-01"
+name      = "Fix the bar"
+objective = "Write down what search must find on metanoia, and how it will be judged against `rg`, before any search exists to look at. Notes only: no source file changes."
+entrance_criteria = [
+  { id = "EN-1", text = "The author of the table is a fresh context that has not opened this slice's research folder (`measurement.txt`, `research.md`, `bm25-prototype.py`, `stemming.py`) or the measurement tables in notes.md. The 13 words and 7 phrases are copied to it from PHASE-01/EX-1." },
+  { id = "EN-2", text = "The store in ~/dev/metanoia matches its HEAD (`git status --short .receptacle` prints nothing). That commit is the one the table records." },
+]
+exit_criteria = [
+  { id = "EX-1", text = "RV-041 F-4, step 1. notes.md has a section 'The bar' with one row for each of the 13 words (merge, pin, erasure, publish, cite, retrieve, disclose, supersede, standing, receipt, grep, identity, vocab) and the 7 phrases (merge scope; pin order citing; receipt publication; evidence not instruction; agents grep store files; closed vocabulary relation labels; who decided erasure). Each row holds the information need in one sentence, one or more stored `rec_id` targets that answer it, and the `rg` pattern: for a word the word itself, for a phrase the one word or regular expression an agent would grep for." },
+  { id = "EX-2", text = "RV-041 F-4, step 1. Targets were chosen by reading the store, never from the output of the research prototype or of any ranked search. A row that reuses an expectation from the research round says so. The section records the metanoia commit the targets were read at." },
+  { id = "EX-3", text = "RV-041 F-4, steps 2 to 5. The same section states how the audit will run: the baseline commands (`rg -l -i` over `.receptacle` without index.json, `jq` for each file's `rec_id`, `receptacle r` with those ids) at the recorded commit; `receptacle f` with the row's words and no other argument; the cost of each side; and win, loss and tie per row. The research prototype's substring set is named as not being a baseline." },
+  { id = "EX-4", text = "David has ruled on the verdict rule (F-4 proposes: search beats the baseline when wins outnumber losses). The section states the rule as he set it, and cites his reply." },
+  { id = "EX-5", text = "The section is committed in a commit that changes nothing under src/ or tests/, so that commit order proves it came first." },
+]
+verification = [
+  { id = "VA-1", expects = "a second fresh context, equally blind to the research folder, reads each row's targets in the store at the recorded commit and confirms that every target exists and answers the stated need; disagreements are settled in the table before the commit", waived = false },
+  { id = "VA-2", expects = "`git show --stat` of the commit lists no path under src/ or tests/; 20 rows, each with a need, a target and a pattern", waived = false },
+  { id = "VH-1", expects = "David rules on the verdict rule", waived = false },
+]
+specs        = []
+requirements = []
+
+[[phase]]
+id        = "PHASE-02"
+name      = "Words, scores and snippets"
+objective = "`src/search.rs`, a pure module: it takes entities and words and returns matches, their ranking and a snippet. Nothing calls it yet."
+entrance_criteria = [
+  { id = "EN-1", text = "RV-041 F-4's placement: PHASE-01's commit is an ancestor of HEAD." },
+  { id = "EN-2", text = "design.md sec-2, sec-4 'The snippet' and sec-5 read whole, with DEC-063, DEC-064 and STD-003." },
+  { id = "EN-3", text = "`just check` is green on the phase base; that commit is recorded in notes.md." },
+]
+exit_criteria = [
+  { id = "EX-1", text = "`rust-stemmers = \"=1.2.0\"` is a dependency, reached through one function in `search.rs`. Before anything else uses it, a test pins the stems the design relies on: agree = agreed = agrees, and not agreement; agent = agents = agentic; do = doing, and not dog; vocab and vocabulary differ." },
+  { id = "EX-2", text = "The tokenizer yields maximal runs of alphanumeric characters, lowercased, each with its byte span in the original text. A span stays a valid slice of the original when lowercasing changes a character's byte length (`İ`). `src/memory.rs` is src, memory, rs." },
+  { id = "EX-3", text = "`Query` is parsed from one string by that tokenizer and has no value for a string without a word. Query words with the same stem are one term, the terms are a set ordered by stem, and a token matches a term when it matches any of the term's words: by equal stem, or by beginning with a word of three or more characters." },
+  { id = "EX-4", text = "One traversal yields an entity's strings, and both the score and the snippet read it: reading order, any depth; without `rec_id`, `rec_created` and `rec_updated` at the root only, and without any reference, which `entity::reference_id` recognises. The entity's own `rec_id` is scored and is never a snippet candidate. Field names and non-strings are not text." },
+  { id = "EX-5", text = "The score is the design's BM25 formula with k1 = 1.2 and b = 0.75. N, avgdl and n(w) come from the whole store it is given, whichever ids are then ranked. The sum runs in stem order, and each distinct token is stemmed once per search. Scores are compared as whole millionths (unsigned integers), larger first, then by `rec_id` ascending." },
+  { id = "EX-6", text = "The snippet comes from the string with the most matching tokens (a token that matches two terms counts once), the first in reading order on a tie: 80 characters either side of the first matching token, cut on character boundaries, `…` at each end where text was cut, and the empty string when only `rec_id` matched." },
+  { id = "EX-7", text = "`search.rs` names no specification, selection or reply type. Scores that a test compares differ by a wide margin or are exactly equal (STD-003). `just check` green." },
+]
+verification = [
+  { id = "VT-1", expects = "the pinned stems; tokens, spans and case folding, including multi-byte text and a length-changing lowercase", test_file = "src/search.rs", keywords = ["the_stems_the_design_relies_on", "a_span_slices_the_original_text", "rust_stemmers"], waived = false },
+  { id = "VT-2", expects = "the match rule: equal stems; a prefix of three or more; `do` matches doing and not dog; `c-merge` is two words; `agree agreed`, `agreed agree` and `agree` score alike and reach agreement; `agreed` alone does not", test_file = "src/search.rs", keywords = ["a_short_word_matches_by_stem_and_never_by_prefix", "words_with_one_stem_are_one_term", "agreement"], waived = false },
+  { id = "VT-3", expects = "an entity's text: the design's orchid entity is found by `orchid` and by its id, and not by `2027` or `y`; field names and numbers are not text", test_file = "src/search.rs", keywords = ["orchid", "a_reserved_time_is_text_below_the_root"], waived = false },
+  { id = "VT-4", expects = "ranking: more matches rank higher; a rare word outranks a common one; equal scores order by rec_id; a score does not move when fewer ids are ranked", test_file = "src/search.rs", keywords = ["a_rare_word_outranks_a_common_one", "equal_scores_order_by_id", "the_statistics_are_the_whole_stores"], waived = false },
+  { id = "VT-5", expects = "the snippet: the window, each ellipsis, a multi-byte boundary, best string, reading-order tie (`merge first`), two-term token (`vocab and vocab`), a stem match, an embedded rec_updated, and empty for an id-only match", test_file = "src/search.rs", keywords = ["merge first", "vocab and vocab", "a_match_in_the_id_alone_has_an_empty_snippet"], waived = false },
+  { id = "VA-1", expects = "one mutation probe per property, each turning a test red and recorded in notes.md: drop the stem test; drop the prefix test; lower the prefix minimum to two; exclude the reserved times at every depth; take n(w) from the ranked ids; drop the rounding tie-break to rec_id; count a two-term token twice", waived = false },
+]
+specs        = []
+requirements = []
+
+[[phase]]
+id        = "PHASE-03"
+name      = "The search key and --search"
+objective = "`search` becomes the twelfth specification key. `query`, `q`, `render` and `r` filter and rank by it, and their replies keep their shape."
+entrance_criteria = [
+  { id = "EN-1", text = "PHASE-02's exit criteria hold: `search.rs` parses words, ranks ids and compares scores." },
+  { id = "EN-2", text = "design.md sec-1 and sec-3 read whole, with DEC-004, DEC-006, DEC-012, DEC-019, DEC-027, DEC-038, DEC-039 and DEC-046." },
+]
+exit_criteria = [
+  { id = "EX-1", text = "`spec::parse` accepts `search`: a string holding at least one word. Any other value, `\"\"` and `\"--\"` included, is refused at exit 2 by the existing invalid-value refusal, wanting \"a string holding at least one word\", before a store is opened. A word no entity holds answers empty at exit 0, with nothing on stderr." },
+  { id = "EX-2", text = "`select::run` gains one step between `keep` and `order`: drop what does not match; then, with no `order` keys, sort by rank. With `order` keys, search only filters. `limit` applies after it and reports `result_limit`. Beside a walk it filters what was reached, roots included, and the walk's own account is unchanged. `src/order.rs` does not change." },
+  { id = "EX-3", text = "`Selection` carries the query it was made with, so that a printer can build snippets for the ids that survived the limit and no others." },
+  { id = "EX-4", text = "With `search`, `query`'s envelope and `render`'s output have the members they have without it. tests/compatibility.rs, tests/selection.rs, tests/traversal.rs and tests/keep.rs pass unedited." },
+  { id = "EX-5", text = "A walk whose budget ends before the only match: `query` answers empty `objects`, `truncated` true, `traversal_budget`, and a `traversal` with its `frontier`." },
+  { id = "EX-6", text = "`q` and `r` take `--search \"words\"`, which compiles to the key and refuses nothing of its own. It is read last in `dsl::compile`'s fixed flag order, and both statements of that order in `src/dsl.rs` name it." },
+  { id = "EX-7", text = "The guide lists `search` among the keys and `--search` in the short form; its key-count test and the header of `src/spec.rs` say twelve. docs/cli.md states the same. `just check` green." },
+]
+verification = [
+  { id = "VT-1", expects = "through the binary: with `where`; with a walk and `keep`; `order` replaces the ranking; `limit` keeps the best and reports result_limit; statistics do not move with a filter; an unheld word is empty at exit 0; the envelope's members", test_file = "tests/search.rs", keywords = ["order_replaces_the_ranking", "limit_keeps_the_best", "result_limit", "search_keeps_the_envelopes_members"], waived = false },
+  { id = "VT-2", expects = "query's half of incomplete absence: empty objects, truncated, traversal_budget and a frontier", test_file = "tests/search.rs", keywords = ["an_exhausted_walk_is_not_absence", "frontier", "traversal_budget"], waived = false },
+  { id = "VT-3", expects = "the value refusals, and an empty specification that carries no search", test_file = "src/spec.rs", keywords = ["a string holding at least one word"], waived = false },
+  { id = "VT-4", expects = "both refusals exit 2 from a directory with no store, and create none", test_file = "tests/search.rs", keywords = ["a_search_without_words_is_refused_before_the_store"], waived = false },
+  { id = "VT-5", expects = "`--search` sets the key it names, and is the last flag defect reported", test_file = "tests/dsl.rs", keywords = ["\"search\""], waived = false },
+  { id = "VT-6", expects = "the guide teaches exactly the twelve keys", test_file = "src/learn.rs", keywords = ["the_guide_teaches_exactly_the_twelve_keys", "--search"], waived = false },
+  { id = "VT-7", expects = "a selection made with a search carries its query, and one made without carries none", test_file = "src/select.rs", keywords = ["a_selection_carries_its_query"], waived = false },
+  { id = "VA-1", expects = "`git diff --stat` from the phase base lists none of tests/compatibility.rs, tests/selection.rs, tests/traversal.rs, tests/keep.rs or src/order.rs", waived = false },
+]
+specs        = []
+requirements = []
+
+[[phase]]
+id        = "PHASE-04"
+name      = "find and f"
+objective = "`find` takes a specification and `f` takes words; both print hits, each an entity beside a snippet. The guide teaches search."
+entrance_criteria = [
+  { id = "EN-1", text = "PHASE-03's exit criteria hold: a `Selection` is ranked and carries its query." },
+  { id = "EN-2", text = "design.md sec-1, sec-3 'The case that must not read as absence' and sec-4 read whole, with DEC-007, DEC-012, DEC-030, DEC-034, DEC-037, DEC-038, DEC-039 and DEC-040." },
+]
+exit_criteria = [
+  { id = "EX-1", text = "`find` replies with exactly `hits`, `missing`, `truncated` and `truncation_reasons`, and never `dangling` or `traversal`. A hit is `entity`, built by the projection `query` uses, and `snippet` beside it. A stored field named `snippet` is unharmed. The reply is JSON only." },
+  { id = "EX-2", text = "Where the specification gives none, `find` applies `limit` 10 and `select` of `type` and `title`; a given `limit` or `select` is kept. `query`'s default stays 100." },
+  { id = "EX-3", text = "`find` without `search` is refused at exit 2 before a store is opened, by one new refusal that says find needs search. `f` with no search word reaches the same refusal by compiling to the same specification. The refusal joins the hand-kept lists in `src/error.rs`'s tests (IMP-014)." },
+  { id = "EX-4", text = "`f` reads `q`'s grammar, except that a bare word is a search word and a root comes only from `--from=ID`. The bare words in order, then `--search`'s, joined by spaces, become `search`. `f -j JSON` is `find JSON`. The caller of `dsl::compile` says which role a bare word has; the module still emits one specification object." },
+  { id = "EX-5", text = "The walk of PHASE-03/EX-5 through `find`: `hits` empty, `truncated` true, `traversal_budget`, and no `traversal` member." },
+  { id = "EX-6", text = "The guide lists `find` and `f` in its commands, and has a 'Searching' section outside the key list (which runs from 'Querying' to 'Traversal'). The section states that a bare word is a search word in `f` and a root id in `q` and `r`; that empty hits beside `truncated` is unknown, and that the next step is the same search through `query`, or a larger budget; and that the store's files are not a query surface. Its recipe is printed in both spellings and executed (DEC-040)." },
+  { id = "EX-7", text = "docs/cli.md and README.md state the same facts as the guide. `just check` green." },
+]
+verification = [
+  { id = "VT-1", expects = "the whole reply pinned once; the defaults; an explicit select and limit; missing; an entity with its own snippet field; find's half of incomplete absence", test_file = "tests/find.rs", keywords = ["the_reply_of_find_whole", "the_defaults_give_way", "an_exhausted_walk_is_not_absence", "traversal_budget"], waived = false },
+  { id = "VT-2", expects = "find without search and f with no word exit 2 with the same message and no store", test_file = "tests/find.rs", keywords = ["find_and_f_need_search"], waived = false },
+  { id = "VT-3", expects = "`f a b x=1` and `q --search \"a b\" x=1` compile to one specification; `--from` is a root in f; bare words precede --search's", test_file = "tests/dsl.rs", keywords = ["a_bare_word_of_f_is_a_search_word"], waived = false },
+  { id = "VT-4", expects = "`f -j` is `find`; the help lists both verbs on lines of their own", test_file = "src/cli.rs", keywords = ["f_with_json_is_find"], waived = false },
+  { id = "VT-5", expects = "the Searching section's claims, pinned, and its heading in the section list", test_file = "src/learn.rs", keywords = ["\"Searching\"", "searching_says_what_empty_hits_mean", "EXAMPLE_SEARCH"], waived = false },
+  { id = "VT-6", expects = "the recipe runs in both spellings and gives one reply", test_file = "tests/fixture.rs", keywords = ["EXAMPLE_SEARCH", "the_search_recipe_runs_in_both_spellings"], waived = false },
+  { id = "VT-7", expects = "the refusal's wording and its exit class", test_file = "src/error.rs", keywords = ["find needs"], waived = false },
+  { id = "VA-1", expects = "read the guide, docs/cli.md and README.md against design.md sec-1, sec-3 and sec-4: no fact is missing, and none differs between them", waived = false },
+]
+specs        = []
+requirements = []
