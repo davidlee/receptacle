@@ -37,6 +37,10 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
+use receptacle::learn::{
+    EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP_Q, EXAMPLE_TRAVERSE_Q,
+};
+
 mod common;
 use common::{Scratch, receptacle};
 
@@ -342,28 +346,183 @@ fn the_quick_start_creates_and_reads_a_question() {
     assert_eq!(title.stdout, "Which limit?\n");
 }
 
-/// ISS-012: the guide's Workflows commands, run in order in one store. `missing`
-/// is the only sign of a reference to an entity nobody declared.
-#[test]
-fn the_guides_workflows_run_and_leave_no_reference_missing() {
-    let scratch = Scratch::new();
-    let commands: Vec<Step> = receptacle::learn::section("workflows")
-        .expect("a section")
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.starts_with("receptacle "))
-        .map(step)
-        .collect();
-    assert!(!commands.is_empty(), "the section prints commands");
+/// One section of the guide as steps: each command, and the result printed below it.
+///
+/// A command is indented by four spaces and may wrap while a quote is open. Its result
+/// is indented further. Commands on consecutive lines are spellings of one request, and
+/// share the result below the last of them.
+fn guide_steps(section: &str) -> Vec<Step> {
+    let text = receptacle::learn::section(section).expect("a section");
+    let mut steps: Vec<Step> = Vec::new();
+    let mut wrapped: Option<String> = None;
+    // Whether the line above is a command or part of its result.
+    let mut printing = false;
 
-    for step in commands {
-        let ran = receptacle(&scratch, &step.args);
-        assert_eq!(ran.code, 0, "`{}`: {}", step.command, ran.stderr);
+    for line in text.lines() {
+        let command = match wrapped.take() {
+            Some(open) => Some(format!("{open}\n{line}")),
+            None => line
+                .starts_with("    receptacle ")
+                .then(|| line.trim().to_owned()),
+        };
+        if let Some(command) = command {
+            if quotes_balanced(&command) {
+                steps.push(step(&command));
+                printing = true;
+            } else {
+                wrapped = Some(command);
+            }
+            continue;
+        }
+        if !printing {
+            continue;
+        }
 
-        if ["declare", "append"].contains(&step.args[0].as_str()) {
-            assert_eq!(ran.json()["missing"], json!([]), "`{}`", step.command);
+        let step = steps.last_mut().expect("a command above its result");
+        if let Some(result) = line.strip_prefix("      ") {
+            step.output.push_str(&format!("{result}\n"));
+        } else {
+            assert!(
+                !step.output.is_empty(),
+                "`{}` shows no result",
+                step.command
+            );
+            // Markdown holds blank lines, so only text ends a result.
+            step.output.push('\n');
+            printing = line.is_empty();
         }
     }
+
+    let mut below = String::new();
+    for step in steps.iter_mut().rev() {
+        if step.output.is_empty() {
+            step.output.clone_from(&below);
+        }
+        step.output.truncate(step.output.trim_end().len());
+        assert!(
+            !step.output.is_empty(),
+            "`{}` shows no result",
+            step.command
+        );
+        below.clone_from(&step.output);
+    }
+
+    steps
+}
+
+/// Runs a step from the guide and checks the result it shows: some members of a JSON
+/// reply, or the whole of any other output.
+fn run_guide_step(scratch: &Scratch, step: &Step) -> String {
+    let ran = receptacle(scratch, &step.args);
+    assert_eq!(ran.code, 0, "`{}`: {}", step.command, ran.stderr);
+
+    if step.output.starts_with('"') {
+        let shown: Value = serde_json::from_str(&format!("{{{}}}", step.output))
+            .unwrap_or_else(|error| panic!("`{}` shows members ({error})", step.command));
+        let reply = ran.json();
+        for (member, value) in shown.as_object().expect("an object") {
+            assert_eq!(&reply[member], value, "`{}`: {member}", step.command);
+        }
+    } else {
+        assert_eq!(ran.stdout.trim_end(), step.output, "`{}`", step.command);
+    }
+
+    ran.stdout
+}
+
+/// A store holding the tutorial's graph, made by the commands the tutorial prints.
+fn after_the_tutorial() -> Scratch {
+    let scratch = Scratch::new();
+    for step in guide_steps("examples") {
+        run_guide_step(&scratch, &step);
+    }
+
+    scratch
+}
+
+/// The ids of the entities a query reply returned, in its order.
+fn returned_ids(reply: &str) -> Vec<String> {
+    let reply: Value = serde_json::from_str(reply).expect("a JSON reply");
+
+    reply["objects"]
+        .as_array()
+        .expect("objects")
+        .iter()
+        .map(|object| object["rec_id"].as_str().expect("an id").to_owned())
+        .collect()
+}
+
+/// IMP-035: the tutorial needs only an empty directory, and the sections that use its
+/// graph need only the tutorial.
+#[test]
+fn the_guides_introductory_examples_print_what_they_show() {
+    let scratch = after_the_tutorial();
+
+    for section in ["filtering", "searching"] {
+        for step in guide_steps(section) {
+            run_guide_step(&scratch, &step);
+        }
+    }
+}
+
+#[test]
+fn the_tutorial_starts_with_the_quick_start() {
+    let start = receptacle(&Scratch::new(), &["learn"]).stdout;
+
+    for step in &guide_steps("examples")[..2] {
+        assert!(
+            start.lines().any(|line| line.trim() == step.command),
+            "the quick start prints `{}`",
+            step.command
+        );
+    }
+    assert!(start.contains("receptacle learn examples"), "{start}");
+}
+
+/// What the tutorial's walks are there to show. The results it prints could agree with
+/// the binary and still not show it.
+#[test]
+fn the_tutorials_walks_differ_by_filter_and_by_direction() {
+    let scratch = after_the_tutorial();
+    let printed: Vec<String> = guide_steps("examples")
+        .into_iter()
+        .map(|step| step.command)
+        .collect();
+    let ids = |line: &str| {
+        let command = format!("receptacle q {line}");
+        assert!(
+            printed.contains(&command),
+            "the tutorial prints `{command}`"
+        );
+
+        returned_ids(&receptacle(&scratch, &step(&command).args).stdout)
+    };
+
+    let reached = ids(EXAMPLE_TRAVERSE_Q);
+    assert!(reached.contains(&"cluster-mind".to_owned()), "{reached:?}");
+    // `q-split` is part of `cluster-mind`, which the filter drops.
+    assert_eq!(ids(EXAMPLE_KEEP_Q), ["q-split"]);
+    assert_eq!(ids(EXAMPLE_FOLLOW_Q), ["session"]);
+}
+
+/// ISS-012: the ids the second call carries are the ones the call above it returned,
+/// and the filter drops some of them and not others.
+#[test]
+fn the_filtering_recipe_carries_the_ids_of_the_reply_above_it() {
+    let scratch = after_the_tutorial();
+    let steps = guide_steps("filtering");
+    let second = steps
+        .iter()
+        .position(|step| step.command == format!("receptacle q {EXAMPLE_FILTER_Q}"))
+        .expect("the second call");
+    let ids = |step: &Step| returned_ids(&run_guide_step(&scratch, step));
+
+    let carried = ids(&steps[second - 1]);
+    let request: Value = serde_json::from_str(EXAMPLE_FILTER).expect("JSON");
+    assert_eq!(request["from"], json!(carried));
+
+    let kept = ids(&steps[second]);
+    assert!(!kept.is_empty() && kept.len() < carried.len(), "{kept:?}");
 }
 
 /// The commands a subcommand's `--help` prints under `Examples:`, if it has any.

@@ -31,7 +31,9 @@
 //! [`EXAMPLE_RENDER_R`], held as constants so `tests/fixture.rs` can execute
 //! the very bytes the guide shows against the committed fixture (§13.1 Guide
 //! row); a hand-written example therefore cannot drift from the store's
-//! direction. The guide ends with exactly one newline, like every other thing
+//! direction. The Workflows tutorial declares the one small graph that the
+//! introductory examples share (IMP-035), and `tests/readme_example.rs` runs them in
+//! order and checks each result printed below them. The guide ends with exactly one newline, like every other thing
 //! the shell writes.
 //!
 //! [`section`] cuts one section out of the same bytes (DEC-051), so a section and
@@ -45,7 +47,7 @@ struct Topic {
     heading: &'static str,
     /// Its line in the index.
     summary: &'static str,
-    /// The names that select it besides its heading: commands, and `search`.
+    /// The names that select it besides its heading: commands, `search` and `examples`.
     names: &'static [&'static str],
 }
 
@@ -149,8 +151,8 @@ const TOPICS: &[Topic] = &[
     },
     Topic {
         heading: "Workflows",
-        summary: "Linked examples",
-        names: &[],
+        summary: "Tutorial, also as learn examples",
+        names: &["examples"],
     },
 ];
 
@@ -187,6 +189,7 @@ Try it in an empty directory
 
 The first command creates one question. The second prints “Which limit?”
 Use receptacle get q-query to read the entity in a JSON reply.
+To build a small graph from this question, run receptacle learn examples.
 
 Choose a command
   census      See which types, fields and relations an unfamiliar store uses
@@ -436,8 +439,8 @@ Short form
     --follow F[,F]         follow the outgoing references; any means every field
     --backlinks F[,F]      follow the incoming references; any means every field
   Without an explicit root or a JSON where condition, every entity starts as a
-  root. Following references will not narrow the result: receptacle q --follow
-  questions status=open returns every open entity, related or not.
+  root. Following references will not narrow the result: receptacle q --backlinks
+  part-of status=open returns every open entity, related or not.
     --depth N              hops from the roots, default 1; needs a direction
     --budget N             entity expansions, default 10000; needs a direction
     --select F[,F]         the fields to return
@@ -701,29 +704,37 @@ Traversal
 
 Filtering what a walk reached
   One call asks what is open under a container: name the container, walk, and
-  keep what passes. The direction is what is easy to get wrong, and the relation
-  decides it, not the question. Containment points child -> container: a question
-  names the cluster it hangs off, and a cluster names the session. So \"which open
-  questions hang off this session\" walks the incoming direction, at depth 2
-  because the questions sit two hops below the session. Each call is printed in
-  both spellings, the short form first and the JSON it denotes directly below it:
+  keep what passes. The examples use the graph that receptacle learn examples
+  builds, and show the members of each reply that matter here.
+  The direction is what is easy to get wrong, and the relation decides it, not the
+  question. Containment points child -> container: q-split names cluster-mind, and
+  cluster-mind names session. So \"which open questions hang off this session\" walks
+  the incoming direction, at depth 2 because q-split sits two hops below the
+  session. Each call is printed in both spellings, the short form first and the
+  JSON it denotes directly below it:
     receptacle q session --backlinks part-of --depth 2 status=open --ids
     receptacle query '{\"from\":[\"session\"],\"backlinks\":[\"part-of\"],\"depth\":2,\"keep\":{\"status\":\"open\"},\"select\":[\"rec_id\"]}'
-  The session and its clusters are not open, so they drop out of the answer, and
-  the questions beyond them are still reached. With no condition the same walk
-  returns everything it reached, the session included:
+      \"objects\":[{\"rec_id\":\"q-split\"}]
+  The session, its cluster and the resolved q-query are not open, so they drop out
+  of the answer, and q-split, beyond the cluster, is still reached. With no condition the same walk returns
+  everything it reached, the session included:
     receptacle q session --backlinks part-of --depth 2 --ids
     receptacle query '{\"from\":[\"session\"],\"backlinks\":[\"part-of\"],\"depth\":2,\"select\":[\"rec_id\"]}'
+      \"objects\":[{\"rec_id\":\"session\"},{\"rec_id\":\"cluster-mind\"},{\"rec_id\":\"q-query\"},{\"rec_id\":\"q-split\"}]
   Asking the same thing with follow on part-of is a different question, not a
   wrong answer: the session stores no part-of reference, so the walk goes
   nowhere, returns the session alone, and says nothing about questions:
     receptacle q session --follow part-of --depth 2 --ids
     receptacle query '{\"from\":[\"session\"],\"follow\":[\"part-of\"],\"depth\":2,\"select\":[\"rec_id\"]}'
+      \"objects\":[{\"rec_id\":\"session\"}]
   Two calls are for filtering ids you already hold: give them as the roots of
-  the second. If an earlier reply returned cluster-mind and q-split, this answers
-  which of the two are open:
+  the second. Suppose this was the earlier call:
+    receptacle q cluster-mind --backlinks part-of --ids
+      \"objects\":[{\"rec_id\":\"cluster-mind\"},{\"rec_id\":\"q-split\"}],\"truncated\":false
+  The second call answers which of those two are open:
     receptacle q cluster-mind q-split status=open --ids
     receptacle query '{\"from\":[\"cluster-mind\",\"q-split\"],\"where\":{\"status\":\"open\"},\"select\":[\"rec_id\"]}'
+      \"objects\":[{\"rec_id\":\"q-split\"}]
   Stop if the earlier reply returned no ids. A q line without a root searches the
   whole store: receptacle q status=open --ids returns every open entity at exit 0.
   A program that builds the call should send the JSON, where \"from\":[] selects
@@ -772,9 +783,11 @@ Searching
   budget.
   The store's files are not a query surface: a file's name is not always the id, and
   a text search of the files has no ranking and no stems.
-  A search with a filter, in both spellings:
-    receptacle f drop sentinel type=finding
-    receptacle find '{\"search\":\"drop sentinel\",\"where\":{\"type\":\"finding\"}}'
+  A search with a filter, in both spellings, over the graph that receptacle learn
+  examples builds. The answer a-100 holds the word too, and the filter drops it:
+    receptacle f limit type=question
+    receptacle find '{\"search\":\"limit\",\"where\":{\"type\":\"question\"}}'
+      \"hits\":[{\"entity\":{\"rec_id\":\"q-query\",\"title\":\"Which limit?\",\"type\":\"question\"},\"snippet\":\"Which limit?\"}]
 
 Finding what changed
   receptacle records two times on an entity: rec_created, when it was created,
@@ -869,19 +882,79 @@ Opaque ids
   gone, which the next traversal reports in \"dangling\" rather than hiding.
 
 Workflows
-  Record linked thoughts:
-    receptacle declare '[{\"rec_id\":\"receptacle\",\"title\":\"Receptacle\",\"questions\":[{\"rec_id\":\"q-query\",\"type\":\"question\",\"title\":\"Query design\"}]}]'
-  Amend them:
-    receptacle declare '{\"rec_id\":\"q-query\",\"status\":\"resolved\",\"body\":\"Bounded.\"}'
-    receptacle declare '{\"rec_id\":\"q-query\",\"status\":\"DROP\"}'
-    receptacle append q-query body 'Settled after review.'
-    receptacle declare '{\"rec_id\":\"q-limit\",\"type\":\"question\",\"title\":\"Result cap\"}'
-    receptacle append receptacle questions --refs q-limit
-  Read them back as Markdown:
+  A tutorial: build one small graph, then change it, walk it, search it and render
+  it. Run the commands in order in an empty directory. The result of each is shown
+  below it. A JSON reply is cut to the members that matter here.
+
+  1. Declare a question and read its title. If you ran these two commands in the
+  quick start, continue in the same directory at step 2.
+    receptacle declare '{\"rec_id\":\"q-query\",\"type\":\"question\",\"title\":\"Which limit?\"}'
+      \"counts\":{\"created\":1,\"unchanged\":0,\"updated\":0}
+    receptacle get q-query --field title
+      Which limit?
+
+  2. Declare the rest in one call. A session holds q-query and a cluster, and the
+  cluster holds a second question, q-split. Each part names its container in
+  part-of, and a-100 names the question it answers in answers.
+    receptacle declare '[
+      {\"rec_id\":\"session\",\"type\":\"session\",\"title\":\"Query review\"},
+      {\"rec_id\":\"cluster-mind\",\"type\":\"cluster\",\"title\":\"Mental load\",\"part-of\":{\"rec_id\":\"session\"}},
+      {\"rec_id\":\"q-split\",\"type\":\"question\",\"status\":\"open\",\"title\":\"Split long replies?\",\"part-of\":{\"rec_id\":\"cluster-mind\"}},
+      {\"rec_id\":\"q-query\",\"status\":\"open\",\"priority\":3,\"body\":\"Bounded.\",\"part-of\":{\"rec_id\":\"session\"}},
+      {\"rec_id\":\"a-100\",\"type\":\"answer\",\"title\":\"A limit of 100\",\"answers\":{\"rec_id\":\"q-query\"}}]'
+      \"counts\":{\"created\":4,\"unchanged\":0,\"updated\":1},\"missing\":[]
+  The one updated is q-query, which was already stored. An empty \"missing\" means
+  that every reference names a stored entity. The containers do not list their
+  parts: a walk can take a reference in either direction, so one is enough.
+
+  3. Amend the question. Setting a field replaces its value, \"DROP\" removes the
+  field, and append adds a paragraph to a text.
+    receptacle declare '{\"rec_id\":\"q-query\",\"status\":\"resolved\",\"priority\":\"DROP\"}'
+      \"counts\":{\"created\":0,\"unchanged\":0,\"updated\":1}
+    receptacle append q-query body 'It applies to searches too.'
+      \"counts\":{\"created\":0,\"unchanged\":0,\"updated\":1}
+    receptacle get q-query
+      \"objects\":[{\"rec_id\":\"q-query\",\"body\":\"Bounded.\\n\\nIt applies to searches too.\",\"part-of\":{\"rec_id\":\"session\"},\"status\":\"resolved\",\"title\":\"Which limit?\",\"type\":\"question\"}]
+  The fields you did not name kept their values.
+
+  4. Walk from the session to its parts. They refer to it, so the walk takes
+  part-of backwards, with --backlinks. --depth 2 goes two references deep, to
+  reach q-split through its cluster. --ids returns the ids alone. The result
+  includes session, where the walk began.
+    receptacle q session --backlinks part-of --depth 2 --ids
+      \"objects\":[{\"rec_id\":\"session\"},{\"rec_id\":\"cluster-mind\"},{\"rec_id\":\"q-query\"},{\"rec_id\":\"q-split\"}]
+  Add a condition to keep only what is open:
+    receptacle q session --backlinks part-of --depth 2 status=open --ids
+      \"objects\":[{\"rec_id\":\"q-split\"}]
+  q-query is resolved, and session and cluster-mind have no status, so the
+  condition drops them from the result. The walk still passes through cluster-mind
+  to reach q-split.
+
+  --follow takes part-of forwards, from a part to its container. The session is
+  part of nothing, so that walk stays where it began:
+    receptacle q session --follow part-of --depth 2 --ids
+      \"objects\":[{\"rec_id\":\"session\"}]
+  Any reference can be walked. This finds the answer to q-query:
+    receptacle q q-query --backlinks answers --select title
+      \"objects\":[{\"rec_id\":\"q-query\",\"title\":\"Which limit?\"},{\"rec_id\":\"a-100\",\"title\":\"A limit of 100\"}]
+
+  5. Search for a word. The title of a-100 holds it too, but a-100 is not a
+  question.
+    receptacle f limit type=question
+      \"hits\":[{\"entity\":{\"rec_id\":\"q-query\",\"title\":\"Which limit?\",\"type\":\"question\"},\"snippet\":\"Which limit?\"}]
+
+  6. Render the question as Markdown, with the paragraph you appended. Both
+  commands print the same: r takes words, and render takes JSON.
     receptacle r q-query --select title,body
     receptacle render '{\"from\":\"q-query\",\"select\":[\"title\",\"body\"]}'
-  Then ask about a container by walking from it with a condition beside the
-  direction, as Filtering what a walk reached shows.
+      ## Which limit?
+
+      Bounded.
+
+      It applies to searches too.
+
+  To filter ids from an earlier reply, continue in this directory with receptacle
+  learn filtering.
 ";
 
 /// The one-call recipe the guide teaches first: what is open under the session,
@@ -970,10 +1043,10 @@ pub const EXAMPLE_NEWEST: &str =
 
 /// A search with a filter: the words `receptacle f` takes, where a bare word is a
 /// word to search for.
-pub const EXAMPLE_SEARCH_F: &str = "drop sentinel type=finding";
+pub const EXAMPLE_SEARCH_F: &str = "limit type=question";
 
 /// The JSON [`EXAMPLE_SEARCH_F`] compiles to, which `receptacle find` takes.
-pub const EXAMPLE_SEARCH: &str = r#"{"search":"drop sentinel","where":{"type":"finding"}}"#;
+pub const EXAMPLE_SEARCH: &str = r#"{"search":"limit","where":{"type":"question"}}"#;
 
 /// The section `name` selects, heading included: a command's name selects the section
 /// that teaches it, and any other name the heading it starts.
@@ -1376,6 +1449,7 @@ mod tests {
             ("find", "Searching"),
             ("f", "Searching"),
             ("search", "Searching"),
+            ("examples", "Workflows"),
             ("render", "Rendering"),
             ("r", "Short form"),
             ("conventions", "Conventions"),

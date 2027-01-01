@@ -24,8 +24,8 @@ use serde_json::{Value, json};
 use receptacle::learn::{
     EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP,
     EXAMPLE_KEEP_Q, EXAMPLE_NEWEST, EXAMPLE_NEWEST_Q, EXAMPLE_RANGE, EXAMPLE_RENDER,
-    EXAMPLE_RENDER_R, EXAMPLE_SEARCH, EXAMPLE_SEARCH_F, EXAMPLE_SINCE, EXAMPLE_SINCE_Q,
-    EXAMPLE_SINCE_TIME_Q, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
+    EXAMPLE_RENDER_R, EXAMPLE_SINCE, EXAMPLE_SINCE_Q, EXAMPLE_SINCE_TIME_Q, EXAMPLE_TRAVERSE,
+    EXAMPLE_TRAVERSE_Q,
 };
 
 mod common;
@@ -965,9 +965,9 @@ fn the_render_recipe_reads_the_same_both_ways() {
 
     // The committed array carries no `q-query`, so without this declaration both
     // spellings would render only the missing notice and a defect in `r` could
-    // never fail the equality below: `## Query design` is what shows the request
+    // never fail the equality below: `## Which limit?` is what shows the request
     // found the entity.
-    let text = r#"{"rec_id":"q-query","type":"question","title":"Query design","body":"Keep selection small."}"#;
+    let text = r#"{"rec_id":"q-query","type":"question","title":"Which limit?","body":"Bounded."}"#;
     let seeded = run(&declared.scratch, &["declare", "-"], Some(text));
     assert_eq!(seeded.code, 0, "declaring q-query: {}", seeded.stderr);
 
@@ -979,7 +979,7 @@ fn the_render_recipe_reads_the_same_both_ways() {
         "`receptacle r` and `receptacle render` print one request as the same Markdown"
     );
     assert!(
-        words.contains("## Query design"),
+        words.contains("## Which limit?"),
         "the rendered entity is the declared one, not a missing notice: {words}"
     );
 }
@@ -1136,17 +1136,19 @@ fn since_a_full_time_includes_that_second() {
     assert_eq!(ids_of(&parsed(&words)), ["c", "d", "e"]);
 }
 
-/// DEC-040: the search the guide prints finds the finding it names, the same
-/// bytes in both spellings.
+/// DEC-040: a search with a filter finds the finding it describes, the same bytes in
+/// both spellings. `tests/readme_example.rs` runs the guide's own search.
 #[test]
-fn the_search_recipe_runs_in_both_spellings() {
+fn a_filtered_search_reads_the_same_both_ways() {
     let declared = Declared::new();
+    let line = "drop sentinel type=finding";
+    let request = r#"{"search":"drop sentinel","where":{"type":"finding"}}"#;
 
-    let words = words_printed(&declared.scratch, "f", EXAMPLE_SEARCH_F);
+    let words = words_printed(&declared.scratch, "f", line);
     assert_eq!(
         words,
-        printed_by(&declared.scratch, &["find", EXAMPLE_SEARCH]),
-        "`receptacle f {EXAMPLE_SEARCH_F}` and its JSON twin print the same bytes"
+        printed_by(&declared.scratch, &["find", request]),
+        "`receptacle f {line}` and its JSON twin print the same bytes"
     );
 
     let reply = parsed(&words);
@@ -1154,11 +1156,11 @@ fn the_search_recipe_runs_in_both_spellings() {
     assert_eq!(hits[0]["entity"]["rec_id"], "finding-receptacle-08");
     assert_ne!(hits[0]["snippet"], json!(""), "{reply}");
 
-    let filter = &example(EXAMPLE_SEARCH)["where"];
+    let filter = &example(request)["where"];
     assert!(
         hits.iter()
             .all(|hit| hit["entity"]["type"] == filter["type"]),
-        "every hit passes the recipe's filter: {reply}"
+        "every hit passes the filter: {reply}"
     );
 }
 
