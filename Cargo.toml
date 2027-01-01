@@ -1,6 +1,6 @@
 [package]
 name = "receptacle"
-version = "0.6.5"
+version = "0.7.0"
 edition = "2024"
 description = "A permissive notebook for an agent's mutable entity graph: declare linked JSON entities, read them back as JSON or Markdown."
 license = "GPL-3.0-only"
