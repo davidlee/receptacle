@@ -72,7 +72,10 @@ Run `receptacle learn` for the guide bundled with your binary. It works without 
 - [Store format](https://github.com/davidlee/receptacle/blob/main/docs/store-format.md) describes the files and durability guarantees.
 
 Receptacle is built with [Doctrine](https://github.com/davidlee/doctrine). To work with the repository:
-`curl -sL https://install.doctrinal.systems | sh`
+```zsh
+curl -sL https://install.doctrinal.systems | sh
+git clone https://github.com/davidlee/receptacle.git && cd receptacle && doctrine install -y
+```
 
 ## License
 
