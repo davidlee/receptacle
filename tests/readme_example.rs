@@ -314,6 +314,30 @@ $ receptacle declare '
     );
 }
 
+/// ISS-012: the guide's Workflows commands, run in order in one store. `missing`
+/// is the only sign of a reference to an entity nobody declared.
+#[test]
+fn the_guides_workflows_run_and_leave_no_reference_missing() {
+    let scratch = Scratch::new();
+    let commands: Vec<Step> = receptacle::learn::section("workflows")
+        .expect("a section")
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("receptacle "))
+        .map(step)
+        .collect();
+    assert!(!commands.is_empty(), "the section prints commands");
+
+    for step in commands {
+        let ran = receptacle(&scratch, &step.args);
+        assert_eq!(ran.code, 0, "`{}`: {}", step.command, ran.stderr);
+
+        if ["declare", "append"].contains(&step.args[0].as_str()) {
+            assert_eq!(ran.json()["missing"], json!([]), "`{}`", step.command);
+        }
+    }
+}
+
 #[test]
 fn every_readme_transcript_runs_and_prints_what_it_records() {
     for transcript in every_transcript() {

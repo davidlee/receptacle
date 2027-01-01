@@ -55,10 +55,10 @@ pub struct Line<'a> {
 /// Each field's comment is its line in `--help`.
 #[derive(Clone, Debug, Default, PartialEq, clap::Args)]
 pub struct Flags {
-    /// The outgoing fields to traverse.
+    /// The outgoing fields to traverse; without a root, every entity is one and the result is not narrowed.
     #[arg(long)]
     pub follow: Option<String>,
-    /// The incoming fields to traverse.
+    /// The incoming fields to traverse; without a root, every entity is one and the result is not narrowed.
     #[arg(long)]
     pub backlinks: Option<String>,
     /// How far the traversal goes.

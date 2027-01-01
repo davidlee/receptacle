@@ -23,7 +23,7 @@
 //! `the_guide_teaches_exactly_the_twelve_keys` reads rather than restates.
 //!
 //! The examples the recipe prints are [`EXAMPLE_KEEP`], [`EXAMPLE_TRAVERSE`],
-//! [`EXAMPLE_FOLLOW`], [`EXAMPLE_FILTER`], [`EXAMPLE_SINCE`] and
+//! [`EXAMPLE_FOLLOW`], [`EXAMPLE_FILTER`], [`EXAMPLE_RANGE`], [`EXAMPLE_SINCE`] and
 //! [`EXAMPLE_NEWEST`], their short-form spellings `EXAMPLE_*_Q`,
 //! [`EXAMPLE_SINCE_TIME_Q`], the search [`EXAMPLE_SEARCH`] with its words
 //! [`EXAMPLE_SEARCH_F`], and the
@@ -228,6 +228,9 @@ Short form
   promoted specification key, plus six shorthands.
     --follow F[,F]         follow the outgoing references; any means every field
     --backlinks F[,F]      follow the incoming references; any means every field
+  Without an explicit root or a JSON where condition, every entity starts as a
+  root. Following references will not narrow the result: receptacle q --follow
+  questions status=open returns every open entity, related or not.
     --depth N              hops from the roots, default 1; needs a direction
     --budget N             entity expansions, default 10000; needs a direction
     --select F[,F]         the fields to return
@@ -272,10 +275,13 @@ Short form
   What the short form cannot say is not a gap in the store: grouping, $or of
   groups, $not, $some, $elemMatch, any range bound but --since's, a field name or
   a value holding =, ~ or a comma, and a string that looks like a number are all
-  for -j, or receptacle query. priority>=3 and priority<=3 are refused, naming $gte and
-  $lte; priority>3 is read as a bare word. receptacle query takes the full
+  for -j, or receptacle query. receptacle query takes the full
   specification and is the complete surface. receptacle q adds a short spelling of
   the hot paths and does not replace it.
+  Never write > or < in a word. Unquoted, the shell takes the sign as a redirection
+  and may write the reply to a file; quoted, 'priority>=3' is refused and
+  'priority>3' is read as a bare word. This finds a priority of 3 or more:
+    receptacle query '{\"where\":{\"priority\":{\"$gte\":3}}}'
   These are the five queries the short form exists for, each shorter than the
   JSON it replaces:
     receptacle q title~graph
@@ -429,6 +435,8 @@ Traversal
   otherwise need a precedence rule nobody wrote. Labels are top-level field names
   only: a reference embedded deeper is reached by naming the top-level field that
   holds it, and there is no nested path syntax.
+  Without an explicit root or a JSON where condition, every entity starts as a
+  root, so a walk reaches nothing new and keep alone narrows the result.
   With no order and no search, a walk answers in discovery order: the roots, then
   what each hop found. follow finds an entity's targets field by field, in the
   order the request names the fields, or in lexical order under \"*\", and
@@ -504,12 +512,15 @@ Filtering what a walk reached
   nowhere, returns the session alone, and says nothing about questions:
     receptacle q session --follow part-of --depth 2 --ids
     receptacle query '{\"from\":[\"session\"],\"follow\":[\"part-of\"],\"depth\":2,\"select\":[\"rec_id\"]}'
-  Two calls are for filtering ids you already hold, IDS being the rec_id array
-  an earlier reply returned. Roots are this surface's spelling of the $in filter
-  on identity, answered in the order written; the JSON twin filters in rec_id
-  order, so the two agree on the set they select and not on its order.
-    receptacle q IDS status=open --ids
-    receptacle query '{\"where\":{\"rec_id\":{\"$in\":IDS},\"status\":\"open\"},\"select\":[\"rec_id\"]}'
+  Two calls are for filtering ids you already hold: give them as the roots of
+  the second. If an earlier reply returned cluster-mind and q-split, this answers
+  which of the two are open:
+    receptacle q cluster-mind q-split status=open --ids
+    receptacle query '{\"from\":[\"cluster-mind\",\"q-split\"],\"where\":{\"status\":\"open\"},\"select\":[\"rec_id\"]}'
+  Stop if the earlier reply returned no ids. A q line without a root searches the
+  whole store: receptacle q status=open --ids returns every open entity at exit 0.
+  A program that builds the call should send the JSON, where \"from\":[] selects
+  nothing.
   A second call over carried ids is the one that can lie, so carrying them takes
   a completeness guard, and the guard is part of the recipe rather than advice
   beside it:
@@ -657,6 +668,7 @@ Workflows
     receptacle declare '{\"rec_id\":\"q-query\",\"status\":\"resolved\",\"body\":\"Bounded.\"}'
     receptacle declare '{\"rec_id\":\"q-query\",\"status\":\"DROP\"}'
     receptacle append q-query body 'Settled after review.'
+    receptacle declare '{\"rec_id\":\"q-limit\",\"type\":\"question\",\"title\":\"Result cap\"}'
     receptacle append receptacle questions --refs q-limit
   Read them back as Markdown:
     receptacle r q-query --select title,body
@@ -685,12 +697,14 @@ pub const EXAMPLE_TRAVERSE: &str =
 pub const EXAMPLE_FOLLOW: &str =
     r#"{"from":["session"],"follow":["part-of"],"depth":2,"select":["rec_id"]}"#;
 
-/// The call over ids the caller already holds, printed with `IDS` where the rec_id array
-/// from the first reply belongs — the substitution `tests/fixture.rs` performs.
-/// Nothing here refers to the first call: the client carries the ids, and the
-/// guard.
+/// A range, which the short form cannot say: a number at or above a bound.
+pub const EXAMPLE_RANGE: &str = r#"{"where":{"priority":{"$gte":3}}}"#;
+
+/// The call over ids the caller already holds, as its roots: `[]` there selects
+/// nothing, so an empty first reply cannot widen it (ISS-012). Nothing here refers
+/// to the first call: the client carries the ids, and the guard.
 pub const EXAMPLE_FILTER: &str =
-    r#"{"where":{"rec_id":{"$in":IDS},"status":"open"},"select":["rec_id"]}"#;
+    r#"{"from":["cluster-mind","q-split"],"where":{"status":"open"},"select":["rec_id"]}"#;
 
 /// [`EXAMPLE_KEEP`] in the short form's spelling: a condition beside a direction is
 /// `keep`, so the line names no key (DEC-046).
@@ -705,11 +719,9 @@ pub const EXAMPLE_TRAVERSE_Q: &str = "session --backlinks part-of --depth 2 --id
 /// direction, so the two lines answer different questions and read as a pair.
 pub const EXAMPLE_FOLLOW_Q: &str = "session --follow part-of --depth 2 --ids";
 
-/// [`EXAMPLE_FILTER`] in the short form's spelling, with `IDS` standing for the
-/// first reply's ids as a **space-joined list** — the one substitution the harness
-/// has to learn, since roots are this surface's spelling of the `$in` filter on
-/// identity rather than a `where` of its own.
-pub const EXAMPLE_FILTER_Q: &str = "IDS status=open --ids";
+/// [`EXAMPLE_FILTER`] in the short form's spelling. With no ids it has no root, and
+/// searches the whole store; the guide says so beside it.
+pub const EXAMPLE_FILTER_Q: &str = "cluster-mind q-split status=open --ids";
 
 /// `$elemMatch` on data with no reference: both conditions hold of one assessment.
 /// `tests/elem_match.rs` runs it, and [`EXAMPLE_ELEM_MATCH_SOME`], on one store.
@@ -957,6 +969,22 @@ mod tests {
             (
                 "short form",
                 "On r, --ids and --select choose what is selected; --show-ids and --show-fields (-i, -s) choose what is displayed.",
+            ),
+            (
+                "short form",
+                "--backlinks F[,F] follow the incoming references; any means every field Without an explicit root or a JSON where condition, every entity starts as a root. Following references will not narrow the result",
+            ),
+            (
+                "short form",
+                "Unquoted, the shell takes the sign as a redirection",
+            ),
+            (
+                "traversal",
+                "Without an explicit root or a JSON where condition, every entity starts as a root",
+            ),
+            (
+                "filtering",
+                "Stop if the earlier reply returned no ids. A q line without a root searches the whole store",
             ),
             (
                 "querying",
@@ -1320,8 +1348,7 @@ mod tests {
 
     /// The guide prints the examples the fixture executes, byte for byte, so
     /// `tests/fixture.rs` runs the shipped recipe rather than a copy of it
-    /// (§13.1 Guide row, EX-5). The substitution the guide leaves to the caller
-    /// is `IDS` in the second call: the id array the first reply returned.
+    /// (§13.1 Guide row, EX-5).
     #[test]
     fn the_guide_prints_the_examples_the_fixture_executes() {
         // Each spelling is pinned in its own shape: the JSON constant as the
@@ -1347,6 +1374,7 @@ mod tests {
             format!("receptacle f {EXAMPLE_SEARCH_F}"),
             EXAMPLE_ELEM_MATCH.to_owned(),
             EXAMPLE_ELEM_MATCH_SOME.to_owned(),
+            format!("receptacle query '{EXAMPLE_RANGE}'"),
         ] {
             assert!(
                 guide().contains(&example),
@@ -1363,10 +1391,6 @@ mod tests {
             EXAMPLE_FOLLOW.replace("follow", "backlinks"),
             EXAMPLE_TRAVERSE,
             "the variant the guide prints beside the recipe is the same request in the other direction"
-        );
-        assert!(
-            EXAMPLE_FILTER.contains("IDS") && EXAMPLE_FILTER.contains("$in"),
-            "the second call is a `where` over the ids the first call returned"
         );
     }
 
@@ -1472,14 +1496,6 @@ mod tests {
                 "the printed recipe line needs no quote: {twin}"
             );
         }
-
-        // Roots versus `$in`, whole: the two spellings agree on the set they
-        // select and say so, because they do not agree on its order.
-        let roots = "Roots are this surface's spelling of the $in filter on identity, answered in the order written; the JSON twin filters in rec_id order, so the two agree on the set they select and not on its order.";
-        assert!(
-            guide().contains(roots),
-            "the guide states the roots-versus-$in agreement and its one difference whole: {roots}"
-        );
     }
 
     /// DEC-061: a caller learns that ids can be had before the write that links them.

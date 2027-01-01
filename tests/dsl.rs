@@ -13,9 +13,9 @@
 use receptacle::dsl::{self, BareWord, Flags, Line};
 use receptacle::error::Reject;
 use receptacle::learn::{
-    EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP, EXAMPLE_KEEP_Q,
-    EXAMPLE_NEWEST, EXAMPLE_NEWEST_Q, EXAMPLE_SINCE, EXAMPLE_SINCE_Q, EXAMPLE_TRAVERSE,
-    EXAMPLE_TRAVERSE_Q,
+    EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP,
+    EXAMPLE_KEEP_Q, EXAMPLE_NEWEST, EXAMPLE_NEWEST_Q, EXAMPLE_SINCE, EXAMPLE_SINCE_Q,
+    EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
 };
 use receptacle::spec::{self, Spec};
 use serde_json::{Value, json};
@@ -156,18 +156,10 @@ fn a_line_of_words_equals_the_specification_it_denotes() {
         "the newest-first recipe's two spellings"
     );
 
-    // The filter twin is *not* the JSON twin: roots are this surface's spelling of
-    // the `$in` filter, so the two agree on the selected set rather than on a
-    // `Spec` (design §5.2), and PHASE-02 runs both to show it.
-    let filter = EXAMPLE_FILTER_Q.replace("IDS", "q-query q-other");
-
-    equals(
-        &filter,
-        json!({
-            "from": ["q-query", "q-other"],
-            "where": {"status": {"$eq": "open"}},
-            "select": ["rec_id"],
-        }),
+    assert_eq!(
+        spec_of(EXAMPLE_FILTER_Q),
+        spec_of_json(EXAMPLE_FILTER),
+        "the carried-ids recipe's two spellings"
     );
 
     // The five token shapes of design §1, each in the spelling the guide teaches.

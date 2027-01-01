@@ -140,8 +140,10 @@ $ receptacle query '{"where":{"$or":[{"type":"question","status":"open"},{"type"
 {"dangling":[],"missing":[],"objects":[{"rec_id":"d-escape","type":"decision"},{"rec_id":"q-query","type":"question"}],"truncated":false,"truncation_reasons":[]}
 ```
 
-`priority>=3` and `priority<=3` are refused with exit 2, naming `$gte` and `$lte`.
-`priority>3` is read as a root id, and reported in `missing`.
+Never write `>` or `<` in a word. Unquoted, the shell takes the sign as a redirection
+and may write the reply to a file. Quoted, `'priority>=3'` and `'priority<=3'` are refused
+with exit 2, naming `$gte` and `$lte`, and `'priority>3'` is read as a root id and
+reported in `missing`.
 
 A comma list covers "one of a list on one field", which is the common case. An object
 or array to compare with has no short form either: the value rule keeps
@@ -151,9 +153,12 @@ Worth knowing, once each:
 
 - **Same rules.** One store, one lock, one recovery, one envelope, the same exit
   codes; `q` validates before any store exists, exactly as `query` does.
-- **Same bytes** for the traversing recipes and `--ids`. For a filter over ids you
-  carry from an earlier reply the two spellings agree on the selected set, and
-  ordering is the `order` key's business in both.
+- **Same bytes** for the traversing recipes, `--ids` and a filter over ids you carry
+  from an earlier reply, given as roots.
+- **No root means the whole store.** If that earlier reply held no ids, stop: a `q`
+  line without a root searches every entity, where JSON's `"from":[]` selects nothing.
+  A walk without a root starts at every entity too, so `--follow` and `--backlinks`
+  do not narrow the result.
 - **Choosing a walk's roots by condition takes `-j`** and the `where` key: beside a
   direction, a condition in `q`, `r` or `f` is `keep`.
 - **`--depth` needs a direction** and says so — a JSON caller may generate a depth

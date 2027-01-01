@@ -6,7 +6,7 @@ status = "active"
 title = "After cargo publish, cargo build can keep serving the packaged source's binary"
 summary = "After cargo package or publish, cargo build can report Fresh and leave target/debug/receptacle at the packaged source until the version changes."
 created = "2026-12-30"
-updated = "2026-12-30"
+updated = "2027-01-01"
 
 [scope]
 paths = []

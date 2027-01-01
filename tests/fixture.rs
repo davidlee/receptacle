@@ -23,13 +23,13 @@ use serde_json::{Value, json};
 
 use receptacle::learn::{
     EXAMPLE_FILTER, EXAMPLE_FILTER_Q, EXAMPLE_FOLLOW, EXAMPLE_FOLLOW_Q, EXAMPLE_KEEP,
-    EXAMPLE_KEEP_Q, EXAMPLE_NEWEST, EXAMPLE_NEWEST_Q, EXAMPLE_RENDER, EXAMPLE_RENDER_R,
-    EXAMPLE_SEARCH, EXAMPLE_SEARCH_F, EXAMPLE_SINCE, EXAMPLE_SINCE_Q, EXAMPLE_SINCE_TIME_Q,
-    EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
+    EXAMPLE_KEEP_Q, EXAMPLE_NEWEST, EXAMPLE_NEWEST_Q, EXAMPLE_RANGE, EXAMPLE_RENDER,
+    EXAMPLE_RENDER_R, EXAMPLE_SEARCH, EXAMPLE_SEARCH_F, EXAMPLE_SINCE, EXAMPLE_SINCE_Q,
+    EXAMPLE_SINCE_TIME_Q, EXAMPLE_TRAVERSE, EXAMPLE_TRAVERSE_Q,
 };
 
 mod common;
-use common::{Scratch, hand_built, receptacle, run};
+use common::{Scratch, hand_built, receptacle, run, stored};
 
 /// The committed array, relative to the crate root. It is the only data source
 /// these tests read: no store internals, no second copy.
@@ -461,11 +461,12 @@ fn example(text: &str) -> Value {
         .unwrap_or_else(|error| panic!("the guide's example is JSON ({error}): {text}"))
 }
 
-/// The recipe's second call, with the ids from the first reply substituted for
-/// the guide's `IDS` placeholder — the one thing the guide leaves to the caller.
+/// The recipe's second call, with `ids` in place of the two the guide prints.
 fn filter_over(ids: &[String]) -> Value {
-    let ids = serde_json::to_string(ids).expect("ids serialise as a JSON array");
-    example(&EXAMPLE_FILTER.replace("IDS", &ids))
+    let mut request = example(EXAMPLE_FILTER);
+    request["from"] = json!(ids);
+
+    request
 }
 
 /// Whether `id` can be printed as a bare root: a nonempty token that carries no
@@ -480,9 +481,8 @@ fn grammar_safe(id: &str) -> bool {
             .any(|character| matches!(character, ',' | '=' | '~' | '{'))
 }
 
-/// The recipe's second call in the short form's spelling, with the first reply's
-/// ids as the bare roots — the one substitution the short form leaves to the
-/// caller.
+/// The recipe's second call in the short form's spelling, with `ids` as the bare
+/// roots in place of the two the guide prints.
 ///
 /// A root is typed without a quote, so an id that is not [`grammar_safe`] cannot
 /// be printed here at all: it belongs behind `--from=ID`, which takes any string.
@@ -494,7 +494,13 @@ fn filter_over_words(ids: &[String]) -> String {
         );
     }
 
-    EXAMPLE_FILTER_Q.replace("IDS", &ids.join(" "))
+    let printed: Vec<String> = serde_json::from_value(example(EXAMPLE_FILTER)["from"].clone())
+        .expect("the example's roots are an array of ids");
+    let conditions = EXAMPLE_FILTER_Q
+        .strip_prefix(&printed.join(" "))
+        .expect("both spellings of the example name the same roots, in one order");
+
+    format!("{}{conditions}", ids.join(" "))
 }
 
 #[test]
@@ -515,9 +521,7 @@ fn the_guide_prints_the_token_lines_this_suite_executes() {
         );
 
         // And the line splits into a token list the verb accepts: the printed
-        // words are the argv, with nothing between them to translate. The literal
-        // `IDS` root is a legal empty answer at exit 0, which is why this call is
-        // the proof the split is enough and not a query anyone would ask.
+        // words are the argv, with nothing between them to translate.
         declared.q(constant);
     }
 
@@ -625,6 +629,60 @@ fn the_two_call_recipe_runs_in_both_spellings() {
         sorted_ids(&OPEN_QUESTIONS.map(String::from)),
         "the second call answers the eight open questions, whatever the first call's order: {line}"
     );
+}
+
+/// ISS-012: an id list that expands to nothing leaves a `q` line with no root, and
+/// that line searches the whole store. The JSON spelling does not.
+#[test]
+fn filtering_carried_ids_keeps_to_them_even_when_there_are_none() {
+    let declared = Declared::new();
+
+    let words = declared.q(EXAMPLE_FILTER_Q);
+    assert_eq!(
+        ids_of(&words),
+        ["q-split"],
+        "the one open entity of the two"
+    );
+    assert_eq!(words, declared.query(&example(EXAMPLE_FILTER)));
+
+    assert!(ids_of(&declared.query(&filter_over(&[]))).is_empty());
+    assert_eq!(
+        sorted_ids(&ids_of(&declared.q(&filter_over_words(&[])))),
+        declared.ids(&json!({"where": {"status": "open"}, "select": ["rec_id"]})),
+        "the line the guide warns about answers every open entity"
+    );
+}
+
+/// ISS-012: the walk the guide warns about. `elsewhere` is related to nothing.
+#[test]
+fn a_walk_without_a_root_narrows_nothing() {
+    let scratch = stored(json!([
+        {"rec_id": "container", "questions": [{"rec_id": "reached"}]},
+        {"rec_id": "reached", "status": "open"},
+        {"rec_id": "elsewhere", "status": "open"},
+    ]));
+    let ids = |line| ids_of(&parsed(&q_printed(&scratch, line)));
+
+    assert_eq!(
+        ids("--follow questions status=open --ids"),
+        ["elsewhere", "reached"]
+    );
+    assert_eq!(
+        ids("container --follow questions status=open --ids"),
+        ["reached"]
+    );
+}
+
+#[test]
+fn the_range_example_compares_numbers() {
+    let scratch = stored(json!([
+        {"rec_id": "above", "priority": 4},
+        {"rec_id": "at", "priority": 3},
+        {"rec_id": "below", "priority": 2},
+    ]));
+    let found = parsed(&query_printed(&scratch, &example(EXAMPLE_RANGE)));
+
+    assert_eq!(ids_of(&found), ["above", "at"]);
 }
 
 #[test]

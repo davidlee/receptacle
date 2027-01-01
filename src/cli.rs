@@ -1477,6 +1477,30 @@ mod tests {
         );
     }
 
+    /// ISS-012: a walk with no root looks as if it narrows the answer, and does not.
+    #[test]
+    fn each_direction_flag_says_where_a_walk_without_a_root_starts() {
+        let cli = Cli::command();
+
+        for verb in ["q", "r", "f"] {
+            let command = cli.find_subcommand(verb).expect("a short-form verb");
+            for flag in ["follow", "backlinks"] {
+                let help = command
+                    .get_arguments()
+                    .find(|argument| argument.get_long() == Some(flag))
+                    .and_then(clap::Arg::get_help)
+                    .expect("a line of help")
+                    .to_string();
+                assert!(
+                    help.contains(
+                        "without a root, every entity is one and the result is not narrowed"
+                    ),
+                    "{verb} --{flag}: {help}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn the_guide_lists_every_command_and_every_short_form_flag() {
         let commands = learn::section("commands").expect("a section");
