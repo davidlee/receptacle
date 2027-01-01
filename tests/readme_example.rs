@@ -458,10 +458,30 @@ fn returned_ids(reply: &str) -> Vec<String> {
 fn the_guides_introductory_examples_print_what_they_show() {
     let scratch = after_the_tutorial();
 
-    for section in ["filtering", "searching"] {
+    for section in ["filtering", "searching", "reading"] {
         for step in guide_steps(section) {
             run_guide_step(&scratch, &step);
         }
+    }
+}
+
+/// The short form's examples show no results, so a reader who tries one after the
+/// tutorial could not tell an empty answer from a mistake.
+#[test]
+fn the_short_forms_examples_find_something_in_the_tutorials_graph() {
+    let scratch = after_the_tutorial();
+    let section = receptacle::learn::section("short form").expect("a section");
+    let commands: Vec<&str> = section
+        .lines()
+        .filter(|line| line.starts_with("    receptacle "))
+        .map(str::trim)
+        .collect();
+    assert!(!commands.is_empty(), "the section prints commands");
+
+    for command in commands {
+        let ran = receptacle(&scratch, &step(command).args);
+        assert_eq!(ran.code, 0, "`{command}`: {}", ran.stderr);
+        assert!(!returned_ids(&ran.stdout).is_empty(), "`{command}`");
     }
 }
 

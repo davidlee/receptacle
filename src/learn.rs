@@ -25,16 +25,16 @@
 //! The examples the recipe prints are [`EXAMPLE_KEEP`], [`EXAMPLE_TRAVERSE`],
 //! [`EXAMPLE_FOLLOW`], [`EXAMPLE_FILTER`], [`EXAMPLE_RANGE`], [`EXAMPLE_SINCE`] and
 //! [`EXAMPLE_NEWEST`], their short-form spellings `EXAMPLE_*_Q`,
-//! [`EXAMPLE_SINCE_TIME_Q`], the search [`EXAMPLE_SEARCH`] with its words
-//! [`EXAMPLE_SEARCH_F`], and the
-//! Workflows render call as [`EXAMPLE_RENDER`] with its words
-//! [`EXAMPLE_RENDER_R`], held as constants so `tests/fixture.rs` can execute
-//! the very bytes the guide shows against the committed fixture (§13.1 Guide
-//! row); a hand-written example therefore cannot drift from the store's
-//! direction. The Workflows tutorial declares the one small graph that the
-//! introductory examples share (IMP-035), and `tests/readme_example.rs` runs them in
-//! order and checks each result printed below them. The guide ends with exactly one newline, like every other thing
-//! the shell writes.
+//! [`EXAMPLE_SINCE_TIME_Q`], and the Workflows render call as [`EXAMPLE_RENDER`]
+//! with its words [`EXAMPLE_RENDER_R`], held as constants so `tests/fixture.rs` can
+//! execute the very bytes the guide shows against the committed fixture (§13.1 Guide
+//! row); a hand-written example therefore cannot drift from the store's direction.
+//!
+//! The Workflows tutorial declares the one small graph that the introductory
+//! examples share (IMP-035). `tests/readme_example.rs` runs them in order, the search
+//! [`EXAMPLE_SEARCH`] and its words [`EXAMPLE_SEARCH_F`] included, and checks each
+//! result printed below them. The guide ends with exactly one newline, like every
+//! other thing the shell writes.
 //!
 //! [`section`] cuts one section out of the same bytes (DEC-051), so a section and
 //! the whole guide cannot disagree.
@@ -432,7 +432,7 @@ Short form
     session                a root id; without a search, answered as written
     status=open            the field equals the value
     status!=open           the field differs from the value
-    title~graph            the field contains the value
+    title~limit            the field contains the value
     status=open,resolved   the field is one of the comma list
   The structural half is spelled out where a reader can see it: one flag per
   promoted specification key, plus six shorthands.
@@ -494,7 +494,7 @@ Short form
     receptacle query '{\"where\":{\"priority\":{\"$gte\":3}}}'
   These are the five queries the short form exists for, each shorter than the
   JSON it replaces:
-    receptacle q title~graph
+    receptacle q title~limit
     receptacle q session --backlinks part-of --depth 2 status=open --ids
     receptacle q session --backlinks part-of --depth 2 --ids
     receptacle q type=question status=open --select rec_id,title
@@ -820,13 +820,28 @@ Reading only what you need
   Choose the smallest read that answers the question, rather than cutting a
   larger one with head, tail or grep: a cut can split a record, and can drop the
   member or the notice that says the result was truncated.
+  These use the graph that receptacle learn examples builds.
+  One line per entity: rec_id, then the fields in the order named, separated by
+  tabs:
     receptacle r type=question -f tsv --select status,title
-                           one line per entity: rec_id, then the fields in the
-                           order named, separated by tabs
+      q-query\tresolved\tWhich limit?
+      q-split\topen\tSplit long replies?
+  An outline of headings and ids, with no bodies:
     receptacle r session --backlinks part-of --select title -i
-                           an outline: headings and ids, no bodies
-    receptacle get q-query --field body
-                           one field's text alone, ready to pipe
+      `session`
+
+      ## Query review
+
+      `cluster-mind`
+
+      ## Mental load
+
+      `q-query`
+
+      ## Which limit?
+  One field's text alone, ready to pipe:
+    receptacle get q-query --field title
+      Which limit?
   A listing has no header line. Without --select its columns are rec_id and
   title, and a field an entity lacks is an empty cell. A tab, line break or
   backslash inside a value prints as \\t, \\n, \\r or \\\\. An incomplete listing opens
@@ -899,7 +914,7 @@ Workflows
     receptacle declare '[
       {\"rec_id\":\"session\",\"type\":\"session\",\"title\":\"Query review\"},
       {\"rec_id\":\"cluster-mind\",\"type\":\"cluster\",\"title\":\"Mental load\",\"part-of\":{\"rec_id\":\"session\"}},
-      {\"rec_id\":\"q-split\",\"type\":\"question\",\"status\":\"open\",\"title\":\"Split long replies?\",\"part-of\":{\"rec_id\":\"cluster-mind\"}},
+      {\"rec_id\":\"q-split\",\"type\":\"question\",\"status\":\"open\",\"priority\":3,\"title\":\"Split long replies?\",\"part-of\":{\"rec_id\":\"cluster-mind\"}},
       {\"rec_id\":\"q-query\",\"status\":\"open\",\"priority\":3,\"body\":\"Bounded.\",\"part-of\":{\"rec_id\":\"session\"}},
       {\"rec_id\":\"a-100\",\"type\":\"answer\",\"title\":\"A limit of 100\",\"answers\":{\"rec_id\":\"q-query\"}}]'
       \"counts\":{\"created\":4,\"unchanged\":0,\"updated\":1},\"missing\":[]
