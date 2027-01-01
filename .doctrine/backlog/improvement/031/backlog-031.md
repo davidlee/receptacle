@@ -471,9 +471,12 @@ or mounted the store read-only (one), and receptacle must open its lock to read.
 names are complete, so `confidence` looked unused. Both guides now say that an embedded
 object's fields are not listed. Whether `census` should list them is not decided.
 
+**The walkthroughs.** David decided on 2027-01-01: publish "Trace a finding across a
+codebase", and not the other, whose example `learn` and `docs/cli.md` already use. It is
+`docs/use-cases/trace-a-finding.md`, and its commands are executed.
+
 **Left to David**
 
-- Whether the two walkthroughs in use-cases.md are published in `docs/use-cases/`.
 - The names: `$elemMatch` and the refusal sentences are still provisional.
 - The release and the push.
 

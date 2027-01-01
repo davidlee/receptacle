@@ -112,6 +112,9 @@ The second command prints nothing: every finding is now checked at this commit.
 If the claim no longer holds, delete the finding with `receptacle delete`, or
 give it a `status` of `retracted` to keep the record.
 
+A claim that rests on several places needs a list of them:
+[Trace a finding across a codebase](trace-a-finding.md).
+
 ---
 
 An entity is a JSON object, and a field that holds `{"rec_id": ...}` is a link to
