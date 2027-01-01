@@ -3,7 +3,8 @@
 //! Descriptive and version-scoped, never version-pinning: it names the release
 //! the surface belongs to and no build number. It covers the commands, the
 //! `rec_id` identity contract and the older stores it refuses, minted ids, the patch and
-//! reference conventions, `DROP`, the batch responses, the census and which of its
+//! reference conventions, `DROP`, removing a reference and what that can lose, deleting,
+//! the batch responses, the census and which of its
 //! absences are evidence, the twelve query keys with their defaults, the predicate
 //! summary including missing versus null, traversal in both directions with what
 //! `budget` does not bound, the envelope's conditional `traversal` member and its
@@ -81,8 +82,13 @@ const TOPICS: &[Topic] = &[
     },
     Topic {
         heading: "References",
-        summary: "Links and embedded objects",
+        summary: "Links, embedded objects and removing a link",
         names: &[],
+    },
+    Topic {
+        heading: "Deleting",
+        summary: "Removing entities, and what stays",
+        names: &["delete"],
     },
     Topic {
         heading: "Batch responses",
@@ -156,8 +162,8 @@ const TOPICS: &[Topic] = &[
     },
     Topic {
         heading: "Opaque ids",
-        summary: "Unusual ids and deletion",
-        names: &["delete"],
+        summary: "Unusual ids",
+        names: &[],
     },
     Topic {
         heading: "Workflows",
@@ -327,9 +333,10 @@ Declaring
   receptacle mint prints new ids and stores nothing. To link entities under
   generated ids, mint the ids first, then declare the whole graph in one call:
     receptacle mint 2
-    {\"generated\":[\"5SRULQst\",\"iLYEcEot\"]}
+      {\"generated\":[\"5SRULQst\",\"iLYEcEot\"]}
     receptacle declare '[{\"rec_id\":\"5SRULQst\",\"title\":\"Which cap?\"},
       {\"rec_id\":\"iLYEcEot\",\"title\":\"100\",\"answers\":{\"rec_id\":\"5SRULQst\"}}]'
+      \"counts\":{\"created\":2,\"unchanged\":0,\"updated\":0},\"missing\":[]
   Top-level fields patch: an omitted field keeps its value, and a supplied array
   or embedded object replaces what was there. Nothing is merged recursively.
   The exact string \"DROP\" as a top-level field value removes that field, and it
@@ -339,6 +346,12 @@ Declaring
   Identity is permanent: an entity cannot be renamed, and cannot lose its rec_id.
   A batch that contradicts itself is refused whole, and nothing in it is
   written.
+  These are whole replies. The second call removes a field and mistypes a
+  reference, which \"missing\" reports. Batch responses describes each member:
+    receptacle declare '{\"rec_id\":\"memo\",\"status\":\"draft\"}'
+      {\"counts\":{\"created\":1,\"unchanged\":0,\"updated\":0},\"generated\":[],\"missing\":[],\"previous\":[]}
+    receptacle declare '{\"rec_id\":\"memo\",\"status\":\"DROP\",\"about\":{\"rec_id\":\"q-qurey\"}}'
+      {\"counts\":{\"created\":0,\"unchanged\":0,\"updated\":1},\"generated\":[],\"missing\":[\"q-qurey\"],\"previous\":[{\"rec_id\":\"memo\",\"status\":\"draft\"}]}
 
 Appending
   receptacle append adds to one field of one stored entity, in one locked write. Use it
@@ -354,7 +367,7 @@ Appending
   text for a field that does not hold text, or --refs for a field that holds
   neither a reference nor an array. Appending text twice adds it twice: when a call
   may have been interrupted, read the field before repeating it.
-  To take a reference out of a list, declare the whole new list.
+  To take a reference out of a list, see References.
 
 Replacing
   receptacle replace changes part of one text field of one stored entity, in one
@@ -384,6 +397,37 @@ References
   References may point forward within one batch. A target that is not stored is
   reported in \"missing\" rather than created, and the reference is stored exactly
   as written.
+  No command removes one reference from a list. Read the list, then declare the
+  references that should remain. This adds two references to a-100, in the graph
+  that receptacle learn examples builds, and removes the first:
+    receptacle append a-100 see --refs q-split,session
+      \"counts\":{\"created\":0,\"unchanged\":0,\"updated\":1}
+    receptacle get a-100 --field see
+      q-split,session
+    receptacle declare '{\"rec_id\":\"a-100\",\"see\":[{\"rec_id\":\"session\"}]}'
+      \"previous\":[{\"rec_id\":\"a-100\",\"answers\":{\"rec_id\":\"q-query\"},\"see\":[{\"rec_id\":\"q-split\"},{\"rec_id\":\"session\"}],\"title\":\"A limit of 100\",\"type\":\"answer\"}]
+  A reference added between your read and your declare is lost without an error:
+  the store cannot tell that your list is out of date. Compare the list in
+  \"previous\" with the one you read, and put back any reference you had not seen
+  with append --refs. --compact omits \"previous\", so leave it off here.
+  \"DROP\" removes the whole field, whether it holds a list or one reference:
+    receptacle declare '{\"rec_id\":\"a-100\",\"see\":\"DROP\"}'
+      \"counts\":{\"created\":0,\"unchanged\":0,\"updated\":1}
+  Deleting the target does not remove the reference. It is left dangling.
+
+Deleting
+  receptacle delete removes the entities you name in one batch. An id that is not
+  stored is listed in \"missing\", at exit 0. This stores two entities and deletes
+  one of them:
+    receptacle declare '{\"rec_id\":\"old-note\",\"about\":{\"rec_id\":\"old-plan\",\"title\":\"Old plan\"}}'
+      \"counts\":{\"created\":2,\"unchanged\":0,\"updated\":0}
+    receptacle delete old-plan old-plam
+      {\"deleted\":[\"old-plan\"],\"missing\":[\"old-plam\"]}
+  Incoming references are left untouched: old-note still refers to the entity that
+  is gone, and a walk over that field reports it in \"dangling\":
+    receptacle q old-note --follow about
+      \"objects\":[{\"rec_id\":\"old-note\",\"about\":{\"rec_id\":\"old-plan\"}}],\"dangling\":[{\"field\":\"about\",\"source\":\"old-note\",\"target\":\"old-plan\"}]
+  Before deleting, receptacle q ID --backlinks any lists what refers to an entity.
 
 Batch responses
   declare answers {\"counts\": {...}, \"generated\": [...], \"missing\": [...],
@@ -502,6 +546,9 @@ Querying
   key is refused. Each key addresses a stored field by name; identity is \"rec_id\"
   in where, keep, select and order.
     receptacle query '{\"where\":{\"type\":\"question\"},\"order\":[{\"field\":\"title\"}],\"select\":[\"title\"]}'
+      {\"dangling\":[],\"missing\":[],\"objects\":[{\"rec_id\":\"q-split\",\"title\":\"Split long replies?\"},{\"rec_id\":\"q-query\",\"title\":\"Which limit?\"}],\"truncated\":false,\"truncation_reasons\":[]}
+  That is the whole reply, over the graph that receptacle learn examples builds. A
+  walk adds \"traversal\" to it. Traversal describes each member.
   from:      a root rec_id, or an array of them. Absent selects every entity, in
              rec_id order unless order or search says otherwise; [] selects
              nothing.
@@ -796,11 +843,11 @@ Searching
   budget.
   The store's files are not a query surface: a file's name is not always the id, and
   a text search of the files has no ranking and no stems.
-  A search with a filter, in both spellings, over the graph that receptacle learn
+  A search with a filter, in both spellings, and the whole reply, over the graph that receptacle learn
   examples builds. The answer a-100 holds the word too, and the filter drops it:
     receptacle f limit type=question
     receptacle find '{\"search\":\"limit\",\"where\":{\"type\":\"question\"}}'
-      \"hits\":[{\"entity\":{\"rec_id\":\"q-query\",\"title\":\"Which limit?\",\"type\":\"question\"},\"snippet\":\"Which limit?\"}]
+      {\"hits\":[{\"entity\":{\"rec_id\":\"q-query\",\"title\":\"Which limit?\",\"type\":\"question\"},\"snippet\":\"Which limit?\"}],\"missing\":[],\"truncated\":false,\"truncation_reasons\":[]}
 
 Finding what changed
   receptacle records two times on an entity: rec_created, when it was created,
@@ -855,6 +902,9 @@ Reading only what you need
   One field's text alone, ready to pipe:
     receptacle get q-query --field title
       Which limit?
+  Whole entities, in a JSON reply. An id that is not stored is listed in \"missing\":
+    receptacle get a-100 a-101
+      {\"dangling\":[],\"missing\":[\"a-101\"],\"objects\":[{\"rec_id\":\"a-100\",\"answers\":{\"rec_id\":\"q-query\"},\"title\":\"A limit of 100\",\"type\":\"answer\"}],\"truncated\":false,\"truncation_reasons\":[]}
   A listing has no header line. Without --select its columns are rec_id and
   title, and a field an entity lacks is an empty cell. A tab, line break or
   backslash inside a value prints as \\t, \\n, \\r or \\\\. An incomplete listing opens
@@ -902,11 +952,8 @@ Rendering
 
 Opaque ids
   Ids are opaque, case-sensitive strings and may begin with a hyphen. An empty one
-  is refused. -- ends
-  flag parsing, so 'receptacle get -- -weird-id' reaches that id and nothing else does.
-  delete removes the entities you name in one batch and leaves incoming
-  references untouched: a container keeps its reference to an entity that is
-  gone, which the next traversal reports in \"dangling\" rather than hiding.
+  is refused. -- ends flag parsing, so 'receptacle get -- -weird-id' reaches that
+  id and nothing else does.
 
 Workflows
   A tutorial: build one small graph, then change it, walk it, search it and render
@@ -1518,7 +1565,7 @@ mod tests {
             ("replace", "Replacing"),
             ("get", "Reading only what you need"),
             ("census", "Surveying a store"),
-            ("delete", "Opaque ids"),
+            ("delete", "Deleting"),
             ("query", "Querying"),
             ("q", "Short form"),
             ("find", "Searching"),
@@ -1863,6 +1910,20 @@ mod tests {
                 !twin.contains(['\'', '"']),
                 "the printed recipe line needs no quote: {twin}"
             );
+        }
+    }
+
+    /// IMP-037: removing a reference has no command, and the recipe has a race.
+    #[test]
+    fn references_says_how_to_remove_one_and_what_the_recipe_can_lose() {
+        let section = flattened_section("\nReferences\n", "\nDeleting\n");
+
+        for claim in [
+            "declare the references that should remain",
+            "A reference added between your read and your declare is lost without an error",
+            "Deleting the target does not remove the reference",
+        ] {
+            assert!(section.contains(claim), "References omits: {claim}");
         }
     }
 

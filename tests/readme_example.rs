@@ -458,10 +458,37 @@ fn returned_ids(reply: &str) -> Vec<String> {
 fn the_guides_introductory_examples_print_what_they_show() {
     let scratch = after_the_tutorial();
 
-    for section in ["filtering", "searching", "reading"] {
+    for section in [
+        "declaring",
+        "references",
+        "deleting",
+        "querying",
+        "filtering",
+        "searching",
+        "reading",
+    ] {
         for step in guide_steps(section) {
-            run_guide_step(&scratch, &step);
+            // Minted ids differ on every run.
+            if !step.command.starts_with("receptacle mint ") {
+                run_guide_step(&scratch, &step);
+            }
         }
+    }
+}
+
+/// IMP-037: the section a command's name selects shows one whole reply of that command.
+/// The test above checks each against the binary.
+#[test]
+fn each_json_operation_shows_a_whole_reply_in_its_section() {
+    for command in ["declare", "delete", "get", "query", "find"] {
+        let spelled = format!("receptacle {command} ");
+
+        assert!(
+            guide_steps(command)
+                .iter()
+                .any(|step| step.command.starts_with(&spelled) && step.output.starts_with('{')),
+            "learn {command} shows a whole reply"
+        );
     }
 }
 

@@ -53,3 +53,32 @@ its reply. `delete --help` shows the reply and ends by naming that section, so
 the pointer leads to less than the help says. Adding delete's reply to the guide
 fixes it; if delete gets a section of its own, move its name in `TOPICS`
 (`src/learn.rs`).
+
+## Outcome (2027-01-01)
+
+Built without a slice, in one session.
+
+**Removing a reference.** References now holds a recipe that runs on the
+tutorial's graph: read the list, declare what should remain, `DROP` for the
+whole field. It ends with the graph as the tutorial left it. It says that a
+reference added between the read and the declare is lost without an error, and
+how to recover: the receipt's `previous` shows the list as it stood just before
+the write, so a reference the caller had not seen can be put back with
+`append --refs`.
+
+No removal verb was filed. The loss can be detected and repaired from the
+receipt, unless `--compact` was used; a verb would prevent it. Reconsider if
+callers hit it.
+
+**Replies.** The sections for `declare`, `delete`, `get`, `query` and `find` each
+show a whole reply. The reviewer was right that `delete`'s was absent.
+`delete` has its own section, Deleting, so `learn delete` no longer prints
+Opaque ids. `append` and `replace` answer with `declare`'s receipt, which Batch
+responses already says.
+
+**Tests.** `tests/readme_example.rs` runs Declaring (but for `mint`, whose ids are
+random), References, Deleting and Querying after the tutorial, with the three
+sections it ran already, and compares each result. Another test requires a whole
+reply in each of the five sections.
+
+**Word count of `learn all`:** 7,012 before, 7,286 after.
