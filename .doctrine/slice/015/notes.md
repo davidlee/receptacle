@@ -225,4 +225,12 @@ Facts checked before the run:
 - `receptacle` on PATH is 0.6.5, which has no search. New behaviour is in
   `target/debug/receptacle`.
 
+Seat preflight, 2027-01-01:
+
+- `just check` exits 0 on the host at `c90d5fc`; the tree was clean. Metanoia's store is
+  still clean at `109f96d`.
+- The quotient-forms step was skipped: no pi workers in this run.
+- Background tasks are enabled, so a spawn wakes its parent by notification. Nesting is
+  allowed.
+
 ## Autonomy log
