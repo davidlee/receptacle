@@ -445,3 +445,23 @@ All were corrected; the orchestrator read the corrected text against the finding
 - PHASE-04 · EX-6 · the sentence on an empty answer with `truncated` true moved from the `search` entry to 'Searching', in the guide and docs/cli.md · one copy, where the next step is given · sub-orchestrator
 - PHASE-04 · EX-6 · sentences outside 'Searching' that search made false or incomplete were corrected too, and the pin in `traversal_says_when_frontier_and_objects_differ` widened to name search · EX-7 asks the documents to agree, and the `query` half of these dates from PHASE-03 · sub-orchestrator
 - PHASE-04 · EX-7 · README.md states the defaults, the bare word and "unknown, not absence", and links to docs/cli.md 'Searching' for the rest · it is an introduction; what it says agrees with the guide · sub-orchestrator
+
+## For the audit (seat, 2027-01-01)
+
+Open for David, before the measurement: PHASE-01's reading of F-4's overlap (a win when
+`find` hits and the baseline misses, however few files it lists). See the autonomy log.
+
+Leads from the hand-backs that the log does not hold:
+
+- PHASE-03: `tests/search.rs` was written after the code it covers. It was seen red by
+  making the key unknown again.
+- PHASE-04: `the_search_recipe_runs_in_both_spellings` passed on its first run.
+- PHASE-04/VA-1: the fresh reader found defects in the documents; they were corrected, and
+  the corrected text had no second fresh read. The corrected claims on order and word
+  splitting have no pin.
+- PHASE-04/EX-7 says README.md states "the same facts as the guide"; it omits some by choice.
+- The guide's Short form sentence "the bare id, --from=ID and -j are the escapes" holds for
+  `q` and `r` only.
+- `f 'priority>3'` searches for `priority` and `3`, where `priority>=3` is refused. `f ""`
+  gets the invalid-value refusal, not "find needs search".
+- STD-003 on macOS is unproved until CI runs after a push.
