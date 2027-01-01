@@ -1,0 +1,89 @@
+id = 15
+slug = "ranked-search"
+title = "Search: find entities by the words they contain, ranked, with a snippet"
+status = "design"
+created = "2027-01-01"
+updated = "2027-01-01"
+tags = []
+
+[relationships]
+needs = []                      # slice→work hard prerequisite
+after = []                      # slice→work soft sequence: { to, rank }
+
+[[selector]]
+selector = "src/spec.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/select.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/dsl.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/cli.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/main.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/learn.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/error.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/lib.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/search*.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "src/lexical*.rs"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "tests/**"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "docs/cli.md"
+intent = "scope-relevant"
+
+[[selector]]
+selector = "README.md"
+intent = "scope-relevant"
+
+[[relation]]
+label = "fulfils"
+target = "IMP-030"
+
+[[relation]]
+label = "governed_by"
+target = "STD-003"
+
+[[relation]]
+label = "references"
+role = "originates_from"
+target = "IMP-030"
+
+[[relation]]
+label = "related"
+target = "RFC-002"
+
+# STRUCTURAL relations are uniform `[[relation]]` rows, never a typed
+# `[relationships]` axis. Slices carry no typed STRUCTURAL
+# relation axes — the `[relationships]` table above holds only the dep/seq payload
+# (`needs`/`after`). Author a structural edge with the `doctrine link` verb
+# — it validates the (source, label) pair and resolves the target:
+#   doctrine link SL-NNN references SPEC-NNN --role implements
+#   doctrine link SL-NNN governed_by ADR-NNN
+# `doctrine inspect SL-NNN` renders the inbound + outbound edges.

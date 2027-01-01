@@ -15,7 +15,8 @@ Metanoia's own trial (`r-retrieval-rationale` in that store, 35 runs) records th
 
 ## Why rank
 
-In metanoia `merge` is in 51 of 217 entity files, `erasure` in 23 and `pin` in 11. An
+In metanoia `merge` is in the text of 26 of 217 entities, `erasure` in 19 and `standing` in
+53 (corrected 2027-01-01 by SL-015's research; the first counts included ids in references). An
 unranked filter on a common word returns a quarter of the store, at about 800 characters a
 body. Ranking, a snippet and a limit are what would make this better than `rg`.
 
