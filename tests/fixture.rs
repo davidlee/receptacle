@@ -506,7 +506,7 @@ fn filter_over_words(ids: &[String]) -> String {
 #[test]
 fn the_guide_prints_the_token_lines_this_suite_executes() {
     let declared = Declared::new();
-    let printed = receptacle(&declared.scratch, &["learn"]).stdout;
+    let printed = receptacle(&declared.scratch, &["learn", "all"]).stdout;
 
     for constant in [
         EXAMPLE_KEEP_Q,
@@ -517,7 +517,7 @@ fn the_guide_prints_the_token_lines_this_suite_executes() {
         let line = format!("receptacle q {constant}");
         assert!(
             printed.lines().any(|twin| twin.trim() == line),
-            "receptacle learn prints `{line}` as a line of its own, so the shipped recipe is the tested one"
+            "receptacle learn all prints `{line}` as a line of its own, so the shipped recipe is the tested one"
         );
 
         // And the line splits into a token list the verb accepts: the printed
@@ -528,7 +528,7 @@ fn the_guide_prints_the_token_lines_this_suite_executes() {
     let render_line = format!("receptacle r {EXAMPLE_RENDER_R}");
     assert!(
         printed.lines().any(|twin| twin.trim() == render_line),
-        "receptacle learn prints `{render_line}` as a line of its own, so the shipped recipe is the tested one"
+        "receptacle learn all prints `{render_line}` as a line of its own, so the shipped recipe is the tested one"
     );
 }
 

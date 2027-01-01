@@ -7,12 +7,12 @@ title = "learn SECTION prints one section of the guide, named by its heading's f
 record_kind = "decision"
 status = "accepted"
 created = "2026-12-30"
-updated = "2026-12-30"
+updated = "2027-01-01"
 tags = []
 
 [facet]                         # every field typed; seeded empty (captured later)
 context = "receptacle learn printed all 27 KB or nothing, so agents cut it with head and sed or did not re-read it (IMP-008). DEC-028 had already pinned a section-name grammar for learn and conventions sets to share."
-choice = "receptacle learn [SECTION] prints one section, heading included, cut from the one GUIDE constant. A name matches a heading when its words are the heading's first words, ignoring case and treating spaces, dashes and underscores alike. A name matching nothing exits 2 and lists the headings. Section names carry no stability promise; a test pins the list so that a rename is deliberate. The bare command still prints the whole guide. The --with-conventions flag is dropped."
+choice = "receptacle learn [SECTION] prints one section, heading included, cut from the one GUIDE constant. A name matches a heading when its words are the heading's first words, ignoring case and treating spaces, dashes and underscores alike. A name matching nothing exits 2 and lists the headings. Section names carry no stability promise; a test pins the list so that a rename is deliberate. Bare learn prints a short onboarding page with a section index. learn all prints the whole guide (IMP-032). The --with-conventions flag is dropped."
 alternatives = ["Matching whole headings only", "Promising stable section names in the guide", "The bare command listing the sections", "A --with-conventions flag"]
 rationale = "Some headings are long, and their first word is what a caller remembers. The refusal lists the current names, so a rename costs a caller one retry. Running learn and then conventions already does what the flag would."
 consequences = ["No two headings may share a first word; a test holds this", "The introduction has no heading and is printed only with the whole guide", "Conventions sets take the same matching rule when their sections are built"]

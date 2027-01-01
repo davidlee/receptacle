@@ -314,6 +314,34 @@ $ receptacle declare '
     );
 }
 
+#[test]
+fn the_quick_start_creates_and_reads_a_question() {
+    let scratch = Scratch::new();
+    let page = receptacle(&scratch, &["learn"]);
+    let example = page
+        .stdout
+        .split_once("Try it in an empty directory\n")
+        .expect("example")
+        .1
+        .split_once("\n\n")
+        .expect("end of example")
+        .0;
+    let mut commands = example.lines().filter_map(|line| {
+        line.strip_prefix("  receptacle ")
+            .map(|_| step(line.trim()))
+    });
+    let write = commands.next().expect("declare example");
+    let read = commands.next().expect("get example");
+    assert!(commands.next().is_none());
+    let receipt = receptacle(&scratch, &write.args);
+    assert_eq!(receipt.code, 0, "{}", receipt.stderr);
+    assert_eq!(receipt.json()["counts"]["created"], 1);
+    assert_eq!(receipt.json()["missing"], json!([]));
+    let title = receptacle(&scratch, &read.args);
+    assert_eq!(title.code, 0, "{}", title.stderr);
+    assert_eq!(title.stdout, "Which limit?\n");
+}
+
 /// ISS-012: the guide's Workflows commands, run in order in one store. `missing`
 /// is the only sign of a reference to an entity nobody declared.
 #[test]

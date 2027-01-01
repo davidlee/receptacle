@@ -59,9 +59,9 @@ Seeding a set
   `declare` carries the entity as it stood before the batch, `body` included,
   in `previous`, and `--compact` drops that list.
 
-The recipe for filtering what a walk reached lives in `receptacle learn`, together with
-the completeness guard for carrying ids from one call to the next. This set states
-principles and does not repeat the recipe.
+The recipe for filtering what a walk reached lives in `receptacle learn filtering`,
+together with the completeness guard for carrying ids from one call to the next.
+This set states principles and does not repeat the recipe.
 
 `epistemic-records`, a domain-specific second set, is deferred rather than
 shipped: its open questions are content decisions for one narrow domain, not

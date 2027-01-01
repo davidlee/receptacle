@@ -79,8 +79,9 @@ receptacle q --since 2026-12-29 --order rec_updated:desc --select title,rec_upda
 
 ## Documentation
 
-Run `receptacle learn` for the guide bundled with your binary. It works without a store.
-`receptacle learn traversal` prints one section.
+Run `receptacle learn` for a quick start and section index. Use
+`receptacle learn traversal` for one section or `receptacle learn all` for
+the full guide. All three work without a store.
 
 - [CLI reference](https://github.com/davidlee/receptacle/blob/main/docs/cli.md) covers queries, graph traversal, commands and recovery.
 - [Store format](https://github.com/davidlee/receptacle/blob/main/docs/store-format.md) describes the files and durability guarantees.

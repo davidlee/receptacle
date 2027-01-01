@@ -568,9 +568,9 @@ enum Sub {
         #[command(flatten)]
         display: DisplayArgs,
     },
-    /// Print the embedded guide, or one section of it.
+    /// Print the quick start, one guide section, or the full guide.
     Learn {
-        /// The section's heading, or its first words; omit it for the whole guide.
+        /// Use `all` for the full guide or the first words of a heading for one section.
         section: Option<String>,
     },
     /// Print the conventions sets: the listing, one set's prose, or its
@@ -621,8 +621,9 @@ fn invocation(
 ) -> Result<Invocation, Error> {
     match subcommand {
         Sub::Learn { section } => Ok(Invocation::Learn(match section {
+            Some(name) if name.eq_ignore_ascii_case("all") => learn::GUIDE,
             Some(name) => learn::section(&name)?,
-            None => learn::GUIDE,
+            None => learn::START,
         })),
         Sub::Conventions { name, format } => Ok(Invocation::Conventions(conventions::resolve(
             name.as_deref(),

@@ -169,7 +169,7 @@ Worth knowing, once each:
   way to probe a store.
 - The rest of the short surface — `--select`, `--order`, `--limit`, `--has`,
   `--missing`, `--refers`, `--since`, `--edges`, `--from=ID`, `--search` — and every
-  refusal it can raise are in `receptacle learn`, which prints every flag and the
+  refusal it can raise are in `receptacle learn short-form`, which prints every flag and the
   five token shapes in one place.
 
 ## Searching
@@ -280,7 +280,7 @@ Before relying on either answer:
 | `receptacle render [JSON]` | the same selection, printed as Markdown, or as a listing with `-f tsv` |
 | `receptacle r [TOKEN]... [-j\|--json JSON]` | the same line of words, printed as Markdown (with render's display flags) |
 | `receptacle conventions [NAME] [-f\|--format json]` | list the conventions sets of the project, the user and the binary, print one, or print it as a declaration |
-| `receptacle learn [SECTION]` | print the embedded guide, or the section whose heading starts with the given words: `receptacle learn exit-codes` |
+| `receptacle learn [SECTION]` | print the quick start and index, the full guide with `receptacle learn all`, or one section by its opening words with e.g. `receptacle learn exit-codes` |
 
 `receptacle -C <dir> <command>` runs any command as if receptacle was started in `<dir>`:
 the store is `<dir>/.receptacle/`, and conventions come from the checkout `<dir>` is

@@ -14,3 +14,5 @@ Settled while building, not put to David:
 - `learn` has no code for an ambiguous name or for preferring an exact match. Both need two
   headings with the same first word, which a test rules out. A conventions set is written
   by its author, so its implementation will need both.
+
+On 2027-01-01 David approved the IMP-032 plan (“Approved, proceed without a slice”). The 0.7.0 guide had grown to 6,520 words. Callers that need the full guide now use `learn all`. Section matching stays the same.

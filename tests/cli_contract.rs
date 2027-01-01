@@ -488,10 +488,43 @@ fn render_honours_the_heading_field_heading_level_show_ids_and_show_fields_flags
 }
 
 #[test]
-fn learn_prints_the_guide_on_stdout_and_touches_no_store() {
+fn learn_indexes_every_section_and_touches_no_store() {
+    let scratch = Scratch::new();
+    let page = receptacle(&scratch, &["learn"]);
+    assert_eq!(page.code, 0, "{}", page.stderr);
+    assert!(page.stderr.is_empty());
+    assert!((500..=800).contains(&page.stdout.split_whitespace().count()));
+    assert!(page.stdout.ends_with('\n') && !page.stdout.ends_with("\n\n"));
+
+    let (_, index) = page
+        .stdout
+        .trim_end()
+        .rsplit_once("\n\n")
+        .expect("section index");
+    let mut sections = Vec::new();
+    for line in index.lines() {
+        let selector = line
+            .split_whitespace()
+            .next()
+            .expect("one selector per line");
+        let part = receptacle(&scratch, &["learn", selector]);
+        assert_eq!(part.code, 0, "{selector}: {}", part.stderr);
+        sections.push(part.stdout);
+    }
+    let full = receptacle(&scratch, &["learn", "all"]);
+    let (_, after_intro) = full
+        .stdout
+        .split_once("\nCommands\n")
+        .expect("first section");
+    assert_eq!(sections.join("\n"), format!("Commands\n{after_intro}"));
+    assert!(!scratch.has_store());
+}
+
+#[test]
+fn learn_all_prints_the_guide_on_stdout_and_touches_no_store() {
     let scratch = Scratch::new();
 
-    let ran = receptacle(&scratch, &["learn"]);
+    let ran = receptacle(&scratch, &["learn", "all"]);
 
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     assert!(ran.stderr.is_empty(), "{}", ran.stderr);
@@ -517,7 +550,7 @@ fn learn_prints_one_section_and_touches_no_store() {
     assert!(ran.stdout.starts_with("Exit codes\n"), "{:?}", ran.stdout);
     assert!(ran.stdout.ends_with('\n'), "{:?}", ran.stdout);
     assert!(!ran.stdout.ends_with("\n\n"), "{:?}", ran.stdout);
-    let guide = receptacle(&scratch, &["learn"]).stdout;
+    let guide = receptacle(&scratch, &["learn", "all"]).stdout;
     assert!(
         guide.contains(&ran.stdout),
         "a section is the guide's own bytes"
