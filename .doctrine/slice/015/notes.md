@@ -448,8 +448,9 @@ All were corrected; the orchestrator read the corrected text against the finding
 
 ## For the audit (seat, 2027-01-01)
 
-Open for David, before the measurement: PHASE-01's reading of F-4's overlap (a win when
-`find` hits and the baseline misses, however few files it lists). See the autonomy log.
+**F-4's overlap (David, 2027-01-01, before any measurement).** A row is a win when `find`
+reaches the target and the baseline misses it, however few files the baseline lists. This
+confirms PHASE-01's reading, so "The bar" stands as written. His reply: "yes".
 
 Leads from the hand-backs that the log does not hold:
 
