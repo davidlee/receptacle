@@ -6,11 +6,12 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: 2027-01-01 · design locked (run revision 31) · 2930758 (design work uncommitted)
+fresh-as-of: 2027-01-01 · plan reviewed, awaiting David's approval · 8a85ef1
 
 ### Produced
 
-- DEC-063, DEC-064 (accepted); `design.md` (locked); RV-041 (pass concluded)
+- DEC-063, DEC-064 (accepted); `design.md` (locked); RV-041 (done)
+- `plan.toml`, `plan.md`, `commitment-ledger.toml`; RV-042, RV-043 (plan reviews, done)
 
 ### Learned
 
@@ -18,7 +19,7 @@ fresh-as-of: 2027-01-01 · design locked (run revision 31) · 2930758 (design wo
 
 ### Open
 
-- RV-041's F-4 (answered, route `control`): verified after `doctrine slice phases`
+- the measurement in RV-041's F-4 (verified): the audit runs it by PHASE-01's table
 - the verdict rule: ruled on by David (see "Planning"); PHASE-01 copies it into 'The bar'
 - `rust-stemmers` 1.2.0 API: probed at planning (see "Planning"); pinned by test in PHASE-02
 

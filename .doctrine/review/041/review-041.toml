@@ -145,7 +145,7 @@ note = "Lines 274-275 and 333 make the reversed field choice observable. Double 
 
 [[finding]]
 id = "F-4"
-status = "answered"
+status = "verified"
 severity = "major"
 title = "Define how the audit decides whether search beats the baseline"
 detail = "SL-015 objective 9 and IMP-030 ask whether search beats rg -l followed by receptacle r. Design.md:326 only records ten hits against file names. For who decided erasure the research already reports an unrelated first result (research.md:131-133). If the desired record is tenth but is the sole file for rg on erasure, what counts as success? Fix the information need and acceptable target for each phrase before inspecting results, specify the baseline commands including the read and id mapping, and state how to judge wins and losses across the sample. A manual rubric suffices. The prototype substring set (raw/bm25-prototype.py:42) cannot stand in for that baseline."
@@ -198,6 +198,13 @@ What the criterion must assert.
 5. The verdict: search beats the baseline when the wins outnumber the losses. Every loss is recorded with its cause. The table, the per-row costs and the verdict go in the slice notes. A verdict that search does not beat the baseline is raised as an audit finding, and IMP-030's alternative, documenting the rg and jq recipe in learn, goes to David.
 
 What the obligation needs of its host phases. The table of step 1 must be committed in a phase that ends before any phase in which find exists, so that its author cannot have inspected results; the commit order is the proof. The measurement of steps 2 to 5 needs the finished find and belongs to the audit, verified by hand. The threshold in step 5 is my proposal, not a decision David has made; it is put to him with the design.
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = """
+Checked against plan.toml at 8a85ef1. Obligation 1, the table before find: PHASE-01/EX-1, EX-2 and EX-5, with PHASE-02/EN-1 requiring PHASE-01's commit as an ancestor. Obligation 2, the measurement at audit: PHASE-01/EX-3 states steps 2 to 4 in full, refuses the substring baseline and requires per-row costs, loss causes and verdicts; VA-3 applies the rule to the incorrect candidate and expects a loss. plan.md carries the audit finding and IMP-030's alternative. Step 5's pooled count is replaced by the user's ruling, as recorded in notes.md 'Planning' and a ledger variance: wins outnumber losses among the 13 words and, separately, the 7 phrases (EX-4). That is stricter than the proposal.
 """
 
 # Findings are append-only `[[finding]]` tables, added by `review raise`.

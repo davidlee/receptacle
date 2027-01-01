@@ -22,7 +22,7 @@ ref   = "SL-015"
 
 [[finding]]
 id = "F-1"
-status = "answered"
+status = "verified"
 severity = "major"
 title = "PHASE-02 and PHASE-03 cannot end green with search.rs declared as its sibling modules are: uncalled code is a dead_code error"
 detail = """
@@ -46,9 +46,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-02/EX-7 names pub(crate) with expect(dead_code) outside tests; PHASE-03/EX-7 narrows it to the snippet; PHASE-04/EX-7 removes it."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "Checked PHASE-02/EX-7, PHASE-03/EX-7, PHASE-04/EX-7 and plan.md at 8a85ef1. Probed each stage in a scratch copy with clippy -D warnings: module-level expect passes uncalled; an expect on the snippet alone passes and covers its private helper; a stale expect fails as unfulfilled; removing it passes."
+
 [[finding]]
 id = "F-2"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "PHASE-03/VT-5 asks for proof that --search is the last flag defect reported, which the code makes false"
 detail = """
@@ -73,9 +78,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-03/VT-5 now says what can be shown: an empty --search compiles and spec::parse refuses it, and a defect compile itself refuses is reported first. plan.md corrected too."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "PHASE-03/VT-5 now states behaviour the code can show, and plan.md names spec::parse's alphabetical key order."
+
 [[finding]]
 id = "F-3"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "PHASE-01's blindness gate leaves a leak open, and EX-2 asks the blind author for something only a non-blind reader knows"
 detail = """
@@ -99,9 +109,14 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-01/EN-1 restricts the author to a brief and the store and has it return text; VA-1's context is under the same restrictions; the reuse mark in EX-2 is the orchestrator's, added without changing a target."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "PHASE-01/EN-1 bars the slice folder, RV-041 and both decisions, and has the author return text; VA-1 shares the restriction; EX-2 gives the reuse mark to the orchestrator."
+
 [[finding]]
 id = "F-4"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "Three verification rows have only keywords that non-test code satisfies, so they pass with no test written"
 detail = '''
@@ -125,6 +140,11 @@ act = "dispose"
 role = "responder"
 disposition = "fix-now"
 response = "Accepted. The three rows now name a test function as their keyword."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+note = "PHASE-03/VT-3, PHASE-03/VT-5 and PHASE-04/VT-7 each name a test function, absent from src and tests today."
 
 # Findings are append-only `[[finding]]` tables, added by `review raise`.
 # Empty here at creation — a fresh review is Active, awaiting the raiser.

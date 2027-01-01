@@ -22,7 +22,7 @@ ref   = "SL-015"
 
 [[finding]]
 id = "F-1"
-status = "answered"
+status = "verified"
 severity = "major"
 title = "PHASE-01/EX-3 names RV-041 F-4's costs, win, loss and tie without their definitions"
 detail = """
@@ -48,9 +48,13 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-01/EX-3 now states both costs, both misses, win, loss and tie in F-4's words, and what the audit records, the cause of each loss included."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
 [[finding]]
 id = "F-2"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "PHASE-01/VA-2 is the only proof of EX-3, and checks nothing EX-3 says"
 detail = """
@@ -70,9 +74,13 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-01/VA-3 compares the procedure with F-4 steps 2 to 4 item by item and applies it to the incorrect candidate; EX-3's proof row points at it."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
 [[finding]]
 id = "F-3"
-status = "answered"
+status = "verified"
 severity = "major"
 title = "No criterion or test covers find reading its specification from stdin (C-05)"
 detail = """
@@ -93,9 +101,13 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-04/EX-8 states the operand and stdin rule; VT-4 tests it; C-05 cites it."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
 [[finding]]
 id = "F-4"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "PHASE-02/VT-4 passes with a wrong BM25, and does not check EX-7 though it is listed as its proof"
 detail = """
@@ -104,7 +116,7 @@ VT-4 is also the only proof of EX-7, but its text covers neither part: that sear
 Repair: add to VT-4 one small store whose score is worked out by hand from the formula, with entities of different lengths, compared in millionths; and a case where scores differing by less than a millionth order by rec_id. Add probes for k1, b and the rounding. Give EX-7 and the stem-once clause an agent check (read the imports and the one stem call site), and point the proof row there.
 """
 disposition = "fix-now"
-response = "Accepted. PHASE-02/VT-4 gains hand-worked scores and a sub-millionth tie; VA-1 gains probes for k1, b and the rounding; VA-2 reads the imports, the stem call site and the margins, and proves EX-7."
+response = "Contest accepted. PHASE-02/EX-7 and VA-2 now allow scores equal as whole millionths and not near a rounding boundary, which covers the sub-millionth case."
 
 [[finding.turn]]
 act = "raise"
@@ -116,9 +128,27 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-02/VT-4 gains hand-worked scores and a sub-millionth tie; VA-1 gains probes for k1, b and the rounding; VA-2 reads the imports, the stem call site and the margins, and proves EX-7."
 
+[[finding.turn]]
+act = "contest"
+role = "raiser"
+note = """
+The gaps raised are closed: hand-worked scores, the k1, b and raw-comparison probes, and VA-2. But the repair makes two criteria conflict, following a case I suggested. PHASE-02/VT-4 now compares "two scores less than a millionth apart, rounding alike". PHASE-02/EX-7 still says "Scores that a test compares differ by a wide margin or are exactly equal", and VA-2 checks "every compared score in a test is widely apart or equal". The new test breaks EX-7, so VA-2 cannot pass truthfully.
+Repair: allow the one case in EX-7 and VA-2, for example "or are equal as whole millionths, and not near a rounding boundary". The boundary clause keeps STD-003's purpose.
+"""
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Contest accepted. PHASE-02/EX-7 and VA-2 now allow scores equal as whole millionths and not near a rounding boundary, which covers the sub-millionth case."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
 [[finding]]
 id = "F-5"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "The four untouched suites are guarded in PHASE-03 only, while PHASE-04 edits the same source files"
 detail = """
@@ -138,9 +168,13 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-04/EX-9 and VA-2 repeat the check from PHASE-02's base to the end of PHASE-04; C-04 and C-45 cite EX-9."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
 [[finding]]
 id = "F-6"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "PHASE-03 never requires select::run to score against the whole store (C-22, C-31)"
 detail = """
@@ -161,9 +195,13 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-03/EX-2 requires whole-store statistics beside a filter, keep or a walk; VT-1 tests it on a store where the kept entities' statistics would reverse the ranking; C-22 and C-31 cite it."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
 [[finding]]
 id = "F-7"
-status = "answered"
+status = "verified"
 severity = "minor"
 title = "PHASE-03/EX-4 covers render's output with search, but no verification runs render with search"
 detail = """
@@ -183,9 +221,13 @@ role = "responder"
 disposition = "fix-now"
 response = "Accepted. PHASE-03/VT-1 runs r --search and compares its form with the same ids rendered without search."
 
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
 [[finding]]
 id = "F-8"
-status = "answered"
+status = "verified"
 severity = "nit"
 title = "The design's 'terms' evidence row has no ledger row, and VT-2 drops two of its conditions"
 detail = """
@@ -193,7 +235,7 @@ Design sec-5 evidence, "terms": `agree agreed` and `agreed agree` "give the same
 Repair: add the evidence row to the ledger, satisfied by PHASE-02/EX-3 and EX-6, and have VT-2 or VT-5 compare the hits, their order and the snippet match count for the three spellings.
 """
 disposition = "fix-now"
-response = "Accepted. C-52 quotes the evidence row; PHASE-02/VT-2 compares hits, order and snippet match count for the three spellings."
+response = "Contest accepted. C-52 is RV-041 F-4's row again and the terms row is C-53; C-50's note and the variance follow. Every id of the first committed ledger keeps its quote."
 
 [[finding.turn]]
 act = "raise"
@@ -204,6 +246,24 @@ act = "dispose"
 role = "responder"
 disposition = "fix-now"
 response = "Accepted. C-52 quotes the evidence row; PHASE-02/VT-2 compares hits, order and snippet match count for the three spellings."
+
+[[finding.turn]]
+act = "contest"
+role = "raiser"
+note = """
+The evidence row and the extended VT-2 are right. The id is not. In commit b902043 C-52 was the RV-041 F-4 row; the repair gave C-52 to the new "terms" row and renumbered F-4's row to C-53. lib:reference/commitment-ledger.md says: "Ids are author-assigned, immutable and never reused". RV-042 F-1 cites C-52 as F-4's rule, and now resolves to the wrong row.
+Repair: give C-52 back to the RV-041 F-4 row and C-53 to the "terms" row; update C-50's note, the variance's `commitment`, and the C-52 named in this finding's response. File order need not follow id order.
+"""
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = "Contest accepted. C-52 is RV-041 F-4's row again and the terms row is C-53; C-50's note and the variance follow. Every id of the first committed ledger keeps its quote."
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
 
 # Findings are append-only `[[finding]]` tables, added by `review raise`.
 # Empty here at creation — a fresh review is Active, awaiting the raiser.

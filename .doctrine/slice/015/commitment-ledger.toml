@@ -682,7 +682,7 @@ quote = '''
 satisfied_by = ["PHASE-01/EX-3"]
 how = "the phase fixes the procedure; the audit runs it"
 verdict = "deferred"
-note = "measured by hand at audit, by the rule of C-53"
+note = "measured by hand at audit, by the rule of C-52"
 
 [[commitment]]
 id = "C-51"
@@ -698,17 +698,6 @@ note = "see the variance"
 
 [[commitment]]
 id = "C-52"
-kind = "explicit"
-source = { section = "sec-5", heading = "Evidence needed for acceptance" }
-quote = '''
-| terms | `agree agreed` and `agreed agree` give the same hits, in the same order, as `agree`, and a hit for `agreement` is among them; `agreed` alone does not match `agreement`; the match count behind the snippet is the same for the first three |'''
-satisfied_by = ["PHASE-02/EX-3", "PHASE-02/EX-6"]
-how = "VT-2 compares hits, order and snippet count for the three spellings"
-verdict = "proportionate"
-note = ""
-
-[[commitment]]
-id = "C-53"
 kind = "explicit"
 source = { review = "RV-041", finding = "F-4" }
 quote = '''
@@ -735,6 +724,17 @@ how = "each criterion cites the finding; the phase ends before any search code"
 gated_by = ["PHASE-02/EN-1"]
 verdict = "deferred"
 note = "steps 2 to 5 are measured at audit; the verdict rule is varied below"
+
+[[commitment]]
+id = "C-53"
+kind = "explicit"
+source = { section = "sec-5", heading = "Evidence needed for acceptance" }
+quote = '''
+| terms | `agree agreed` and `agreed agree` give the same hits, in the same order, as `agree`, and a hit for `agreement` is among them; `agreed` alone does not match `agreement`; the match count behind the snippet is the same for the first three |'''
+satisfied_by = ["PHASE-02/EX-3", "PHASE-02/EX-6"]
+how = "VT-2 compares hits, order and snippet count for the three spellings"
+verdict = "proportionate"
+note = ""
 
 [[proof]]
 criterion = "PHASE-01/VA-1"
@@ -858,7 +858,7 @@ retires = false
 successor = ""
 
 [[variance]]
-commitment = "C-53"
+commitment = "C-52"
 class = "intent"
 change = "step 5's pooled count is replaced: wins must outnumber losses among the 13 words and, separately, among the 7 phrases"
 basis = "David, 2027-01-01, in conversation: 'your rec'; recorded in notes.md, Planning"
