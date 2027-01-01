@@ -658,7 +658,8 @@ fn a_bounded_value_with_no_matching_object_is_refused_only_where_it_is_demanded(
 
 #[test]
 fn a_bounded_value_with_a_matching_object_is_answered() {
-    let entities = shapes();
+    let mut entities = shapes();
+    entities.push(json!({"rec_id": "referring", "x": [{"r": {"rec_id": "gone"}}]}));
 
     for (conditions, expected) in [
         (json!({"$eq": {"n": 1}, "$elemMatch": {"n": 1}}), "lone"),
@@ -670,6 +671,11 @@ fn a_bounded_value_with_a_matching_object_is_answered() {
         (
             json!({"$eq": [{"n": 2}, {"n": 1}], "$elemMatch": {"$not": {"n": 1}}}),
             "array",
+        ),
+        // `$refers` reads the object alone, so its target need not be stored.
+        (
+            json!({"$eq": [{"r": {"rec_id": "gone"}}], "$elemMatch": {"r": {"$refers": "gone"}}}),
+            "referring",
         ),
     ] {
         assert_eq!(

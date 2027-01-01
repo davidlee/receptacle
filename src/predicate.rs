@@ -496,12 +496,10 @@ fn invalid_member(member: &str, expected: &str) -> Reject {
 /// array order: the first branch that fires names it.
 ///
 /// An `$elemMatch` is evaluated on a bounded value only when its predicate has no
-/// `$some` at any depth ([`Condition::rank`]): a `$some` is the store's to answer. That
-/// leaves some contradictions unrefused and refuses nothing satisfiable. What the
+/// `$some` at any depth ([`Condition::has_some`]): otherwise only the store can answer.
+/// That leaves some contradictions unrefused and refuses nothing satisfiable. What the
 /// predicate itself demands is [`refusal`]'s to judge.
 fn contradiction(conditions: &[Condition]) -> Option<String> {
-    let holds = |condition: &Condition, value: &Value| condition.holds(Some(value), &holds_locally);
-
     // 1. No value is a member of nothing.
     if conditions
         .iter()
@@ -527,6 +525,14 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
         return Some("$exists: false beside any other condition".to_owned());
     }
 
+    // What remains is decided by evaluation, which a `$some` would need the store for.
+    let conditions: Vec<Condition<Resolved>> = conditions
+        .iter()
+        .filter(|condition| !condition.has_some())
+        .map(|condition| condition.map_some(&|_| unreachable!("no condition left has a $some")))
+        .collect();
+    let holds = |condition: &Condition<Resolved>, value: &Value| condition.holds(Some(value));
+
     let mut ranked: Vec<_> = conditions
         .iter()
         .filter_map(|condition| Some((condition.rank()?, condition)))
@@ -540,7 +546,7 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
         Condition::Eq(value) => Some(value),
         _ => None,
     }) {
-        let failed = |operator: fn(&Condition) -> bool| {
+        let failed = |operator: fn(&Condition<Resolved>) -> bool| {
             conditions
                 .iter()
                 .any(|condition| operator(condition) && !holds(condition, pinned))
@@ -589,14 +595,6 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
                 .any(|member| holds(condition, member))
         })
         .map(|((_, operator), _)| format!("{operator} is not satisfied by any value $in lists"))
-}
-
-/// Whether an embedded predicate with no `$some` holds of `object`. It is then the same
-/// predicate resolved or not, so the query's own evaluation decides it.
-fn holds_locally(embedded: &Predicate, object: &Value) -> bool {
-    embedded
-        .map_some(&|_| -> Resolved { unreachable!("a predicate with a $some is not ranked") })
-        .holds(object)
 }
 
 /// Walks the parsed predicate carrying whether it must hold, and returns why it
@@ -658,9 +656,7 @@ impl<S> Predicate<S> {
     /// store can answer it.
     fn has_some(&self) -> bool {
         match self {
-            Predicate::Field(_, conditions) => conditions.iter().any(|condition| {
-                matches!(condition, Condition::ElemMatch(embedded) if embedded.has_some())
-            }),
+            Predicate::Field(_, conditions) => conditions.iter().any(Condition::has_some),
             Predicate::And(predicates) | Predicate::Or(predicates) => {
                 predicates.iter().any(Self::has_some)
             }
@@ -705,9 +701,7 @@ impl Predicate<Resolved<'_>> {
             Predicate::Field(field, conditions) => {
                 let value = entity.as_object().and_then(|members| members.get(field));
 
-                conditions.iter().all(|condition| {
-                    condition.holds(value, &|embedded, object| embedded.holds(object))
-                })
+                conditions.iter().all(|condition| condition.holds(value))
             }
             Predicate::And(predicates) => {
                 predicates.iter().all(|predicate| predicate.holds(entity))
@@ -741,6 +735,11 @@ fn embedded_objects(value: &Value) -> impl Iterator<Item = &Value> {
 }
 
 impl<S> Condition<S> {
+    /// Whether this is an `$elemMatch` with a `$some` in its predicate at any depth.
+    fn has_some(&self) -> bool {
+        matches!(self, Condition::ElemMatch(embedded) if embedded.has_some())
+    }
+
     /// The same condition, with what each `$some` clause of an embedded predicate
     /// carries replaced by `some` of it.
     fn map_some<T>(&self, some: &impl Fn(&S) -> T) -> Condition<T> {
@@ -766,18 +765,35 @@ impl<S> Condition<S> {
         }
     }
 
+    /// This condition's place among those `contradiction` judges after `$ne` and
+    /// `$in`, with the operator it names; `None` for the four decided earlier.
+    /// Exhaustive, so a new condition cannot be left out unnoticed.
+    fn rank(&self) -> Option<(u8, &'static str)> {
+        match self {
+            Condition::Contains(_) => Some((0, "$contains")),
+            Condition::Refers(_) => Some((1, "$refers")),
+            Condition::Bound {
+                side, inclusive, ..
+            } => Some(match (side, inclusive) {
+                (Side::Above, false) => (2, "$gt"),
+                (Side::Above, true) => (3, "$gte"),
+                (Side::Below, false) => (4, "$lt"),
+                (Side::Below, true) => (5, "$lte"),
+            }),
+            Condition::ElemMatch(_) => Some((6, "$elemMatch")),
+            Condition::Eq(_) | Condition::Ne(_) | Condition::In(_) | Condition::Exists(_) => None,
+        }
+    }
+}
+
+impl Condition<Resolved<'_>> {
     /// Whether this condition holds of `field`: that field's value, or `None`
-    /// when the entity does not carry it. `selects` decides whether an embedded
-    /// predicate holds of one object, which depends on what `S` is.
+    /// when the entity does not carry it.
     ///
     /// Missing is distinct from present-`null`: only `$exists` can hold of a
     /// missing field, and its boolean decides. Equality is `serde_json`'s; only
     /// the bounds order values, and there `1` and `1.0` are one.
-    fn holds(
-        &self,
-        field: Option<&Value>,
-        selects: &impl Fn(&Predicate<S>, &Value) -> bool,
-    ) -> bool {
+    fn holds(&self, field: Option<&Value>) -> bool {
         match self {
             Condition::Eq(operand) => field.is_some_and(|value| value == operand),
             Condition::Ne(operand) => field.is_some_and(|value| value != operand),
@@ -815,30 +831,8 @@ impl<S> Condition<S> {
                     Ordering::Equal => *inclusive,
                     Ordering::Greater => *side == Side::Above,
                 }),
-            Condition::ElemMatch(embedded) => field.is_some_and(|value| {
-                embedded_objects(value).any(|object| selects(embedded, object))
-            }),
-        }
-    }
-
-    /// This condition's place among those `contradiction` judges after `$ne` and
-    /// `$in`, with the operator it names; `None` for the four decided earlier, and for
-    /// an `$elemMatch` only the store can answer. Exhaustive, so a new condition cannot
-    /// be left out unnoticed.
-    fn rank(&self) -> Option<(u8, &'static str)> {
-        match self {
-            Condition::Contains(_) => Some((0, "$contains")),
-            Condition::Refers(_) => Some((1, "$refers")),
-            Condition::Bound {
-                side, inclusive, ..
-            } => Some(match (side, inclusive) {
-                (Side::Above, false) => (2, "$gt"),
-                (Side::Above, true) => (3, "$gte"),
-                (Side::Below, false) => (4, "$lt"),
-                (Side::Below, true) => (5, "$lte"),
-            }),
-            Condition::ElemMatch(embedded) => (!embedded.has_some()).then_some((6, "$elemMatch")),
-            Condition::Eq(_) | Condition::Ne(_) | Condition::In(_) | Condition::Exists(_) => None,
+            Condition::ElemMatch(embedded) => field
+                .is_some_and(|value| embedded_objects(value).any(|object| embedded.holds(object))),
         }
     }
 }
@@ -1599,6 +1593,7 @@ mod properties {
             Just(json!({})),
             Just(json!({"y": 1})),
             Just(json!({"z": 1})),
+            Just(json!({"r": {"$refers": "b"}})),
             Just(json!({"y": {"$eq": 1, "$ne": 1}})),
         ];
 
@@ -1661,6 +1656,7 @@ mod properties {
             json!([{"rec_id": "b"}, "a"]),
             json!({"n": 1}),
             json!([{"n": 1}, {"n": 2}]),
+            json!(["a", {"rec_id": "b"}, {"n": 2}]),
         ];
         let mut conditions = vec![
             ("$exists", json!(true)),

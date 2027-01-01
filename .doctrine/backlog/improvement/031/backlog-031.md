@@ -415,6 +415,25 @@ of three.
   names `x` and the `$eq` value, and not the contradiction on `n`. Both are
   true. Not pinned.
 
+**Codex review of 5404818 (2027-01-01)**
+
+Passed: no satisfiable predicate found refused, no route to the
+`unreachable!`, and the same reading of SL-013. No review ledger opened. Two
+low-priority findings, both reproduced and fixed in the commit after it:
+
+- Coverage. Neither property test could see a bounded `$refers` inside
+  `$elemMatch`, nor a value that meets `$contains` and `$elemMatch` together.
+  A leaf, a pool value and an example were added. Each of the reviewer's two
+  mutants now fails a property test.
+- Cost. The embedded predicate was copied once per candidate object.
+  `contradiction` now resolves the field's conditions once, without those that
+  hold a `$some`, and evaluates the rest. 16,000 objects against a list of
+  16,000 went from 2.5 s to 0.014 s (debug build).
+
+The second fix supersedes two details above: `holds_locally` is gone, and
+`Condition::rank` no longer looks for a `$some`. `Condition::holds` now exists
+only for a resolved condition, so S1's `selects` closure is gone too.
+
 ## Not in scope
 
 - Qualifying an incoming reference by a field of the embedded object around
