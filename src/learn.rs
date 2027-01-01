@@ -946,6 +946,30 @@ Conventions
   The nearest layer carrying a name is the one in force, and the listing prints
   every file's layer, so a reader can see which file answered. A printed set is
   the body; the frontmatter is metadata and is not reproduced.
+  A set is one Markdown file, NAME.md, and NAME is what you type. Put it in one
+  of two places:
+    REPOSITORY/.config/receptacle/conventions/NAME.md    the project layer
+    CONFIG_HOME/receptacle/conventions/NAME.md           the user layer
+  REPOSITORY is the nearest directory, at or above the current one, that holds
+  .git; with none, it is the current directory. CONFIG_HOME is $XDG_CONFIG_HOME,
+  or $HOME/.config when that is unset or empty.
+  No frontmatter is required: without it, the whole file is the body. With it,
+  the first line is ---, then key: value lines, then --- again. Two keys are
+  read: summary, the line the listing prints, and version, which the JSON
+  declaration stores. title, name, id and type are refused, because the file
+  already decides them: the title is the first line that starts with # and a
+  space, or NAME when there is none. Other keys are ignored.
+  A file with no body does not load. It still holds its name, so a farther set
+  does not answer in its place; the listing gives the reason.
+  For example, this is .config/receptacle/conventions/team.md in a repository:
+    ---
+    summary: how this team models work
+    ---
+    # Team conventions
+
+    Give every task an `owner`.
+  receptacle conventions team prints it from the heading down, and receptacle
+  conventions lists it as a project row with that summary.
 
 Rendering
   render runs the same selection query does and prints Markdown: a heading from
@@ -1093,6 +1117,21 @@ pub const EXAMPLE_ELEM_MATCH: &str =
 /// `$elemMatch` with a `$some` inside it, which follows a reference the selected
 /// object holds: the candidates that fail a mandatory requirement (IMP-031).
 pub const EXAMPLE_ELEM_MATCH_SOME: &str = r#"{"where":{"assessments":{"$elemMatch":{"result":"fail","$some":{"follow":["requirement"],"where":{"priority":"mandatory"}}}}}}"#;
+
+/// Where the guide's example of a local set is written, relative to the
+/// repository: the project layer, under the name `team`.
+pub const EXAMPLE_SET_PATH: &str = ".config/receptacle/conventions/team.md";
+
+/// The guide's example of a local set, as the file's bytes.
+/// `tests/conventions.rs` writes it to [`EXAMPLE_SET_PATH`] and loads it.
+pub const EXAMPLE_SET: &str = "\
+---
+summary: how this team models work
+---
+# Team conventions
+
+Give every task an `owner`.
+";
 
 /// The Workflows recipe's "read them back" call: one entity, addressed by its
 /// `rec_id`, with the two fields a reader wants — the JSON argument the guide
@@ -1649,6 +1688,26 @@ mod tests {
             ),
             "the Conventions section does not say where a set is found: {conventions}"
         );
+    }
+
+    /// IMP-038: the guide says what an author needs to write a set: the two
+    /// directories, the file name, and that no frontmatter is required.
+    #[test]
+    fn the_guide_states_how_to_write_a_local_set() {
+        let conventions = flattened_section("\nConventions\n", "\nRendering\n");
+        for taught in [
+            "A set is one Markdown file, NAME.md, and NAME is what you type.",
+            "REPOSITORY/.config/receptacle/conventions/NAME.md",
+            "CONFIG_HOME/receptacle/conventions/NAME.md",
+            "CONFIG_HOME is $XDG_CONFIG_HOME, or $HOME/.config when that is unset or empty.",
+            "No frontmatter is required",
+            "Two keys are read: summary, the line the listing prints, and version",
+        ] {
+            assert!(
+                conventions.contains(taught),
+                "the Conventions section omits {taught:?}: {conventions}"
+            );
+        }
     }
 
     /// DEC-033: the exit table names an unloadable set in its exit-1 row.

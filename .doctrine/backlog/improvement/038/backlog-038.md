@@ -39,3 +39,38 @@ IMP-032's.
 - IMP-017: an installed conventions copy goes stale silently. Changing the
   shipped set's text makes installed copies stale; check whether the set's
   version must be bumped.
+
+## Outcome (2027-01-01)
+
+Built without a slice, in one session.
+
+**Authoring a local set.** The Conventions section of the guide now gives the
+two directories (`REPOSITORY/.config/receptacle/conventions/NAME.md` and
+`CONFIG_HOME/receptacle/conventions/NAME.md`), how each root is found, and the
+frontmatter rules: none is required, `summary` and `version` are read, `title`,
+`name`, `id` and `type` are refused, other keys are ignored. It prints one
+example set, `team.md`. The example is the constants `EXAMPLE_SET` and
+`EXAMPLE_SET_PATH` in `src/learn.rs`.
+
+**Cuts to the hygiene set.** Rule 7 keeps the `retracted` / `superseded`
+distinction and loses the passage about the store the release was built from.
+The `epistemic-records` announcement is removed; the work stays on IMP-004.
+
+**Citation advice.** David chose the wording on 2027-01-01. The set no longer
+says to give a citation its own `rec_id` when confidence varies by claim. It
+says an embedded citation in each claim records that, and that a citation
+becomes an entity when something else must refer to it, or when a query starts
+from the paper and filters by confidence. The warnings about a shared citation
+and about deleting a claim remain.
+
+**Tests.** `tests/conventions.rs` writes the example to the path the guide
+names, loads it by name and checks its listing row, and requires the guide to
+print the path and every line of the file. A unit test in `src/learn.rs` pins
+the sentences that state the directories and the frontmatter rules.
+
+**Version (IMP-017).** No bump. The shipped set takes the crate's version, and
+0.7.0 is tagged. The set's text had already changed after that tag (IMP-032),
+so a copy seeded from a build of `main` carries `0.7.0` with newer text until
+the next release raises the crate version. IMP-017 owns the comparison.
+
+**Word count of `learn all`:** 7,377 before, 7,589 after.

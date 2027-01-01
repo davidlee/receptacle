@@ -26,6 +26,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use receptacle::learn::{EXAMPLE_SET, EXAMPLE_SET_PATH};
 use serde_json::json;
 
 mod common;
@@ -1097,6 +1098,57 @@ fn a_set_that_exists_only_in_the_config_home_resolves() {
             summary()
         ),
         "the config home's file is a `user` row, ahead of the shipped one"
+    );
+}
+
+// IMP-038: the guide's example of a local set is a file that loads. The guide
+// prints the path and every line of the file; written there, the file answers
+// its name and has a `project` row carrying the summary its frontmatter declares.
+#[test]
+fn the_guides_example_set_loads_from_the_path_the_guide_names() {
+    let scratch = Scratch::new();
+    let work = scratch.repository("work");
+
+    let guide = receptacle(&scratch, &["learn", "conventions"]).stdout;
+    assert!(
+        guide.contains(EXAMPLE_SET_PATH),
+        "the guide names the example's path, {EXAMPLE_SET_PATH}: {guide}"
+    );
+    for line in EXAMPLE_SET.lines().filter(|line| !line.is_empty()) {
+        assert!(
+            guide.lines().any(|printed| printed.trim() == line),
+            "the guide prints the example's line {line:?} as a line of its own: {guide}"
+        );
+    }
+
+    let path = work.join(EXAMPLE_SET_PATH);
+    let directory = path.parent().expect("the example's path names a directory");
+    assert_eq!(
+        directory,
+        scratch.project_sets(&work),
+        "the example sits in the project layer"
+    );
+    fs::write(&path, EXAMPLE_SET).expect("the example set file");
+
+    let printed = scratch.receptacle_in(&work, &["conventions", "team"]);
+    assert_eq!(printed.code, 0, "{}", printed.stderr);
+    assert_eq!(
+        printed.stdout, "# Team conventions\n\nGive every task an `owner`.\n",
+        "the example's body, below its frontmatter"
+    );
+
+    let listed = scratch.receptacle_in(&work, &["conventions"]);
+    assert_eq!(listed.code, 0, "{}", listed.stderr);
+    assert_eq!(
+        listed.stdout.lines().next(),
+        Some(
+            format!(
+                "team  project  how this team models work  {}",
+                path.display()
+            )
+            .as_str()
+        ),
+        "the example is a `project` row with its own summary"
     );
 }
 

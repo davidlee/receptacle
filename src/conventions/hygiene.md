@@ -22,11 +22,8 @@ prints them and never checks them.
 6. State whose claim a claim is.
 7. Distinguish a withdrawn record from a replaced one. `retracted` means the
    content is withdrawn and kept as a record of its own error; `superseded` means
-   something newer replaced it, and `supersedes` is the edge that makes it so. A
-   store that says `superseded` retired something "with its retraction intact"
-   has collapsed the two, and a `where` on either status then lies — the store
-   this release is built from does exactly that, and its own `vocab` is the
-   evidence that it was needed.
+   something newer replaced it, and `supersedes` is the edge that makes it so.
+   With one status for both, a `where` on that status cannot tell them apart.
 8. Render in bounded chunks. Render is a human channel; tool output is not.
 
 When a link needs its own entity
@@ -42,9 +39,12 @@ When a link needs its own entity
   Each citation records `confidence` and points to a paper via `cited-source`.
   A walk applies every selected label at every hop. Using `cited-source`
   avoids following an unrelated `source` on the claim itself.
-  Give each citation its own `rec_id` if confidence varies by claim. Editing
-  a shared citation affects every claim using it. Deleting a claim leaves
-  its citations in the store. Check `backlinks` before removing them.
+  Confidence that varies by claim does not need an entity: an embedded
+  citation in each claim records it. Make the citation an entity when
+  something else must refer to it, or when you start from the paper and
+  filter by confidence. An entity citation is shared by every claim that
+  lists it, and editing it changes all of them. Deleting a claim leaves its
+  citations in the store. Check `backlinks` before removing them.
 
 Seeding a set
 
@@ -62,7 +62,3 @@ Seeding a set
 The recipe for filtering what a walk reached lives in `receptacle learn filtering`,
 together with the completeness guard for carrying ids from one call to the next.
 This set states principles and does not repeat the recipe.
-
-`epistemic-records`, a domain-specific second set, is deferred rather than
-shipped: its open questions are content decisions for one narrow domain, not
-mechanism for this release. Until it exists, naming it is refused by name.
