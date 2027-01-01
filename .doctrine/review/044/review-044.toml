@@ -1,0 +1,307 @@
+id    = 44
+slug  = "reconciliation-review-of-sl-015"
+title = "reconciliation review of SL-015"
+# no status — a review's status is DERIVED from its findings, so
+# it is never stored (the storage rule forbids derived data in authored files).
+
+[review]
+facet     = "reconciliation"     # scope|design|plan|phase-plan|implementation|code-review|reconciliation
+raiser    = "raiser"
+responder = "responder"
+rounds_base = 0
+contests_base = 0
+concluded = true
+
+[[review.turn]]
+act = "conclude"
+role = "raiser"
+note = """
+The measurement on metanoia at 109f96d by the frozen table and rule. src/search.rs whole, and the diff bca74be..d0d72d2 of the other source files, the tests and the documents, against design.md, the plan's criteria, DEC-063 and DEC-064. The leads in notes.md "For the audit". slice conformance, just check, the gate and verify-vt. A fresh agent's reading of the three documents, and of their corrections. Not examined: macOS, and stores other than metanoia.
+"""
+
+[target]                   # the outbound `reviews` edge: RV-NNN ──reviews──▶ <ref>
+ref   = "SL-015"
+
+[[finding]]
+id = "F-1"
+status = "verified"
+severity = "minor"
+title = "Expected: no sentence made false by search or f. Observed: six older sentences still are"
+detail = """
+PHASE-04/EX-7. Found by the second fresh read, each reproduced with target/debug/receptacle.
+1. docs/cli.md, "`--` reaches an opaque id", names f. In f the word after `--` is a search word and is split: `f -- -weird-id` also returns an entity titled "a weird thing".
+2. docs/cli.md "What no query can ask" lists "ignore case", with no spelling in JSON. `search` ignores case. The guide's Querying says it of a predicate, which is true, but sends the reader to do the work by hand.
+3. docs/cli.md: "absent `select` means every field but ..." gives no exception for find, in a paragraph that gives one for `limit`.
+4. Guide, Short form: "the bare id, --from=ID and -j are the escapes" for a numeric-looking rec_id. `f 42` ranks an entity holding 42 twice above the entity whose id is 42.
+5. Guide, Short form: `--edges` "carry the induced edge set". On f it is accepted and changes nothing, because hits have no traversal member.
+6. docs/cli.md: a misspelt field "answers empty at exit 0, in both verbs". f does too.
+"""
+disposition = "fix-now"
+response = """
+All six sentences corrected in docs/cli.md and src/learn.rs. The guide's sentence on ignoring case and the `--` rule for f are pinned in src/learn.rs. The fresh reader read the corrected text and ran its claims: all ten corrections were true; two phrasings it then questioned were reworded. just check exits 0.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+All six sentences corrected in docs/cli.md and src/learn.rs. The guide's sentence on ignoring case and the `--` rule for f are pinned in src/learn.rs. The fresh reader read the corrected text and ran its claims: all ten corrections were true; two phrasings it then questioned were reworded. just check exits 0.
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
+[[finding]]
+id = "F-2"
+status = "verified"
+severity = "minor"
+title = "Expected: the guide says what decides a hit, its rank and its snippet. Observed: five facts are missing from the guide and docs/cli.md"
+detail = """
+PHASE-04/VA-1 asks that no fact of design sec-1, sec-3 and sec-4 be missing. Missing from both documents:
+- equal matches order by rec_id (said only under `order`);
+- what "best" means: more matches, rarer words, shorter text, counted over the whole store, so a filter or a walk does not change the ranking;
+- where the snippet comes from: the string with the most matches, up to 80 characters either side of the first;
+- strings are searched at any depth, and only the root's recorded times are excluded;
+- a word does not reach a noun built on it. `publish` misses `publication` and `disclose` misses `disclosure`. This caused both rows of the measurement where search and rg found no target (4 and 7). The guide says "the same English stem", which does not warn the caller.
+The claims on order and on word splitting also have no pin.
+"""
+disposition = "fix-now"
+response = """
+The five facts are in both documents. New test the_search_key_says_what_matches_and_what_comes_first pins the claims on splitting, depth, order and the verb that misses its noun; searching_says_what_empty_hits_mean pins the snippet's source. Both were seen red first. the_stems_the_design_relies_on pins that publish and publication differ. The fresh reader confirmed each fact by running the binary, and that the two documents agree.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "fix-now"
+response = """
+The five facts are in both documents. New test the_search_key_says_what_matches_and_what_comes_first pins the claims on splitting, depth, order and the verb that misses its noun; searching_says_what_empty_hits_mean pins the snippet's source. Both were seen red first. the_stems_the_design_relies_on pins that publish and publication differ. The fresh reader confirmed each fact by running the binary, and that the two documents agree.
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
+[[finding]]
+id = "F-3"
+status = "verified"
+severity = "minor"
+title = "Expected: README.md states the same facts as the guide. Observed: it introduces search and links to the rest"
+detail = """
+Design sec-5 "Design targets" and PHASE-04/EX-7 say docs/cli.md and README.md carry "the same facts as the guide". README.md omits what a word matches, the default fields, `--from=ID`, `--search` on q and r, the refusal without a word, and the next step after an unknown answer. The fresh reader found nothing in it false or misleading without them, and it links to docs/cli.md "Searching" and names `receptacle learn searching`.
+"""
+disposition = "design-wrong"
+response = """
+README.md is an introduction, and repeating the guide there would make a third copy to keep true. What it says is correct, and it links to the rest. The design's row asks for more than the document should carry. Brief: design.md sec-5, "Design targets".
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "design-wrong"
+response = """
+README.md is an introduction, and repeating the guide there would make a third copy to keep true. What it says is correct, and it links to the rest. The design's row asks for more than the document should carry. Brief: design.md sec-5, "Design targets".
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
+[[finding]]
+id = "F-4"
+status = "withdrawn"
+severity = "minor"
+title = "Expected: each distinct token is stemmed once per search. Observed: find stems the tokens of each shown entity again"
+detail = """
+Design sec-2 "Cost" and PHASE-02/EX-5. `search::rank` keeps one Matcher (src/search.rs, `scores`); `search::snippet` makes a new one for each hit (`best_string`).
+Measured on metanoia, release build, median of 40 runs, whole process, four-word query, f against q --search with the same limit and fields:
+- limit 1: 5.7 ms against 5.9 ms
+- limit 10, the default: 6.2 ms against 5.7 ms
+- limit 217 (117 or more hits): 12.6 ms against 5.9 ms
+These include cutting and printing the snippets, so they are an upper bound on the repeated stemming.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "withdraw"
+role = "raiser"
+note = "The hit count in the detail was never measured. Raised again with the measured count."
+
+[[finding]]
+id = "F-5"
+status = "withdrawn"
+severity = "minor"
+title = "Expected: search finds the target wherever rg does. Observed:  misses c-merge, the measurement's one loss"
+detail = """
+Row 14 of 'The bar' (notes.md, "The measurement"). The verdict is still that search beats rg: words 11 wins, 0 losses, 2 ties; phrases 5 wins, 1 loss, 1 tie. IMP-030's alternative is therefore not triggered.
+Cause: any word matches, and neither target holds `scope`. c-merge is found by `merge` alone and ranks 13th of 55, outside the ten hits. l-union-unpacked holds `merge` only inside a reference's id, which is not text (DEC-063).
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "withdraw"
+role = "raiser"
+note = "The shell removed part of the title. Raised again whole."
+
+[[finding]]
+id = "F-6"
+status = "verified"
+severity = "nit"
+title = "Expected: conformance has no undeclared or undelivered path. Observed: notes.md undeclared, tests/readme_example.rs undelivered"
+detail = """
+`doctrine slice conformance 15`. tests/readme_example.rs runs the console blocks of the documents, so the new blocks are covered without an edit to it. notes.md was PHASE-01's only output, by its own criterion EX-5.
+"""
+disposition = "design-wrong"
+response = """
+tests/readme_example.rs was declared as a target and needed no edit, so the selector is wrong. Brief: remove it with `doctrine slice selector rm`, and mirror that in design.md sec-5. notes.md is aligned: the plan names it as PHASE-01's output, and no selector is needed for the slice's own notes.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "design-wrong"
+response = """
+tests/readme_example.rs was declared as a target and needed no edit, so the selector is wrong. Brief: remove it with `doctrine slice selector rm`, and mirror that in design.md sec-5. notes.md is aligned: the plan names it as PHASE-01's output, and no selector is needed for the slice's own notes.
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
+[[finding]]
+id = "F-7"
+status = "withdrawn"
+severity = "nit"
+title = "Expected: f refuses what it cannot use. Observed:  searches, and  gets the other refusal"
+detail = """
+`f 'priority>3'` searches for `priority` and `3`, where `priority>=3` is refused. `f ""` is refused with "search must be a string holding at least one word", not "find needs search".
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "withdraw"
+role = "raiser"
+note = "The shell removed part of the title. Raised again whole."
+
+[[finding]]
+id = "F-8"
+status = "verified"
+severity = "minor"
+title = "Expected: each distinct token is stemmed once per search. Observed: find stems the tokens of each shown entity again"
+detail = """
+Design sec-2 "Cost" and PHASE-02/EX-5. search::rank keeps one Matcher (src/search.rs, scores); search::snippet makes a new one for each hit (best_string).
+Measured on metanoia, release build, median of 40 runs, whole process, the query "merge scope evidence the", f against q --search with the same limit and fields:
+- limit 1: 5.7 ms against 5.9 ms
+- limit 10, the default: 6.2 ms against 5.7 ms
+- limit 217 (190 hits): 12.6 ms against 5.9 ms
+These include cutting and printing the snippets, so they are an upper bound on the repeated stemming.
+"""
+disposition = "design-wrong"
+response = """
+The cost at the default limit is about half a millisecond, as an upper bound. Sharing the memory of tokens would make `snippet` depend on the ranking that came before it. The code is the better shape, so the design's sentence should say what it does. Brief: design.md sec-2, "Cost".
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "design-wrong"
+response = """
+The cost at the default limit is about half a millisecond, as an upper bound. Sharing the memory of tokens would make `snippet` depend on the ranking that came before it. The code is the better shape, so the design's sentence should say what it does. Brief: design.md sec-2, "Cost".
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
+[[finding]]
+id = "F-9"
+status = "verified"
+severity = "minor"
+title = 'Expected: search finds the target wherever rg does. Observed: "merge scope" misses c-merge, the one loss of the measurement'
+detail = """
+Row 14 of 'The bar' (notes.md, "The measurement"). The verdict is still that search beats rg: words 11 wins, 0 losses, 2 ties; phrases 5 wins, 1 loss, 1 tie. IMP-030's alternative is therefore not triggered.
+Cause: any word matches, and neither target holds "scope". c-merge is found by "merge" alone and ranks 13th of 55, outside the ten hits. l-union-unpacked holds "merge" only inside a reference's id, which is not text (DEC-063).
+"""
+disposition = "tolerated"
+response = """
+This follows from two choices David made in DEC-063: any word matches, and a reference's id is not text. The entity is still found, at rank 13, and a larger limit shows it. One loss in 20 rows does not change the verdict. Field weight, which DEC-063 already marks for a second look, is the nearest lever, though it would not help a target that lacks the second word.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "tolerated"
+response = """
+This follows from two choices David made in DEC-063: any word matches, and a reference's id is not text. The entity is still found, at rank 13, and a larger limit shows it. One loss in 20 rows does not change the verdict. Field weight, which DEC-063 already marks for a second look, is the nearest lever, though it would not help a target that lacks the second word.
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
+[[finding]]
+id = "F-10"
+status = "verified"
+severity = "nit"
+title = 'Expected: f refuses what it cannot use. Observed: "priority>3" is searched for, and an empty word gets the other refusal'
+detail = """
+f 'priority>3' searches for the words priority and 3, where priority>=3 is refused. f "" is refused with "search must be a string holding at least one word", not "find needs search".
+"""
+disposition = "aligned"
+response = """
+The guide says "priority>3 is read as a bare word", and a bare word in f is searched for. q reads it as a root in the same silent way. For an empty word, the design's table under "The key" gives a string with no word the invalid-value refusal. Both refusals exit 2 before a store is read.
+"""
+
+[[finding.turn]]
+act = "raise"
+role = "raiser"
+
+[[finding.turn]]
+act = "dispose"
+role = "responder"
+disposition = "aligned"
+response = """
+The guide says "priority>3 is read as a bare word", and a bare word in f is searched for. q reads it as a root in the same silent way. For an empty word, the design's table under "The key" gives a string with no word the invalid-value refusal. Both refusals exit 2 before a store is read.
+"""
+
+[[finding.turn]]
+act = "verify"
+role = "raiser"
+
+# Findings are append-only `[[finding]]` tables, added by `review raise`.
+# Empty here at creation — a fresh review is Active, awaiting the raiser.

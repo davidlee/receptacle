@@ -6,7 +6,7 @@ disposable phase sheet (`.doctrine/state/.../phase-NN.md`) that must survive
 
 ## Harvest
 <!-- single-copy: updated in place each harvest; ids only, never restated content -->
-fresh-as-of: 2027-01-01 · PHASE-04, before audit · 7290f96
+fresh-as-of: 2027-01-01 · audit, before reconcile · f4fbcc2
 
 ### Produced
 
@@ -14,6 +14,8 @@ fresh-as-of: 2027-01-01 · PHASE-04, before audit · 7290f96
 - `plan.toml`, `plan.md`, `commitment-ledger.toml`; RV-042, RV-043 (plan reviews)
 - PHASE-01 `bca74be`: 'The bar' · PHASE-02 `13f7a21`: `src/search.rs` · PHASE-03 `3133131`:
   the `search` key and `--search` · PHASE-04 `d0d72d2`: `find`, `f` and the documents
+- RV-044 (audit), with its reconciliation brief; "The measurement"; corrections to
+  `docs/cli.md` and the guide
 
 ### Learned
 
@@ -21,11 +23,9 @@ fresh-as-of: 2027-01-01 · PHASE-04, before audit · 7290f96
 
 ### Open
 
-- RV-041 F-4's measurement, by 'The bar'; both of David's rulings on it are recorded there
-  and in "For the audit"
-- IMP-030: if search does not beat the baseline, its alternative goes to David
+- RV-044's reconciliation brief: F-3, F-6, F-8
 - STD-003 on macOS: CI, after a push
-- the leads in "For the audit"
+- DEC-063: field weight, with new evidence in RV-044's synthesis
 
 ## Design surface triage, 2027-01-01
 
@@ -342,6 +342,65 @@ recipe in `learn`) goes to David.
 
 The table is fixed from this commit. The audit changes no need, target or pattern after
 seeing a result. It records a doubt about a row beside the result.
+
+### The measurement (audit, 2027-01-01)
+
+Search beats the baseline in both groups, so the verdict is that **search beats `rg`**.
+
+| group | wins | losses | ties | wins outnumber losses |
+| --- | --- | --- | --- | --- |
+| 13 words | 11 | 0 | 2 | yes |
+| 7 phrases | 5 | 1 | 1 | yes |
+
+Run in `~/dev/metanoia` at `109f96d`, `.receptacle` clean before and after (its modified
+`flake.lock` and `flake.nix` are outside the store). Binary: `target/debug/receptacle`, built
+from `src/` as of `d0d72d2`, for both sides. No need, target or pattern was changed.
+
+`rg` cost is files listed; `find` cost is the rank of the first target in its ten hits.
+
+| # | query | `rg` files | `rg` hits | `find` rank | verdict |
+| --- | --- | --- | --- | --- | --- |
+| 1 | merge | 51 | yes | 6 | win |
+| 2 | pin | 35 | yes | 1 | win |
+| 3 | erasure | 22 | yes | 1 | win |
+| 4 | publish | 12 | no | miss | tie |
+| 5 | cite | 21 | yes | 7 | win |
+| 6 | retrieve | 1 | no | 2 | win |
+| 7 | disclose | 16 | no | miss | tie |
+| 8 | supersede | 16 | yes | 2 | win |
+| 9 | standing | 57 | yes | 5 | win |
+| 10 | receipt | 6 | yes | 2 | win |
+| 11 | grep | 5 | yes | 3 | win |
+| 12 | identity | 51 | yes | 7 | win |
+| 13 | vocab | 39 | yes | 6 | win |
+| 14 | merge scope | 51 | yes | miss | **loss** |
+| 15 | pin order citing | 21 | yes | 1 | win |
+| 16 | receipt publication | 6 | yes | 2 | win |
+| 17 | evidence not instruction | 10 | yes | 1 | win |
+| 18 | agents grep store files | 5 | yes | 1 | win |
+| 19 | closed vocabulary relation labels | 1 | yes | 1 | tie |
+| 20 | who decided erasure | 22 | yes | 4 | win |
+
+**The loss, row 14.** `c-merge` is thirteenth of 55 matches and `l-union-unpacked` does not
+match. Neither holds a word of `scope`'s stem, so each is found by `merge` alone or not at
+all. `l-union-unpacked` holds neither word in its text: `rg` lists it only because it refers
+to `c-merge`, and a reference's id is not text (DEC-063). The same search with `limit` 13
+reaches `c-merge`.
+
+**The two ties with no target.** Stemming does not join a verb to its noun here: `publish` does
+not reach `publication`, nor `disclose` `disclosure`. `rg` misses for the same reason. Searching
+the noun puts `l-disclosure` fourth, but `c-exchange` only twelfth.
+
+**How far the result reaches.**
+
+- Row 6 is a win by David's ruling on a baseline miss, not by a shorter list. Without it the
+  words stand at 10 to 1 at worst, and the verdict holds.
+- The rule counts entities to read, not time or tokens, and charges `rg` for every file listed.
+  An agent that reads titles first would pay less, so the rule favours search on common words.
+- Row 14 is the one phrase with no target in the prototype's first five, and it is the one
+  loss. The other six are marked "reused". The author was blind, but those six were phrases on
+  which ranking was already known to do well.
+- One store, 20 queries, one run. Ranks are deterministic.
 
 ## Implementation run
 

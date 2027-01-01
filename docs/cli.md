@@ -159,8 +159,9 @@ Worth knowing, once each:
 - **`--depth` needs a direction** and says so — a JSON caller may generate a depth
   it does not use, a human may not. **There is no unlimited `--limit`**: to read
   everything, give at least the `entities` count that `receptacle census` prints.
-- **A field name no entity carries answers empty at exit 0**, in both verbs. The
-  typo is silent; a filter that matches nothing is a legal way to probe a store.
+- **A field name no entity carries answers empty at exit 0**, in every verb
+  that takes a filter. The typo is silent; a filter that matches nothing is a legal
+  way to probe a store.
 - The rest of the short surface — `--select`, `--order`, `--limit`, `--has`,
   `--missing`, `--refers`, `--since`, `--edges`, `--from=ID`, `--search` — and every
   refusal it can raise are in `receptacle learn`, which prints every flag and the
@@ -185,18 +186,20 @@ $ receptacle find '{"search":"erasure","where":{"type":"tension"}}'
 | --- | --- |
 | `hits` | the matches |
 | `hits[].entity` | the object `query` would return for the same `select` |
-| `hits[].snippet` | text around a match, with `…` where text was cut; `""` when only the id matched |
+| `hits[].snippet` | up to 80 characters either side of the first match, from the string that holds the most matches, with `…` where text was cut; `""` when only the id matched |
 | `missing`, `truncated`, `truncation_reasons` | as in `query`'s reply |
 
-- There is no `dangling` and no `traversal` member.
+- There is no `dangling` and no `traversal` member, so `--edges` has no effect on `f`.
 - By default `find` and `f` return at most 10 hits, each with the fields `type` and
   `title`. A `limit` or `select` you give replaces that default, and `rec_id` is
   always returned.
 - What a word matches is what `search` matches in any specification, as
   [Commands](#commands) says.
-- In `f` a bare word is a search word; in `q` and `r` it is a root id. `f` takes one
-  root, as `--from=ID`, once; several go in `from`, after `-j`. The bare words in
-  order, then the words of `--search`, make one search. `f -j JSON` is `find JSON`.
+- In `f` a bare word is a search word; in `q` and `r` it is a root id. In `f`
+  that holds even after `--`, so a hyphen-led root there needs `--from=ID`, with the `=`.
+  `f` takes one root, as `--from=ID`, once; several go in `from`, after `-j`. The bare
+  words in order, then the words of `--search`, make one search. `f -j JSON` is
+  `find JSON`.
 - `find` needs `search`: without a word to search for, `find` and `f` are refused with
   exit 2.
 - **Empty hits beside `"truncated": true` is unknown, not absence.** Run the same
@@ -298,7 +301,8 @@ The specification keys are `from`, `where`, `select`, `order`, `limit`,
 so every verb obeys one pipeline and one set of exit codes: `q` answers with `query`'s
 envelope and `f` with `find`'s hits. Absent `from` means every entity, in `rec_id` order
 before any `order` or `search`; absent `select` means every field but `rec_created` and
-`rec_updated`, and `rec_id` is always returned whatever `select` names; `order` is
+`rec_updated` (`type` and `title` in `find` and `f`), and `rec_id` is always returned
+whatever `select` names; `order` is
 `[{"field": NAME, "direction": "asc" | "desc"}]`, sorting missing values last
 and breaking ties by `rec_id`; and no `limit` still caps a result at 100 (10 in `find`
 and `f`) with `"truncated": true` and a reason. `where` is a predicate over
@@ -327,10 +331,14 @@ selection with the ids you name, no limit and no truncation.
 that hold any of them; any other value is refused with exit 2. `q`, `r` and `f` take
 it as `--search "words"`. The string is split at anything that is not a letter or
 digit, so `c-merge` is the words `c` and `merge`; order and repetition change nothing.
-Words are looked for in ids and in string values, but not in field names, numbers,
-references or an entity's recorded times. Case is ignored. A word matches words of the
-same English stem; one of three or more characters also matches words that begin with
-it. Best matches come first unless `order` is given, and `limit` keeps the best. Beside
+Words are looked for in ids and in string values at any depth, but not in field names,
+numbers, references or an entity's own recorded times. Case is ignored. A word matches
+words of the same English stem; one of three or more characters also matches words that
+begin with it. A verb can miss its noun: `publish` does not find `publication`, so
+search for both. Best matches come first unless `order` is given, and `limit` keeps the
+best. More matches and rarer words rank higher, a longer text lower, and equal ones in
+`rec_id` order. Words are weighed over the whole store, so a filter or a walk never
+changes which of two entities comes first. Beside
 a walk it filters what was reached, roots included, and the walk still passes through
 an entity it drops. A word no entity holds answers empty at exit 0.
 [Searching](#searching) covers `find` and `f`, which answer with hits.
@@ -352,7 +360,7 @@ go to stderr, and a failure never prints a success envelope.
 **What no query can ask.** These have no spelling in JSON either:
 
 - Compare two fields of one entity, test one value inside an embedded object, match a
-  regular expression, or ignore case.
+  regular expression, or ignore case, though `search` does.
 - Count or sum. A reply holds entities, so select the fields and finish the work
   yourself. The largest value of a field needs no such work: `order` it `desc` with
   `limit` 1.
@@ -715,7 +723,9 @@ To read a nested document in order, walk one container at a time.
   in 1.0).
 - **`--` reaches an opaque id.** Ids are opaque, case-sensitive strings and may
   begin with a hyphen. An empty one is refused with exit 2. `--` ends flag parsing, so
-  `receptacle get -- -weird-id` reaches that id and nothing else does. Without `--` the word is read as flags:
+  `receptacle get -- -weird-id` reaches that id and nothing else does. On `f` the word
+  after `--` is still a search word, so give a root as `--from=-weird-id`. Without `--` the
+  word is read as flags:
   `-weird-id` is a usage error, but on `q`, `r` and `f` a word such as `-jane` is read
   as `-j ane`, and on `r` a word such as `-title` is read as `-t itle` without an
   error.

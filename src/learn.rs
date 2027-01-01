@@ -233,7 +233,8 @@ Short form
     --ids                  return identity only, the recipe's projection
     --order F[:asc|:desc][,F...]  order the result; the direction defaults to asc
     --limit N              the result cap, default 100, or 10 on f; never unlimited
-    --edges                carry the induced edge set without walking anything
+    --edges                carry the induced edge set without walking anything;
+                           no effect on f, whose reply has no traversal
     --has F[,F]            the field exists, the shell-safe $exists true
     --missing F[,F]        the field does not exist, the shell-safe $exists false
     --refers F=ID[,ID]     the field refers to any of the ids, the $refers operator
@@ -254,9 +255,10 @@ Short form
   Two warts bite here, and they are stated rather than hidden. A value that is a
   JSON literal is that literal, so done=true is a boolean and priority=3 is a
   number, and a numeric-looking rec_id compared with = compares a number; the
-  bare id, --from=ID and -j are the escapes. Whitespace quoted around a literal
-  makes it text. On a string ~ is a substring test, on
-  an array it is exact member equality, and the answer does not say which ran.
+  bare id, --from=ID and -j are the escapes. On f only the last two are.
+  Whitespace quoted around a literal makes it text. On a string ~ is a substring
+  test, on an array it is exact member equality, and the answer does not say which
+  ran.
   A reference is an object, not text, so concerns=ide-040 never matches a field
   that refers to ide-040: it answers empty at exit 0. Ask --refers
   concerns=ide-040 instead.
@@ -299,11 +301,16 @@ Querying
   search:    a string of words; only entities holding any of them are returned.
              The string is split at anything that is not a letter or digit, so
              c-merge is the words c and merge; order and repetition change
-             nothing. Words are looked for in ids and in string values, but not in
-             field names, numbers, references or an entity's recorded times. Case
-             is ignored. A word matches words of the same English stem; one of
-             three or more characters also matches words that begin with it. Best
-             matches come first unless order is given, and limit keeps the best.
+             nothing. Words are looked for in ids and in string values at any
+             depth, but not in field names, numbers, references or an entity's
+             own recorded times. Case is ignored. A word matches words of the
+             same English stem; one of three or more characters also matches
+             words that begin with it. A verb can miss its noun: publish does
+             not find publication, so search for both. Best matches come first
+             unless order is given, and limit keeps the best. More matches and
+             rarer words rank higher, a longer text lower, and equal ones in
+             rec_id order. Words are weighed over the whole store, so a filter
+             or a walk never changes which of two entities comes first.
              Beside a walk it filters what was reached, roots included, and the
              walk still passes through what it drops. A word no entity holds
              answers empty at exit 0.
@@ -376,9 +383,9 @@ Querying
   receptacle census.
   Some questions have no query. A predicate cannot compare two fields of one
   entity, test one value inside an embedded object, match a regular expression or
-  ignore case. A reply holds entities and not counts or sums. For any of these,
-  select the fields and finish the work yourself. For the largest value of a
-  field, order it desc with limit 1; \"truncated\" is then true whenever more than
+  ignore case, though search does. A reply holds entities and not counts or sums.
+  For any of these, select the fields and finish the work yourself. For the largest
+  value of a field, order it desc with limit 1; \"truncated\" is then true whenever more than
   one entity matched. A walk follows the same fields at every hop, so following a
   different relation at each hop takes a call per hop; $some only tests such a
   chain. $contains depends on the field: on a string it is a substring test, on
@@ -499,15 +506,17 @@ Searching
   order is given. What a word matches is said under search: in Querying.
   The reply has four members: \"hits\", \"missing\", \"truncated\" and
   \"truncation_reasons\". A hit holds \"entity\", the object query would return for
-  the same select, and \"snippet\", text around a match, with … where text was cut;
-  it is \"\" when only the id matched. The other three mean what they do in query's
-  reply. There is no \"dangling\" and no \"traversal\" member.
+  the same select, and \"snippet\": up to 80 characters either side of the first match,
+  from the string that holds the most matches, with … where text was cut. It is
+  \"\" when only the id matched. The other three mean what they do in query's reply.
+  There is no \"dangling\" and no \"traversal\" member.
   By default find and f return at most 10 hits, each with the fields type and
   title. A limit or select you give replaces that default, and \"rec_id\" is always
   returned.
-  In f a bare word is a search word; in q and r it is a root id. f takes one root,
-  as --from=ID, once; several go in from, after -j. The bare words in order, then
-  the words of --search, make one search. f -j JSON is find JSON.
+  In f a bare word is a search word; in q and r it is a root id. In f that
+  holds even after --, so a hyphen-led root there needs --from=ID, with the =. f takes
+  one root, as --from=ID, once; several go in from, after -j. The bare words in
+  order, then the words of --search, make one search. f -j JSON is find JSON.
   find needs search: without a word to search for, find and f are refused with
   exit 2.
   Empty hits beside \"truncated\" true is unknown, not absence. Run the same search
@@ -1177,6 +1186,24 @@ mod tests {
         }
     }
 
+    /// What `search` matches and how it ranks, which every verb that takes it shares.
+    #[test]
+    fn the_search_key_says_what_matches_and_what_comes_first() {
+        let section = flattened_section("\nQuerying\n", "\nTraversal\n");
+
+        for claim in [
+            "The string is split at anything that is not a letter or digit",
+            "Words are looked for in ids and in string values at any depth",
+            "publish does not find publication",
+            "Best matches come first unless order is given",
+            "equal ones in rec_id order",
+            "a filter or a walk never changes which of two entities comes first",
+            "ignore case, though search does",
+        ] {
+            assert!(section.contains(claim), "the search key omits: {claim}");
+        }
+    }
+
     /// EX-6 of SL-015 PHASE-04: what a caller of `find` or `f` would otherwise
     /// get wrong.
     #[test]
@@ -1185,6 +1212,8 @@ mod tests {
 
         for claim in [
             "In f a bare word is a search word; in q and r it is a root id.",
+            "even after --",
+            "from the string that holds the most matches",
             "Empty hits beside \"truncated\" true is unknown, not absence.",
             "Run the same search through query, whose \"traversal\" says where the walk stopped, or give a larger budget.",
             "The store's files are not a query surface: a file's name is not always the id, and a text search of the files has no ranking and no stems.",

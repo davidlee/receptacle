@@ -356,6 +356,8 @@ mod tests {
         assert_eq!(stem("do"), stem("doing"));
         assert_ne!(stem("do"), stem("dog"));
         assert_ne!(stem("vocab"), stem("vocabulary"));
+        // The guide warns of this pair.
+        assert_ne!(stem("publish"), stem("publication"));
     }
 
     fn words(text: &str) -> Vec<String> {
