@@ -1,0 +1,47 @@
+# IMP-037: Guide gaps: removing a reference, and a reply example beside each operation
+
+Source: the 2027-01-01 critical review of receptacle 0.7.0's agent help (see
+ISS-012). This item is part of its sixth priority.
+
+Size: one agent session. Guide text and example tests.
+
+## 1. How to remove a reference
+
+Adding a reference has a command (`append --refs`). Removing one has no
+recipe. The guide should say:
+
+- `DROP` removes the whole field.
+- To remove one reference from an array, declare the array that should
+  remain.
+- Deleting the target leaves the reference dangling; it does not remove it.
+- Read-then-redeclare can lose an update made between the two calls.
+
+Show one executable recipe. State the lost-update limit plainly: it is a limit
+of the mutation interface, and a reader should know it exists.
+
+If the session concludes a removal verb is warranted, file that as its own
+backlog item; do not build it here.
+
+## 2. A reply example beside each operation
+
+The reply shapes are documented but scattered:
+
+- `get`'s JSON reply is described under "Traversal".
+- `delete`'s reply appears to be absent from the guide (reviewer's claim;
+  check with `receptacle learn | grep deleted`):
+
+  ```json
+  {"deleted":["x"],"missing":["y"]}
+  ```
+
+Put a short reply example beside each operation, first for `query`, `find`
+and `declare`, then `get` and `delete`. Each printed reply is asserted by a
+test against the fixture graph.
+
+Neighbour: IMP-009 (the query envelope's six flat members are learned from
+prose). This item documents the envelope as it is; it does not change it.
+
+## Sequencing
+
+After IMP-035, so the recipe and replies use the one example graph. After
+IMP-036 if the sections these land in are being split.
