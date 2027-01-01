@@ -648,10 +648,12 @@ Predicates
       {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}.
     - Conditions in different $and clauses are not compared: two clauses that
       cannot both hold match nothing.
-    - A contradiction is refused only where it must hold. Anywhere inside an
+    - A contradiction is refused only where it must hold. In a branch of an
       $or, or under one $not, it is not refused: the branch matches nothing, so
       the $or still matches through its other branches, and the $not matches
       every entity. Two $nots cancel, so a contradiction under both is refused.
+      An $or between the two $nots changes nothing: a $not over an $or needs
+      every branch to fail.
     - Only the store can answer a condition on a neighbour, so an $elemMatch that
       holds a $some is not checked against $eq or $in on the same field.
 
@@ -1422,6 +1424,7 @@ mod tests {
             "Conditions in different $and clauses are not compared",
             "the $or still matches through its other branches",
             "Two $nots cancel, so a contradiction under both is refused",
+            "An $or between the two $nots changes nothing",
             "Under $exists false or $not it does the opposite and matches every entity",
             "an $elemMatch that holds a $some is not checked against $eq or $in",
         ] {

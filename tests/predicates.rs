@@ -434,8 +434,8 @@ fn a_not_that_some_entity_could_satisfy_is_accepted() {
 
 /// Where the contradiction check stops (DEC-027), as the guide's Predicates section
 /// says it: a field's contradiction is refused on its own, and is an ordinary false
-/// anywhere inside `$or` and under one `$not`; `$and` clauses are not compared with
-/// each other.
+/// in a branch of an `$or` that may hold and under one `$not`; `$and` clauses are
+/// not compared with each other.
 #[test]
 fn a_contradiction_inside_or_and_not_and_across_and_clauses_is_not_refused() {
     let entities = [
@@ -453,6 +453,12 @@ fn a_contradiction_inside_or_and_not_and_across_and_clauses_is_not_refused() {
     // Two `$not`s cancel, so the contradiction must hold again.
     let twice_negated = json!({"where": {"$not": {"$not": contradiction}}});
     let refused = receptacle(&scratch, &["query", &twice_negated.to_string()]);
+    assert_eq!(refused.code, 2, "{}", refused.stdout);
+    // An `$or` between the two `$not`s does not shield it: the outer `$not`
+    // needs every branch false, so the inner `$not` needs the contradiction true.
+    let negated_around_or =
+        json!({"where": {"$not": {"$or": [{"$not": contradiction}, {"y": 3}]}}});
+    let refused = receptacle(&scratch, &["query", &negated_around_or.to_string()]);
     assert_eq!(refused.code, 2, "{}", refused.stdout);
 
     for (predicate, expected) in [
