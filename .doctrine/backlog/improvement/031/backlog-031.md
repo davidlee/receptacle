@@ -13,7 +13,6 @@ needs to filter on a field inside them. Before building:
 2. Confirm that the semantics below give that answer. If the query must
    qualify an incoming reference, reopen IDE-004's `edge` and `via` design
    and do not build this as written.
-3. Settle the open question below.
 
 ## Why
 
@@ -76,36 +75,47 @@ The same operation answers questions about data without references.
   `$some` tests the candidate's own `rec_id` (src/predicate.rs, src/relation.rs).
   Applying it unchanged to an embedded object would silently fail.
 
-## Open question: contradictions beside `$eq` and `$in`
+## Contradictions beside `$eq` and `$in`
 
-Raised by the Codex review of 79103f7. Unsettled; David decides before the
-build.
+Raised by the Codex review of 79103f7. David settled it on 2027-01-01.
 
 DEC-027 refuses a demanded field whose conditions cannot hold. When `$eq` or
 `$in` bounds the field, it evaluates every other condition on the bounded
-value, before any store access. "Infer no new value bounds" above does not
-say what `$elemMatch` does when a sibling bounds the field. Two witnesses:
+value, before any store access. The rule for this operator:
+
+> When `$eq` or `$in` bounds a field, evaluate `$elemMatch` against the
+> bounded values if its predicate contains no `$some` at any depth.
+> Otherwise, omit it from bounded-value contradiction checking. All other
+> applicable contradiction checks remain in force.
+
+The last sentence matters: a `$some` inside one `$elemMatch` must not
+suppress a contradiction that is detectable without it.
+
+Three witnesses, to become tests, under `$not` and `$or` as well:
 
 ```json
 {"where":{"x":{"$eq":[{"n":1}],"$elemMatch":{"n":2}}}}
 {"where":{"x":{"$eq":[{"r":{"rec_id":"p"}}],"$elemMatch":{"$some":{"follow":["r"]}}}}}
+{"where":{"x":{"$eq":[{"n":1}],"$elemMatch":{"n":2,"$some":{"follow":["r"]}}}}}
 ```
 
-The first can never hold, and DEC-027 would refuse it. The second holds
-when p is stored and fails when it is not, so nothing decides it without the
-store.
+- The first can never hold and is refused.
+- The second holds when p is stored and fails when it is not. Nothing
+  decides it without the store, so it is not checked.
+- The third can never hold, and is still not refused, because it contains a
+  `$some`. This is accepted: catching it needs partial evaluation of mixed
+  local and neighbour predicates through their Boolean composition, and the
+  diagnostic is not worth that.
 
-Proposed rule, from the Claude session, not yet agreed: an `$elemMatch`
-whose inner predicate holds no `$some` is evaluated on the bounded value, as
-any other condition is. One that holds a `$some` is undecidable and stays
-silent, and `learn` names it among the remaining silences, as DEC-027
-requires for `$contains` without a bound. Refusing only what is false for
-every store keeps DEC-027's guarantee, so this extends the decision and is
-no exception to it. It still needs recording against DEC-027, with both
-witnesses as tests, under `$not` and `$or` as well.
+What this does to DEC-027: its soundness holds, since nothing refused can be
+satisfied by any store. Its completeness for bounded conditions narrows, by
+the third witness. Record that against DEC-027 when this is built.
 
-The rule constrains the code: the contradiction check must see the operator
-among the field's conditions. A separate predicate variant would hide it.
+For `learn`: receptacle checks local contradictions before it opens the
+store. Conditions that involve neighbours are evaluated against the store.
+
+The contradiction check must see the operator. How the operator is
+represented in the parsed predicate is left to the implementation.
 
 ## Acceptance checks
 
@@ -133,8 +143,8 @@ scope and keep the same-neighbour example for relationship entities.
 
 ## Size
 
-Not established. One agent session is plausible once the open question is
-settled and the workload is checked. Estimate again at the trigger; David
+Not established. One agent session is plausible once the workload is
+checked. Estimate again at the trigger; David
 slices work above one session.
 
 The comparator is `$some` (IMP-028, commit 4bcca6f): 17 files, 903 lines
