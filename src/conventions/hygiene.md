@@ -33,18 +33,18 @@ When a link needs its own entity
   an embedded object. You read that object with its owner, and `$elemMatch`
   finds owners by the fields inside it.
 
-  Give the link its own entity when you need to refer to it, sort it or amend
-  it independently, or to start from its target and filter by the link's own
-  fields. For example, a claim can list citations in `evidence`.
+  Give the link its own entity when you need to refer to it, sort it,
+  amend it independently or return the link itself in a query.
+  For example, a claim can list citations in `evidence`.
   Each citation records `confidence` and points to a paper via `cited-source`.
   A walk applies every selected label at every hop. Using `cited-source`
   avoids following an unrelated `source` on the claim itself.
   Confidence that varies by claim does not need an entity: an embedded
   citation in each claim records it. Make the citation an entity when
-  something else must refer to it, or when you start from the paper and
-  filter by confidence. An entity citation is shared by every claim that
-  lists it, and editing it changes all of them. Deleting a claim leaves its
-  citations in the store. Check `backlinks` before removing them.
+  something else must refer to it, or when a query must return the citations
+  themselves and not the claims that hold them. Editing a shared citation
+  affects every claim that lists it. Deleting a claim leaves separate
+  citation entities in the store. Check `backlinks` before removing them.
 
 Seeding a set
 

@@ -1102,8 +1102,8 @@ fn a_set_that_exists_only_in_the_config_home_resolves() {
 }
 
 // IMP-038: the guide's example of a local set is a file that loads. The guide
-// prints the path and every line of the file; written there, the file answers
-// its name and has a `project` row carrying the summary its frontmatter declares.
+// prints the path and the file; the printed bytes, written there, answer
+// their name and have a `project` row carrying the summary its frontmatter declares.
 #[test]
 fn the_guides_example_set_loads_from_the_path_the_guide_names() {
     let scratch = Scratch::new();
@@ -1114,12 +1114,22 @@ fn the_guides_example_set_loads_from_the_path_the_guide_names() {
         guide.contains(EXAMPLE_SET_PATH),
         "the guide names the example's path, {EXAMPLE_SET_PATH}: {guide}"
     );
-    for line in EXAMPLE_SET.lines().filter(|line| !line.is_empty()) {
-        assert!(
-            guide.lines().any(|printed| printed.trim() == line),
-            "the guide prints the example's line {line:?} as a line of its own: {guide}"
-        );
-    }
+    // The example as the guide prints it: the block below the sentence that
+    // ends in a colon, up to the next line at the section's own indent, with
+    // the four display spaces removed. These bytes are the file written below,
+    // so a fence the guide dropped or an indent it kept is a set that does not
+    // load as taught.
+    let example: String = guide
+        .lines()
+        .skip_while(|line| !line.ends_with("Use LF line endings:"))
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with("    "))
+        .map(|line| format!("{}\n", line.strip_prefix("    ").unwrap_or(line)))
+        .collect();
+    assert_eq!(
+        example, EXAMPLE_SET,
+        "the guide prints the example set whole, indented four spaces"
+    );
 
     let path = work.join(EXAMPLE_SET_PATH);
     let directory = path.parent().expect("the example's path names a directory");
@@ -1128,7 +1138,7 @@ fn the_guides_example_set_loads_from_the_path_the_guide_names() {
         scratch.project_sets(&work),
         "the example sits in the project layer"
     );
-    fs::write(&path, EXAMPLE_SET).expect("the example set file");
+    fs::write(&path, &example).expect("the example set file");
 
     let printed = scratch.receptacle_in(&work, &["conventions", "team"]);
     assert_eq!(printed.code, 0, "{}", printed.stderr);

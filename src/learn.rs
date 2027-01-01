@@ -946,8 +946,9 @@ Conventions
   The nearest layer carrying a name is the one in force, and the listing prints
   every file's layer, so a reader can see which file answered. A printed set is
   the body; the frontmatter is metadata and is not reproduced.
-  A set is one Markdown file, NAME.md, and NAME is what you type. Put it in one
-  of two places:
+  A set is one Markdown file, NAME.md, and NAME is what you type. A file whose
+  name starts with a dot, or does not end in .md, is not read. Put it in one of
+  two places:
     REPOSITORY/.config/receptacle/conventions/NAME.md    the project layer
     CONFIG_HOME/receptacle/conventions/NAME.md           the user layer
   REPOSITORY is the nearest directory, at or above the current one, that holds
@@ -961,7 +962,9 @@ Conventions
   space, or NAME when there is none. Other keys are ignored.
   A file with no body does not load. It still holds its name, so a farther set
   does not answer in its place; the listing gives the reason.
-  For example, this is .config/receptacle/conventions/team.md in a repository:
+  For example, this is .config/receptacle/conventions/team.md in a repository,
+  shown here with four spaces of indent. In the file, each --- line is exactly
+  those three characters, and the first is line 1. Use LF line endings:
     ---
     summary: how this team models work
     ---

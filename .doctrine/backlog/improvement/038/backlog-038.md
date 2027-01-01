@@ -56,16 +56,17 @@ example set, `team.md`. The example is the constants `EXAMPLE_SET` and
 distinction and loses the passage about the store the release was built from.
 The `epistemic-records` announcement is removed; the work stays on IMP-004.
 
-**Citation advice.** David chose the wording on 2027-01-01. The set no longer
-says to give a citation its own `rec_id` when confidence varies by claim. It
-says an embedded citation in each claim records that, and that a citation
-becomes an entity when something else must refer to it, or when a query starts
-from the paper and filters by confidence. The warnings about a shared citation
-and about deleting a claim remain.
+**Citation advice.** David chose the first wording on 2027-01-01, and let the
+reviewer agree the changes that followed. The set no longer says to give a
+citation its own `rec_id` when confidence varies by claim. It says an embedded
+citation in each claim records that, and that a citation becomes an entity
+when something else must refer to it, or when a query must return the
+citations themselves. The warnings about a shared citation and about deleting
+a claim remain.
 
-**Tests.** `tests/conventions.rs` writes the example to the path the guide
-names, loads it by name and checks its listing row, and requires the guide to
-print the path and every line of the file. A unit test in `src/learn.rs` pins
+**Tests.** `tests/conventions.rs` takes the example from the guide's printed
+text, writes it to the path the guide names, loads it by name and checks its
+listing row. A unit test in `src/learn.rs` pins
 the sentences that state the directories and the frontmatter rules.
 
 **Version (IMP-017).** No bump. The shipped set takes the crate's version, and
@@ -74,3 +75,22 @@ so a copy seeded from a build of `main` carries `0.7.0` with newer text until
 the next release raises the crate version. IMP-017 owns the comparison.
 
 **Word count of `learn all`:** 7,377 before, 7,589 after.
+
+## Review (2027-01-01)
+
+A Codex session (`receptacle.9`) reviewed commit 592e2eb by reading the source;
+it ran no tests. No blockers, three findings.
+
+- **Medium, fixed.** The guide prints the example indented, and a copied indent
+  or CRLF endings make the frontmatter part of the body without an error. The
+  guide now says so. The test had compared lines one by one and loaded a
+  constant; it now extracts the printed block and loads those bytes.
+- **Low, fixed.** The rule for when a link needs its own entity overstated: from
+  a known target, `backlinks` with `$elemMatch` already finds the owners of
+  embedded links. The test is now "return the link itself in a query". Wording
+  agreed with the reviewer. The query the reviewer described was not run.
+- **Low, partly taken.** The guide now says a dotfile or a file without `.md` is
+  not read. Left out as too fine for the guide: keys are one word, and `.git`
+  must be a file or a directory.
+
+`learn all` is 7,634 words after the fixes.
