@@ -101,8 +101,18 @@ const TOPICS: &[Topic] = &[
     },
     Topic {
         heading: "Querying",
-        summary: "JSON keys and predicates",
+        summary: "JSON keys and defaults",
         names: &["query"],
+    },
+    Topic {
+        heading: "Predicates",
+        summary: "Operators, missing fields and contradictions",
+        names: &[],
+    },
+    Topic {
+        heading: "Relations",
+        summary: "$refers, $some and $elemMatch",
+        names: &[],
     },
     Topic {
         heading: "Traversal",
@@ -295,8 +305,8 @@ here and in the short form, so write a longer one as a string, and compare with
 that string after -j. append reads its text the same way, as plain text and not
 JSON. q and r take the same JSON after -j, '-' included, in place of their
 words, and f takes find's. q or r with no words answers every entity, capped at
-100, rather than waiting or refusing. learn takes a section's heading or its first
-words, as in receptacle learn exit-codes. Help, version, learn, conventions and
+100, rather than waiting or refusing. learn takes a command's name, or a section's
+heading or its first words, as in receptacle learn exit-codes. Help, version, learn, conventions and
 mint need no store; the others, q and r included, do.
 
 Exit codes
@@ -365,18 +375,15 @@ References
   Anywhere in a declaration, an object containing a \"rec_id\" is a reference to
   that entity; an object with a rec_id plus other fields is declared, and its
   occurrence becomes a plain reference. A nested object without a rec_id is an
-  ordinary embedded value, recursed into for any structural identity deeper
-  inside it.
-  That split has one consequence, and it runs one way: an ordinary \"id\" is now
-  caller data at any depth — zero or many across the tree, any JSON value — so it
-  is stored, queried and projected like any other field. A payload field named
-  \"rec_id\" is still interpreted structurally, so such a payload cannot be
-  stored verbatim: rec_id frees id, not every identity-shaped field.
+  ordinary embedded value, and a reference deeper inside it is still a
+  reference.
+  Only \"rec_id\" is structural. A field named \"id\" is ordinary data at any depth:
+  it is stored, queried and returned like any other field. A top-level object
+  with an id and no rec_id is stored under a generated rec_id. A payload that
+  has a field of its own named \"rec_id\" cannot be stored as it is.
   References may point forward within one batch. A target that is not stored is
   reported in \"missing\" rather than created, and the reference is stored exactly
-  as written; a top-level object carrying an id and nothing else is now data,
-  stored under a generated identity rather than read as a reference or a
-  placeholder.
+  as written.
 
 Batch responses
   declare answers {\"counts\": {...}, \"generated\": [...], \"missing\": [...],
@@ -419,23 +426,20 @@ Surveying a store
   To learn whether a value is used, query for it.
 
 Short form
-  receptacle q and receptacle r take a query as words instead of JSON.
-  One rule carries the whole short form: a bare word is a thing, field=value is
-  a filter, and --word is structure. The tokens need no flags, and nothing the
-  grammar invents needs a shell quote.
-  receptacle r takes the same line, with render's display flags, and prints it as
-  receptacle render does. receptacle query, receptacle find and
-  receptacle render are the machine verbs; they take JSON as an argument and no -j.
-  receptacle f takes the line too, but there a bare word is a word to search for
-  and not a root; Searching says the rest.
+  receptacle q and receptacle r take a query as words instead of JSON: a bare
+  word is a root id, field=value is a filter, and --word is a flag. None of it
+  needs a shell quote.
+  receptacle r takes the same line, with render's display flags, and prints what
+  receptacle render prints. receptacle f takes the line too, but there a bare
+  word is a word to search for and not a root; see Searching. receptacle query,
+  receptacle find and receptacle render take JSON as an argument and no -j.
   A token is classified by its spelling, never by looking at the store:
     session                a root id; without a search, answered as written
     status=open            the field equals the value
     status!=open           the field differs from the value
     title~limit            the field contains the value
     status=open,resolved   the field is one of the comma list
-  The structural half is spelled out where a reader can see it: one flag per
-  promoted specification key, plus six shorthands.
+  The flags:
     --follow F[,F]         follow the outgoing references; any means every field
     --backlinks F[,F]      follow the incoming references; any means every field
   Without an explicit root or a JSON where condition, every entity starts as a
@@ -444,16 +448,16 @@ Short form
     --depth N              hops from the roots, default 1; needs a direction
     --budget N             entity expansions, default 10000; needs a direction
     --select F[,F]         the fields to return
-    --ids                  return identity only, the recipe's projection
+    --ids                  return rec_id alone
     --order F[:asc|:desc][,F...]  order the result; the direction defaults to asc
     --limit N              the result cap, default 100, or 10 on f; never unlimited
-    --edges                carry the induced edge set without walking anything;
-                           no effect on f, whose reply has no traversal
+    --edges                also return the references among the results, with
+                           no walk; no effect on f or r
     --has F[,F]            the field exists, the shell-safe $exists true
     --missing F[,F]        the field does not exist, the shell-safe $exists false
     --refers F=ID[,ID]     the field refers to any of the ids, the $refers operator
     --since T              rec_updated at or after T, a UTC date or time
-    --from=ID              append one root; --from is the escape for a hostile id
+    --from=ID              add one root: for f, or an id a bare word cannot spell
     --search \"WORDS\"       search for any of the words, best matches first
   A condition always filters the answer. Beside --follow or --backlinks it
   filters what the walk reached, roots included, and the walk still passes
@@ -461,39 +465,31 @@ Short form
   the roots of a walk by condition, use where, after -j.
   -j JSON replaces the words with the whole specification, and is refused beside
   a token or a selection flag.
-  Three character consequences are deliberate. The wildcard is the word any and
-  never *: * would glob before receptacle saw it. Existence is --has and --missing and
-  never field?: ? would glob. There is no : infix operator, because session:1
-  would silently mean \"field session contains 1\" rather than the id it looks
-  like.
-  Two warts bite here, and they are stated rather than hidden. A value that is a
-  JSON literal is that literal, so done=true is a boolean and priority=3 is a
-  number, and a numeric-looking rec_id compared with = compares a number; the
-  bare id, --from=ID and -j are the escapes. On f only the last two are.
-  Whitespace quoted around a literal makes it text. On a string ~ is a substring
-  test, on an array it is exact member equality, and the answer does not say which
-  ran.
+  The wildcard is the word any and never *: * would glob before receptacle saw it.
+  Existence is --has and --missing and never field?: ? would glob too. A colon
+  is not an operator: session:1 is read as a root id.
+  A value that is a JSON literal is that literal, so done=true is a boolean and
+  priority=3 is a number, and a numeric-looking rec_id compared with = compares a
+  number; the bare id, --from=ID and -j are the escapes. On f only the last two
+  are. Whitespace quoted around a literal makes it text. On a string ~ is a
+  substring test, on an array it is exact member equality, and the answer does
+  not say which ran.
   A reference is an object, not text, so concerns=ide-040 never matches a field
   that refers to ide-040: it answers empty at exit 0. Ask --refers
   concerns=ide-040 instead.
-  There is one more silence: a field name no entity carries answers empty at exit 0
-  rather than an error, so a typo reads as an answer.
-  Two more bite on r. On r, --ids and --select choose what is selected;
-  --show-ids and --show-fields (-i, -s) choose what is displayed. On r, a
-  hyphen-led id always goes after --, because a word such as -title is read as
-  -t itle without an error.
-  What the short form cannot say is not a gap in the store: grouping, $or of
-  groups, $not, $some, $elemMatch, any range bound but --since's, a field name or
-  a value holding =, ~ or a comma, and a string that looks like a number are all
-  for -j, or receptacle query. receptacle query takes the full
-  specification and is the complete surface. receptacle q adds a short spelling of
-  the hot paths and does not replace it.
+  A field name no entity carries answers empty at exit 0 rather than an error, so
+  a typo reads as an answer.
+  On r, --ids and --select choose what is selected; --show-ids and --show-fields
+  (-i, -s) choose what is displayed. On r, a hyphen-led id always goes after --,
+  because a word such as -title is read as -t itle without an error.
+  The short form cannot say grouping, $or of groups, $not, $some, $elemMatch, any
+  range bound but --since's, a field name or a value holding =, ~ or a comma, or
+  a string that looks like a number. Use -j or receptacle query for those.
   Never write > or < in a word. Unquoted, the shell takes the sign as a redirection
   and may write the reply to a file; quoted, 'priority>=3' is refused and
   'priority>3' is read as a bare word. This finds a priority of 3 or more:
     receptacle query '{\"where\":{\"priority\":{\"$gte\":3}}}'
-  These are the five queries the short form exists for, each shorter than the
-  JSON it replaces:
+  Five common queries:
     receptacle q title~limit
     receptacle q session --backlinks part-of --depth 2 status=open --ids
     receptacle q session --backlinks part-of --depth 2 --ids
@@ -501,93 +497,117 @@ Short form
     receptacle q --has body --order title:desc
 
 Querying
-  A specification object accepts twelve keys and nothing else. A query of {} returns
-  every entity, subject to the default limit of 100, and an unknown key is
-  reported plainly rather than with a guessed release. Each key addresses a
-  stored field by name: identity is addressed as \"rec_id\" in where, keep,
-  select and order, and \"id\" addresses ordinary data like any other field.
+  receptacle query takes one specification object, with twelve keys and no
+  others. {} returns every entity, up to the default limit of 100, and an unknown
+  key is refused. Each key addresses a stored field by name; identity is \"rec_id\"
+  in where, keep, select and order.
+    receptacle query '{\"where\":{\"type\":\"question\"},\"order\":[{\"field\":\"title\"}],\"select\":[\"title\"]}'
   from:      a root rec_id, or an array of them. Absent selects every entity, in
              rec_id order unless order or search says otherwise; [] selects
              nothing.
-  where:     a predicate object, described below. Absent means true.
+  where:     a predicate that chooses the roots; see Predicates. Absent means
+             true.
   follow:    \"*\" or an array of field names: the outgoing traversal.
   backlinks: \"*\" or an array of field names: the incoming traversal.
   depth:     a nonnegative integer, default 1. 0 is roots-only.
-  keep:      a predicate object like where's, applied to what the walk reached.
+  keep:      a predicate like where's, applied to what the walk reached.
              Absent means true.
-  search:    a string of words; only entities holding any of them are returned.
-             The string is split at anything that is not a letter or digit, so
-             c-merge is the words c and merge; order and repetition change
-             nothing. Words are looked for in ids and in string values at any
-             depth, but not in field names, numbers, references or an entity's
-             own recorded times. Case is ignored. A word matches words of the
-             same English stem; one of three or more characters also matches
-             words that begin with it. A verb can miss its noun: publish does
-             not find publication, so search for both. Best matches come first
-             unless order is given, and limit keeps the best. More matches and
-             rarer words rank higher, a longer text lower, and equal ones in
-             rec_id order. Words are weighed over the whole store, so a filter
-             or a walk never changes which of two entities comes first.
-             Beside a walk it filters what was reached, roots included, and the
-             walk still passes through what it drops. A word no entity holds
-             answers empty at exit 0.
+  search:    a string of words; only entities holding any of them are returned,
+             best matches first unless order is given, and limit keeps the
+             best. Beside a walk it filters what was reached, roots included,
+             and the walk still passes through what it drops. Searching says
+             what a word matches and how matches rank.
   select:    the fields to return. Absent returns every field but rec_created and
              rec_updated; find returns type and title. \"rec_id\" is always returned,
              whatever select names.
-  order:     [{\"field\": NAME, \"direction\": \"asc\" | \"desc\"}]. Missing values sort
-             last regardless of direction, and ties break by rec_id. Absent
-             keeps discovery order, or with search puts the best match first.
+  order:     [{\"field\": NAME, \"direction\": \"asc\" | \"desc\"}]; direction is
+             optional and defaults to asc. Missing values sort last regardless
+             of direction, and ties break by rec_id. Absent keeps discovery
+             order, or with search puts the best match first.
   limit:     a positive integer cap on the result, default 100; find's is 10.
   budget:    a positive integer cap on entity expansions, default 10000.
-  edges:     true supplies a traversal that follows nothing, so query's reply
-             carries \"traversal\" and its induced edge set without walking
-             anything. false or absent asks for nothing.
+  edges:     true adds \"traversal\" to the reply, with the references among the
+             returned objects, and walks nothing. false or absent asks for
+             nothing.
   The whole request is validated before the store is opened, locked or created:
   an unknown key, an unknown operator, a malformed predicate, a fractional,
   negative or oversized depth, a zero limit or budget, and a search holding no
   word are all exit 2 and write nothing. depth or budget without follow,
-  backlinks or edges is accepted and inert, because there is no walk. follow: []
-  is a supplied traversal that follows nothing, which is not the same request as
-  an absent follow — and it is the same request as edges: true, which is the
-  spelling to use. A traversal that follows nothing expands nothing: it discovers
-  nothing, spends no budget and cannot truncate.
+  backlinks or edges is accepted and does nothing. follow: [] follows nothing: it
+  is the same request as edges: true, which is the spelling to use, and not the
+  same as an absent follow. Such a request expands nothing, spends no budget and
+  cannot truncate.
   where is the roots-only filter: it decides which roots enter the walk and never
   which discovered entity is returned. keep is the filter on the answer: it
   applies to everything the walk reached, roots included, before order and limit,
   so limit counts kept entities. The walk still passes through an entity keep
-  drops. With no walk the two select the same. A predicate, in either, is an
-  object whose keys are $and, $or, $not, $some or a field name, where $and of [] is
+  drops. With no walk the two select the same.
+  Some questions have no query. A predicate cannot compare two fields of one
+  entity, match a regular expression or ignore case, though search does. No query
+  can sort by a value inside an embedded object, or return that object alone.
+  No query can apply a range operator to the plain numbers or strings in an array.
+  $gt and the others do not match an array, and $elemMatch skips plain values. A
+  reply holds entities and not counts or sums.
+  For any of these, select the fields and finish the work yourself. For the largest
+  value of a field, order it desc with limit 1; \"truncated\" is then true whenever more than
+  one entity matched. A walk follows the same fields at every hop, so following a
+  different relation at each hop takes a call per hop; $some only tests such a
+  chain.
+
+Predicates
+  where and keep each take a predicate: an object whose keys are field names,
+  $and, $or, $not or $some, all of which must hold. This finds the questions that
+  are open or have a priority of 3 or more:
+    receptacle query '{\"where\":{\"type\":\"question\",\"$or\":[{\"status\":\"open\"},{\"priority\":{\"$gte\":3}}]}}'
+  A field's condition is a plain value, which means $eq, or an object of
+  operators, which must all hold; a value mixing the two is refused, naming the
+  field. The field operators are $eq, $ne, $in, $exists, $contains, $refers,
+  $gt, $gte, $lt, $lte and $elemMatch. Relations describes $refers, $elemMatch
+  and $some.
+  $gt, $gte, $lt and $lte take a number or a string and match only a field of the
+  same type: numbers by value, strings by their UTF-8 bytes. $contains depends on
+  the field: on a string it is a substring test, on an array an exact member
+  test, and the reply does not say which ran.
+  $and and $or take an array of predicates, and $not takes one. $and of [] is
   true and $or of [] is false. A $not of an empty predicate, as {\"$not\":{}}, is
   refused, because nothing could match it. A $not of a test that every entity
   passes, as {\"$not\":{\"rec_id\":{\"$exists\":true}}}, is accepted and matches
-  nothing. A field condition
-  with no $ key is a literal and means $eq; one with only $ keys is an operator
-  object and its operators are ANDed; a value mixing the two is refused, naming
-  the field. The field operators are $eq, $ne, $in, $exists, $contains, $refers,
-  $gt, $gte, $lt, $lte and $elemMatch. $gt, $gte, $lt and $lte take a number or a
-  string and match only a field of the same type: numbers by value, strings by
-  their UTF-8 bytes. $elemMatch tests an embedded object, as described below.
-  Most contradictions between conditions on one field are refused. Contradictions
-  are looked for in the request alone, before the store is opened, and some
-  conditions match nothing without being an error: bounds that cross with no $eq
-  or $in, as {\"n\":{\"$gt\":8,\"$lt\":2}}, and an $in whose members each satisfy a
-  different condition, as {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}. Only the store
-  can answer a condition on a neighbour, so an $elemMatch that holds a $some is
-  not checked against $eq or $in on the same field. Only conditions on one field
-  are checked together: a contradiction between $and clauses, or inside an $or,
-  is not refused and matches nothing.
+  nothing.
+  A missing field fails every operator except $exists, $ne included: status $ne
+  open leaves out an entity with no status. present null is present: null is an
+  ordinary stored value, so $exists true holds of it and a plain null matches
+  it. A field no entity carries is not an error. It fails every operator as a
+  missing field does, so a misspelled field name answers empty at exit 0.
+  $ is reserved in a condition, so an embedded object whose keys begin with $ has
+  to be compared with an explicit $eq, and a field whose own name begins with $
+  cannot be filtered.
+  Most contradictions between conditions on one field are refused, as
+  {\"status\":{\"$eq\":\"a\",\"$ne\":\"a\"}} is. Contradictions are looked for in the
+  request alone, before the store is opened, and the check has limits:
+    - Some conditions on one field match nothing without being refused: bounds
+      that cross with no $eq or $in, as {\"n\":{\"$gt\":8,\"$lt\":2}}, and an $in
+      whose members each satisfy a different condition, as
+      {\"n\":{\"$in\":[1,9],\"$gt\":2,\"$lt\":8}}.
+    - Conditions in different $and clauses are not compared: two clauses that
+      cannot both hold match nothing.
+    - Inside an $or or a $not a contradiction is not refused. The branch matches
+      nothing, so the $or still matches through its other branches, and the $not
+      matches every entity.
+    - Only the store can answer a condition on a neighbour, so an $elemMatch that
+      holds a $some is not checked against $eq or $in on the same field.
+
+Relations
+  Four operations ask about what an entity is linked to or holds:
+    $refers            does this field refer to one of these ids?
+    $some              does an entity one reference away pass a predicate?
+    $elemMatch         does one embedded object pass these conditions together?
+    follow, backlinks  return the neighbouring entities themselves; see Traversal
+  The first three go in a predicate, in where or keep, and return only the entity
+  tested. This finds what answers q-query:
+    receptacle query '{\"where\":{\"answers\":{\"$refers\":\"q-query\"}}}'
   $refers takes an id or an array of ids, and holds of a field that refers to any
   of them: one reference, an array of them, or one nested deeper, stored target or
-  not. Under $not it also holds of an entity without the field. A missing field fails every
-  operator except $exists, whose boolean decides — present null is present, and
-  null is an ordinary stored value rather than an absence. A field no entity
-  carries is not an error: it fails every operator exactly as a missing field on
-  one entity does, so a caller still sending the old spelling \"id\" gets an empty
-  result at exit 0 wherever no entity carries id as data. $ is reserved at this
-  level, so an embedded object whose keys are operator-shaped has to be compared
-  with an explicit $eq, and a field whose own name begins with $ cannot be
-  filtered at all. That limit is documented rather than silently
-  reinterpreted.
+  not. Under $not it also holds of an entity without the field.
   $some asks about an entity's neighbours, the stored entities one reference
   away. It takes an object with exactly one of follow and backlinks, each \"*\" or
   an array naming at least one field, and an optional where, a predicate the
@@ -624,27 +644,13 @@ Querying
   Nest another $elemMatch to test an object inside the object. A reference is not
   an embedded object: test what it refers to with $some or $refers. Under $not,
   $elemMatch also holds of an entity with no such object, or without the field.
-  Some questions have no query. A predicate cannot compare two fields of one
-  entity, match a regular expression or ignore case, though search does. No query
-  can sort by a value inside an embedded object, or return that object alone.
-  No query can apply a range operator to the plain numbers or strings in an array.
-  $gt and the others do not match an array, and $elemMatch skips plain values. A
-  reply holds entities and not counts or sums.
-  For any of these, select the fields and finish the work yourself. For the largest
-  value of a field, order it desc with limit 1; \"truncated\" is then true whenever more than
-  one entity matched. A walk follows the same fields at every hop, so following a
-  different relation at each hop takes a call per hop; $some only tests such a
-  chain. $contains depends on the field: on a string it is a substring test, on
-  an array an exact member test, and the reply does not say which ran.
 
 Traversal
   follow is the outgoing direction: the references an entity stores. backlinks
   is the incoming one: the entities that store a reference to it. Both take
   top-level field names, and \"*\" alone means every top-level field; an array
-  element \"*\" is refused, because named-field order and lexical order would
-  otherwise need a precedence rule nobody wrote. Labels are top-level field names
-  only: a reference embedded deeper is reached by naming the top-level field that
-  holds it, and there is no nested path syntax.
+  element \"*\" is refused. A reference embedded deeper is reached by naming the
+  top-level field that holds it: there is no nested path syntax.
   Without an explicit root or a JSON where condition, every entity starts as a
   root, so a walk reaches nothing new and keep alone narrows the result.
   With no order and no search, a walk answers in discovery order: the roots, then
@@ -660,12 +666,10 @@ Traversal
   the check runs before an expansion, so a walk that empties its queue exactly at
   the budget is complete. Only a permitted expansion the walk declined sets
   traversal_budget, and a depth boundary is never a truncation.
-  budget does not bound everything, and the difference matters. It does not bound
-  the store scan each incoming expansion performs to find its backlinks, and it
-  does not bound the root scan: an absent from, or a where over every root, reads
-  the whole store once before the walk starts, whatever budget says. A search
-  reads the whole store too: budget bounds only the walk. Those are
-  whole-store costs, and no number in this specification makes them bounded.
+  budget bounds only the walk. It does not bound the store scan each incoming
+  expansion performs to find its backlinks, or the root scan: an absent from, or
+  a where over every root, reads the whole store once before the walk starts. A
+  search reads the whole store too. No key bounds those costs.
   query and get answer {\"objects\": [...], \"missing\": [], \"dangling\": [],
   \"truncated\": false, \"truncation_reasons\": []}. get takes the ids you name, in
   your order, with no limit: it never traverses and never truncates.
@@ -684,14 +688,12 @@ Traversal
   keep narrows the result and never the walk's account, so an answer keep emptied
   can still carry traversal_budget: the walk stopped early, and what it did not
   reach was never tested.
-  edges never needed a traversal. It is derived from the returned objects after
-  the limit, out of their whole stored values, so a where that asks the graph a
-  question gets its answer with edges: true — no walk, no budget, no truncation
-  of its own. The debts it inherits are the limit's: it is cut by limit exactly
-  as objects is, and a reference to an id the result does not carry is not an
-  edge. That is the whole external-rendering story — the oriented, deduped edge
-  set travels in the reply, so any tool that draws arrows draws the graph receptacle
-  would.
+  edges needs no walk. It is derived from the returned objects after the limit,
+  out of their whole stored values, whatever select returns: a request for
+  rec_id alone still gets every edge among its results. So a where with edges:
+  true returns the graph among its matches with no walk, no budget and no
+  truncation of its own. limit cuts edges exactly as it cuts objects, and a
+  reference to an id the result does not carry is not an edge.
   \"dangling\" reports any requested-field reference to an entity that is not
   stored — deduped by source, field and target, in the order the walk met them,
   and not cut to the returned sources, because it is a diagnostic of the walk.
@@ -739,9 +741,8 @@ Filtering what a walk reached
   whole store: receptacle q status=open --ids returns every open entity at exit 0.
   A program that builds the call should send the JSON, where \"from\":[] selects
   nothing.
-  A second call over carried ids is the one that can lie, so carrying them takes
-  a completeness guard, and the guard is part of the recipe rather than advice
-  beside it:
+  A second call over carried ids can be wrong without saying so. Check that the
+  first reply was complete before you carry its ids:
     - Read the first response's \"truncated\" and \"truncation_reasons\" before
       extracting any id. Either reason makes the second answer a statement about
       the ids you received, not about the graph.
@@ -752,17 +753,25 @@ Filtering what a walk reached
     - Remember that repetition alone never establishes completeness: a truncated
       first response makes a \"truncated\": false second envelope no evidence at
       all, because the second call cannot see what the first dropped.
-  The guard is client-side, which is a limit of the design rather than a
-  shortcut. receptacle adds no prior-response input to the second call and performs no
-  propagation, because an envelope describes one request. What you do is keep the
-  first envelope and carry its reason into your own answer, human or program.
-  That is also why the specification carries no completeness key: completeness
-  is not a thing the second call can be told.
+  receptacle does not carry the first reply's truncation into the second. Keep
+  the first reply, and give its reason in your own answer.
 
 Searching
   receptacle find takes a query specification that holds a search, and receptacle f
   takes the short form's line. Both answer in JSON with hits, best first unless
-  order is given. What a word matches is said under search: in Querying.
+  order is given.
+  What a word matches: the search string is split at anything that is not a
+  letter or digit, so c-merge is the words c and merge; order and repetition
+  change nothing. Words are looked for in ids and in string values at any depth,
+  but not in field names, numbers, references or an entity's own recorded times.
+  Case is ignored. A word matches words of the same English stem; one of three or
+  more characters also matches words that begin with it. A verb can miss its
+  noun: publish does not find publication, so search for both. A word no entity
+  holds answers empty at exit 0.
+  How matches rank: Best matches come first unless order is given, and limit
+  keeps the best. More matches and rarer words rank higher, a longer text lower,
+  and equal ones in rec_id order. Words are weighed over the whole store, so a
+  filter or a walk never changes which of two entities comes first.
   The reply has four members: \"hits\", \"missing\", \"truncated\" and
   \"truncation_reasons\". A hit holds \"entity\", the object query would return for
   the same select, and \"snippet\": up to 80 characters either side of the first match,
@@ -885,8 +894,7 @@ Rendering
   notice, so no stored text can hide it.
   r takes q's line and prints the same Markdown render prints for the
   specification that line denotes.
-  -f tsv prints a listing instead, as Reading only what you need shows. A Mermaid
-  diagram arrives in 1.0.
+  -f tsv prints a listing instead, as Reading only what you need shows.
 
 Opaque ids
   Ids are opaque, case-sensitive strings and may begin with a hyphen. An empty one
@@ -1233,7 +1241,7 @@ mod tests {
             ),
             (
                 "short form",
-                "There is no : infix operator, because session:1 would silently mean \"field session contains 1\" rather than the id it looks like.",
+                "A colon is not an operator: session:1 is read as a root id.",
             ),
             (
                 "short form",
@@ -1245,7 +1253,7 @@ mod tests {
             ),
             (
                 "short form",
-                "a field name no entity carries answers empty at exit 0 rather than an error",
+                "A field name no entity carries answers empty at exit 0 rather than an error",
             ),
             (
                 "short form",
@@ -1272,11 +1280,11 @@ mod tests {
                 "Stop if the earlier reply returned no ids. A q line without a root searches the whole store",
             ),
             (
-                "querying",
+                "predicates",
                 "A $not of an empty predicate, as {\"$not\":{}}, is refused",
             ),
             (
-                "querying",
+                "predicates",
                 "A $not of a test that every entity passes, as {\"$not\":{\"rec_id\":{\"$exists\":true}}}, is accepted and matches nothing.",
             ),
             ("exit codes", "A write may have been stored even so"),
@@ -1301,12 +1309,53 @@ mod tests {
     }
 
     /// DEC-027 obliges the guide to say where its contradiction check stops.
+    /// `tests/predicates.rs` holds the behaviour each sentence describes.
     #[test]
-    fn the_guide_scopes_the_contradiction_check() {
-        assert!(guide().contains(
-            "a contradiction between $and clauses, or inside an $or, is not refused and matches \
-             nothing"
-        ));
+    fn predicates_scopes_the_contradiction_check() {
+        let section = flattened_section("\nPredicates\n", "\nRelations\n");
+
+        for claim in [
+            "Contradictions are looked for in the request alone, before the store is opened",
+            "bounds that cross with no $eq or $in",
+            "an $in whose members each satisfy a different condition",
+            "Conditions in different $and clauses are not compared",
+            "the $or still matches through its other branches",
+            "an $elemMatch that holds a $some is not checked against $eq or $in",
+        ] {
+            assert!(section.contains(claim), "Predicates omits: {claim}");
+        }
+    }
+
+    /// IMP-036: a reader of one of these sections may not have read Querying, so
+    /// each opens with a whole command.
+    #[test]
+    fn predicates_and_relations_each_print_a_whole_command() {
+        for name in ["predicates", "relations"] {
+            let text = section(name).expect("a section");
+            let opening: Vec<&str> = text.lines().take(10).collect();
+
+            assert!(
+                opening
+                    .iter()
+                    .any(|line| line.starts_with("    receptacle query '{")),
+                "{name} opens with a command: {opening:?}"
+            );
+        }
+    }
+
+    /// IMP-036: the four operations a caller confuses, told apart by their question.
+    #[test]
+    fn relations_tells_its_four_operations_apart() {
+        let section = flattened_section("\nRelations\n", "\nTraversal\n");
+
+        for claim in [
+            "$refers does this field refer to one of these ids?",
+            "$some does an entity one reference away pass a predicate?",
+            "$elemMatch does one embedded object pass these conditions together?",
+            "follow, backlinks return the neighbouring entities themselves",
+        ] {
+            assert!(section.contains(claim), "Relations omits: {claim}");
+        }
     }
 
     /// DEC-059: a relation name no entity uses is taught here because it is not refused.
@@ -1326,7 +1375,7 @@ mod tests {
     /// IMP-012: the limits a caller would otherwise meet as an empty answer.
     #[test]
     fn querying_says_what_no_query_can_ask() {
-        let section = flattened_section("\nQuerying\n", "\nTraversal\n");
+        let section = flattened_section("\nQuerying\n", "\nPredicates\n");
 
         for limit in [
             "compare two fields of one entity",
@@ -1336,10 +1385,15 @@ mod tests {
             "A reply holds entities and not counts or sums",
             "order it desc with limit 1",
             "A walk follows the same fields at every hop",
-            "on a string it is a substring test, on an array an exact member test",
+            "ignore case, though search does",
         ] {
             assert!(section.contains(limit), "Querying omits: {limit}");
         }
+        assert!(
+            flattened_section("\nPredicates\n", "\nRelations\n")
+                .contains("on a string it is a substring test, on an array an exact member test"),
+            "Predicates says what $contains tests"
+        );
 
         for impossible in ["regular expressions", "nested paths"] {
             assert!(
@@ -1351,8 +1405,8 @@ mod tests {
 
     /// IMP-031: which field to name at each scope, and what answers empty at exit 0.
     #[test]
-    fn querying_says_what_elem_match_tests_and_which_fields_to_name() {
-        let section = flattened_section("\nQuerying\n", "\nTraversal\n");
+    fn relations_says_what_elem_match_tests_and_which_fields_to_name() {
+        let section = flattened_section("\nRelations\n", "\nTraversal\n");
 
         for claim in [
             "Every condition must hold on that same object",
@@ -1361,11 +1415,9 @@ mod tests {
             "the where of that $some is about the stored neighbour",
             "backlinks is refused directly inside $elemMatch",
             "A reference is not an embedded object",
-            "Contradictions are looked for in the request alone, before the store is opened",
-            "an $elemMatch that holds a $some is not checked against $eq or $in",
             "receptacle census does not list an embedded object's fields, so read one entity to see them",
         ] {
-            assert!(section.contains(claim), "Querying omits: {claim}");
+            assert!(section.contains(claim), "Relations omits: {claim}");
         }
     }
 
@@ -1443,6 +1495,8 @@ mod tests {
             ("rendering", "Rendering"),
             ("filtering what", "Filtering what a walk reached"),
             ("short", "Short form"),
+            ("predicates", "Predicates"),
+            ("relations", "Relations"),
         ] {
             assert_eq!(heading(section(name).expect(name)), expected, "{name}");
         }
@@ -1498,6 +1552,21 @@ mod tests {
         for claim in [
             "When depth stops the walk, frontier is the deepest entities it reached, and objects normally carries them too.",
             "limit, keep and search cut objects and never frontier, so frontier may then name identities that objects does not carry.",
+        ] {
+            assert!(section.contains(claim), "Traversal omits: {claim}");
+        }
+    }
+
+    /// IMP-036: a caller that selects ids alone still gets the graph.
+    /// `tests/traversal.rs` holds the behaviour.
+    #[test]
+    fn traversal_says_edges_come_from_whole_entities_whatever_select_returns() {
+        let section = flattened_section("\nTraversal\n", "\nFiltering what a walk reached\n");
+
+        for claim in [
+            "out of their whole stored values, whatever select returns",
+            "limit cuts edges exactly as it cuts objects",
+            "a reference to an id the result does not carry is not an edge",
         ] {
             assert!(section.contains(claim), "Traversal omits: {claim}");
         }
@@ -1569,20 +1638,24 @@ mod tests {
 
     /// What `search` matches and how it ranks, which every verb that takes it shares.
     #[test]
-    fn the_search_key_says_what_matches_and_what_comes_first() {
-        let section = flattened_section("\nQuerying\n", "\nTraversal\n");
+    fn searching_says_what_matches_and_what_comes_first() {
+        let section = flattened_section("\nSearching\n", "\nFinding what changed\n");
 
         for claim in [
-            "The string is split at anything that is not a letter or digit",
+            "the search string is split at anything that is not a letter or digit",
             "Words are looked for in ids and in string values at any depth",
             "publish does not find publication",
             "Best matches come first unless order is given",
             "equal ones in rec_id order",
             "a filter or a walk never changes which of two entities comes first",
-            "ignore case, though search does",
         ] {
-            assert!(section.contains(claim), "the search key omits: {claim}");
+            assert!(section.contains(claim), "Searching omits: {claim}");
         }
+        assert!(
+            flattened_section("\nQuerying\n", "\nPredicates\n")
+                .contains("Searching says what a word matches and how matches rank"),
+            "the search key points at the section that holds its rules"
+        );
     }
 
     /// EX-6 of SL-015 PHASE-04: what a caller of `find` or `f` would otherwise
@@ -1691,13 +1764,13 @@ mod tests {
     #[test]
     fn the_guide_teaches_exactly_the_twelve_keys() {
         // The key block is the guide's own list: from `Querying` up to the
-        // section that explains traversal, every two-space-indented `name:` line
+        // section that explains predicates, every two-space-indented `name:` line
         // is one specification key.
         let taught: Vec<&str> = GUIDE
             .lines()
             .skip_while(|line| *line != "Querying")
             .skip(1)
-            .take_while(|line| *line != "Traversal")
+            .take_while(|line| *line != "Predicates")
             .filter_map(|line| line.strip_prefix("  "))
             .filter_map(|line| line.split_once(':'))
             .map(|(name, _)| name)

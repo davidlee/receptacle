@@ -95,6 +95,8 @@ equal; an object of operators tests the field:
   $eq $ne $in $exists $contains $refers $gt $gte $lt $lte $elemMatch
 In place of a field: $and, $or, $not, and $some for a condition on a neighbour.
 A missing field fails every operator but $exists, $ne included.
+For the operators, run receptacle learn predicates; for $refers, $some and
+$elemMatch, receptacle learn relations.
 
 Examples:
   receptacle query '{{"where":{{"type":"question","status":"open"}},"select":["title"]}}'

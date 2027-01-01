@@ -432,6 +432,38 @@ fn a_not_that_some_entity_could_satisfy_is_accepted() {
     }
 }
 
+/// Where the contradiction check stops (DEC-027), as the guide's Predicates section
+/// says it: a field's contradiction is refused on its own, and is an ordinary false
+/// inside `$or` and `$not`; `$and` clauses are not compared with each other.
+#[test]
+fn a_contradiction_inside_or_and_not_and_across_and_clauses_is_not_refused() {
+    let entities = [
+        json!({"rec_id": "a", "y": 2}),
+        json!({"rec_id": "b", "y": 3}),
+    ];
+    let contradiction = json!({"y": {"$eq": 2, "$ne": 2}});
+
+    let scratch = stored(json!(entities));
+    let refused = receptacle(
+        &scratch,
+        &["query", &json!({"where": contradiction}).to_string()],
+    );
+    assert_eq!(refused.code, 2, "{}", refused.stdout);
+
+    for (predicate, expected) in [
+        (json!({"$or": [contradiction.clone()]}), vec![]),
+        (json!({"$or": [contradiction.clone(), {"y": 3}]}), vec!["b"]),
+        (json!({"$not": contradiction.clone()}), vec!["a", "b"]),
+        (json!({"$and": [{"y": 2}, {"y": 3}]}), vec![]),
+    ] {
+        assert_eq!(
+            selected_ids(&entities, json!({"where": predicate})),
+            expected,
+            "{predicate}"
+        );
+    }
+}
+
 #[test]
 fn a_misplaced_operator_is_refused_naming_its_position_and_never_a_field() {
     // DEC-030 / design §4: a `$` key that names a defined operator is not

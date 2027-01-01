@@ -64,3 +64,53 @@ Report the word count of `learn all` before and after.
 ## Sequencing
 
 After IMP-033 (selectors) and ISS-012 (the corrected examples).
+
+## Outcome (2027-01-01)
+
+Built without a slice, on a plan David approved with three amendments from a
+Codex review (all accepted).
+
+**Split.** "Querying" is now three sections, each in `TOPICS`:
+
+| Section | Words | Holds |
+|---|---|---|
+| Querying (`learn query`) | 594 | the twelve keys, validation, `where` versus `keep`, what no query can ask |
+| Predicates | 449 | grammar, operators, missing fields and null, the `$` reservation, contradictions |
+| Relations | 499 | `$refers`, `$some`, `$elemMatch`, and how they differ from a walk |
+
+Predicates and Relations each open with a whole command that runs on the
+tutorial's graph, so a reader who has not read Querying can use them. Relations
+opens with a four-line table: `$refers`, `$some`, `$elemMatch`, and
+`follow` / `backlinks`. `query --help` names both new sections.
+
+What a search word matches, and how matches rank, moved from the `search` key
+to Searching. The key keeps its interaction with order, limit and a walk, and
+points there.
+
+**A statement corrected.** The guide said a contradiction "inside an $or is not
+refused and matches nothing". Only the contradictory branch matches nothing; the
+`$or` still matches through its other branches, and a `$not` of a contradiction
+matches every entity. Predicates now says so, and
+`tests/predicates.rs` (`a_contradiction_inside_or_and_not_and_across_and_clauses_is_not_refused`)
+holds the behaviour, which had no test. DEC-027's other limits are kept.
+
+**Cuts.** Every passage in Part 2's lists is cut or restated. Also cut: "a
+precedence rule nobody wrote", "documented rather than silently
+reinterpreted", "the difference matters", "the machine verbs". Kept as facts:
+`session:1` is read as a root id; edges are cut by `limit` and need both ends
+returned. Added on the Codex review: edges are derived from whole stored
+entities whatever `select` returns.
+
+The `id` history in References is replaced by the current contract. ADR-001
+records the history.
+
+**Pins.** No pin was removed without a replacement. Two were reworded with
+their sentence (the `:` operator, the contradiction scope); the search pins
+moved to Searching and the `$elemMatch` pins to Relations.
+
+**Word count of `learn all`:** 7,122 before, 6,954 after. No target was set:
+the two new sections gained openings and the table. Short form went from 864
+to 741, Traversal 764 to 696, Filtering 537 to 478, References 173 to 138.
+
+Not touched: "Labels and rendering", whose advice overlaps the conventions
+(IMP-038 is the place to decide it).
