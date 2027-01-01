@@ -80,3 +80,95 @@ predicate can test `confidence` for the reference beside it.
 The question to settle is which object counts as the one around a reference, when objects
 nest. This changes no stored bytes, so STD-002 (recovery against a changed format) does not
 apply. It gives an edge no identity of its own.
+
+## Update, 2027-01-01: the shapes judged by querying, and a proposal
+
+David's direction: storage is only part of the question, and the shape has to be chosen
+with querying in mind. Checked on 0.6.2 in a scratch store. David agreed the proposal
+below on 2027-01-01. Nothing here is scheduled.
+
+### A fifth shape: the edge as an entity
+
+The list above omits the shape that needs no new query surface. The relation is stored as
+its own entity:
+
+```json
+{"rec_id":"cite-1","type":"citation","of":{"rec_id":"claim-3"},"source":{"rec_id":"paper-1"},"confidence":0.8}
+```
+
+These work today:
+
+- Filter on an attribute. The claims with a citation of confidence 0.5 or more to a
+  discredited paper:
+  `{"where":{"$some":{"backlinks":["of"],"where":{"confidence":{"$gte":0.5},"$some":{"follow":["source"],"where":{"status":"discredited"}}}}}}`
+- Walk across it: `{"from":["claim-3"],"backlinks":["of"],"follow":["source"],"depth":2}`
+  reaches the paper and returns `cite-1` with its `confidence`.
+- Order, select, census, amend, append and delete all apply, because the edge is an entity.
+
+### What each shape can answer
+
+| need | 4 embedded, today | 4 with an edge condition | 5 as an entity, today |
+| --- | --- | --- | --- |
+| walk owner to target | yes, under the top-level field | yes | yes, in two hops |
+| filter by an edge attribute | no | yes | yes |
+| walk only the edges that pass a condition | no | needs a second new key | partly: `keep` filters the answer and not the path |
+| return the attributes | yes, inside the owner | yes | yes |
+| order by an attribute | no | no | yes |
+| census lists the attribute names | no | needs work | yes |
+| amend one edge | declare the whole list again | the same | patch one entity |
+| add one edge | `append --refs` cannot | the same | declare one entity |
+| the edge is deleted with its owner | yes | yes | no: the citation is left behind |
+| the author's order is kept | yes | yes | no: backlinks answer in id order |
+
+For shape 4 today, `follow: ["source"]` answers nothing at exit 0, because a label is a
+top-level field name. `{"evidence":{"$contains":{"confidence":0.8}}}` matches nothing,
+because `$contains` on an array tests whole members.
+
+### Proposal
+
+1. **Shape 5 is the standing answer** when an edge needs identity, amendment, ordering or
+   a filter. It costs no code. The conventions guidance should say so.
+2. **Shape 4 gets an edge condition only when RFC-002's trigger is met** (a store holds
+   such data and needs to filter on it). The design for that day is below.
+3. **Shapes 1 and 2 are dropped.** Shape 1 answers the same queries as shape 4 and costs
+   a format change. Shape 2 is shape 5 with a second lifecycle to build.
+
+### The innermost rule
+
+This settles the question the 2026-12-31 update left open.
+
+Start at the reference and step outward. The first plain object met is the edge object,
+unless that object is the entity itself. An array is stepped through and does not count.
+
+| case | example | edge object |
+| --- | --- | --- |
+| one object around the reference | `"evidence":[{"source":{"rec_id":"p1"},"confidence":0.8}]` | the object holding `source` and `confidence` |
+| none: the reference is directly in a top-level field | `"answers":{"rec_id":"q1"}` | none; every edge condition fails |
+| two objects around the reference | `"evidence":[{"confidence":0.9,"support":{"source":{"rec_id":"p2"},"page":3}}]` | `support`; `page` can be tested and `confidence` cannot |
+| several references in one object | `"evidence":[{"sources":[{"rec_id":"p1"},{"rec_id":"p2"}],"confidence":0.8}]` | the same object for both edges |
+
+The predicate language names a field by a flat key and has no path syntax, so the innermost
+object is the only choice that is one rule and needs no paths. The outermost object would
+leave the data nearest the reference untestable. Merging every enclosing object would need
+a precedence rule for a key that two levels share.
+
+The cost falls on the author: an attribute must sit in the same object as its reference.
+That is a convention on how a store is written, so it belongs in the conventions guidance
+as well as in the query's definition.
+
+### The edge condition
+
+`$some` gains an optional condition on the edge object, beside `where`. The key name `edge`
+is a proposal:
+
+```json
+{"$some":{"follow":["evidence"],"edge":{"confidence":{"$gte":0.5}},"where":{"status":"discredited"}}}
+```
+
+- The evaluator in `src/predicate.rs` tests any JSON object, so the edge object can be
+  passed to it unchanged. The work is in `scan_refs` (`src/entity.rs`), which yields only
+  a label and a target today.
+- `$refers` inside `edge` tells the member that holds the reference from a sibling
+  reference in the same object. The inner key therefore needs no path syntax.
+- Still unanswered after this: ordering by an attribute, amending one edge, and appending
+  one edge. Filtering a walk by its edges needs its own key, applied at every hop.
