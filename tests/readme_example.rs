@@ -366,56 +366,67 @@ fn the_guides_workflows_run_and_leave_no_reference_missing() {
     }
 }
 
-/// The commands a subcommand's `--help` prints under `Examples:`.
+/// The commands a subcommand's `--help` prints under `Examples:`, if it has any.
 fn help_examples(scratch: &Scratch, command: &str) -> Vec<Step> {
     let help = receptacle(scratch, &[command, "--help"]);
     assert_eq!(help.code, 0, "{command}: {}", help.stderr);
 
-    let (_, examples) = help
-        .stdout
-        .split_once("\nExamples:\n")
-        .unwrap_or_else(|| panic!("{command} --help prints examples: {}", help.stdout));
-
+    let examples = help.stdout.split_once("\nExamples:\n");
     examples
+        .map_or("", |(_, examples)| examples)
         .lines()
         .take_while(|line| !line.is_empty())
         .map(|line| step(line.trim()))
         .collect()
 }
 
+/// Every command the top-level help lists.
+fn commands(scratch: &Scratch) -> Vec<String> {
+    let help = receptacle(scratch, &["--help"]).stdout;
+    let (_, listed) = help.split_once("\nCommands:\n").expect("the commands");
+
+    listed
+        .lines()
+        .take_while(|line| !line.is_empty())
+        .filter_map(|line| line.split_whitespace().next())
+        .map(str::to_owned)
+        .collect()
+}
+
 /// IMP-034: every example in help runs as printed, in the store `declare`'s examples
-/// make. A read that answers nothing is a broken example that exits 0.
+/// make. A read that answers nothing is a broken example that exits 0, and so is a
+/// walk that does not leave its root.
 #[test]
 fn every_help_example_runs_and_finds_something() {
-    for command in [
-        "declare",
-        "mint",
-        "append",
-        "replace",
-        "get",
-        "delete",
-        "query",
-        "q",
-        "find",
-        "f",
-        "render",
-        "r",
-        "conventions",
-    ] {
+    let mut without_examples = Vec::new();
+
+    for command in commands(&Scratch::new()) {
         let scratch = Scratch::new();
-        let mut steps = help_examples(&scratch, "declare");
-        if command != "declare" {
-            steps.extend(help_examples(&scratch, command));
+        let own = help_examples(&scratch, &command);
+        if own.is_empty() {
+            without_examples.push(command);
+            continue;
         }
-        assert!(
-            steps.iter().any(|step| step.args[0] == command),
-            "{command} --help shows {command}"
-        );
+        let mut steps = Vec::new();
+        if command != "declare" {
+            steps = help_examples(&scratch, "declare");
+        }
+        steps.extend(own);
 
         for step in steps {
             let ran = receptacle(&scratch, &step.args);
             assert_eq!(ran.code, 0, "`{}`: {}", step.command, ran.stderr);
             assert!(!ran.stdout.trim().is_empty(), "`{}`", step.command);
+
+            // The answer, which every walk and `$some` in the examples reaches.
+            if step.command.contains("backlinks") || step.command.contains("follow") {
+                assert!(
+                    ran.stdout.contains("a-100"),
+                    "`{}` reaches a-100: {}",
+                    step.command,
+                    ran.stdout
+                );
+            }
 
             let Ok(reply) = serde_json::from_str::<Value>(&ran.stdout) else {
                 continue;
@@ -433,6 +444,9 @@ fn every_help_example_runs_and_finds_something() {
             }
         }
     }
+
+    // `census` takes no arguments, and the other two explain themselves.
+    assert_eq!(without_examples, ["census", "learn", "help"]);
 }
 
 #[test]

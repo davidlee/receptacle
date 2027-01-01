@@ -93,7 +93,7 @@ pub struct Flags {
     /// Only what was updated at or after a UTC `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SSZ`.
     #[arg(long)]
     pub since: Option<String>,
-    /// One root id, as `--from=ID`, given once: for `f`, or an id that a bare token cannot spell.
+    /// One root id, given once: for `f`, or an id that a bare token cannot spell; `--from=ID` if it begins with `-`.
     #[arg(long)]
     pub from: Option<String>,
     /// The words to search for, best matches first.

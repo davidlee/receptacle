@@ -95,7 +95,7 @@ const TOPICS: &[Topic] = &[
     Topic {
         heading: "Short form",
         summary: "Tokens and flags for q, r and f",
-        names: &["q"],
+        names: &["q", "r"],
     },
     Topic {
         heading: "Querying",
@@ -140,7 +140,7 @@ const TOPICS: &[Topic] = &[
     Topic {
         heading: "Rendering",
         summary: "Markdown output",
-        names: &["render", "r"],
+        names: &["render"],
     },
     Topic {
         heading: "Opaque ids",
@@ -1377,7 +1377,7 @@ mod tests {
             ("f", "Searching"),
             ("search", "Searching"),
             ("render", "Rendering"),
-            ("r", "Rendering"),
+            ("r", "Short form"),
             ("conventions", "Conventions"),
             ("learn", "Commands"),
             ("QUERY", "Querying"),

@@ -1559,10 +1559,14 @@ mod tests {
         for command in cli.get_subcommands() {
             let listed = format!("\n  receptacle {}", command.get_name());
             assert!(commands.contains(&listed), "{listed}");
+
+            let name = command.get_name();
+            let section = learn::section(name).unwrap_or_else(|_| panic!("learn {name}"));
             assert!(
-                learn::section(command.get_name()).is_ok(),
-                "learn {} selects no section",
-                command.get_name()
+                section
+                    .split(|c: char| !c.is_ascii_alphabetic())
+                    .any(|word| word == name),
+                "the section learn {name} selects does not mention it"
             );
         }
 

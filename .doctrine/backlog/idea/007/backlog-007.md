@@ -72,3 +72,9 @@ provide.
   equality and it works today.
 - No store-format implication: nothing lands inside `.receptacle/`, so STD-001/STD-002
   are untouched.
+
+## Note from the IMP-034 review (2027-01-01)
+
+`query --help` lists the operators by hand (`query` in `src/help.rs`), and no test
+compares that list with `src/predicate.rs`. A new operator has to be added there
+too.

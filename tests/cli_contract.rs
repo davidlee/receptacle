@@ -572,7 +572,7 @@ fn learn_refuses_an_unknown_section_and_lists_the_sections() {
     assert!(ran.stdout.is_empty(), "{}", ran.stdout);
     assert!(
         ran.stderr.starts_with(
-            "receptacle: unknown guide section nope; the sections are: Commands; Exit codes; "
+            "receptacle: unknown guide section nope; name a command, or one of these sections: Commands; Exit codes; "
         ),
         "{}",
         ran.stderr

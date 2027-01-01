@@ -85,7 +85,7 @@ pub fn query() -> String {
   keep       a predicate that filters the result, after any walk
   search     words; an entity matches if it holds any of them
   select     an array of fields to return; default all but rec_created, rec_updated
-  order      [{{"field":NAME,"direction":"asc"}}], or "desc"
+  order      [{{"field":NAME,"direction":"asc"|"desc"}}]; direction is optional, default asc
   limit      the most entities to return, default {DEFAULT_LIMIT}
   budget     the most entities a walk may expand, default {DEFAULT_BUDGET}
   edges      true returns the references among the results, without a walk

@@ -23,3 +23,8 @@ table in `src/learn.rs` holds each section's heading, index line and command nam
 supplies the lookup, the index in bare `learn` and `learn --help`, and the refusal's list.
 A test walks the commands, so a new one without a section fails. Choices in the approved plan:
 `r` selects Rendering, `get` Reading only what you need, `delete` Opaque ids, `learn` Commands.
+
+
+Later on 2027-01-01, after a review by another agent, David agreed ("yes") that `r` selects
+Short form: Rendering does not teach `r`'s tokens or flags. The refusal now says that a
+command's name works too.

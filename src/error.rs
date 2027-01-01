@@ -682,7 +682,7 @@ impl fmt::Display for Reject {
             ),
             Reject::UnknownGuideSection { found, sections } => write!(
                 formatter,
-                "unknown guide section {found}; the sections are: {}",
+                "unknown guide section {found}; name a command, or one of these sections: {}",
                 sections.join("; ")
             ),
             Reject::UnnamedConvention => write!(

@@ -45,3 +45,11 @@ prose). This item documents the envelope as it is; it does not change it.
 
 After IMP-035, so the recipe and replies use the one example graph. After
 IMP-036 if the sections these land in are being split.
+
+## Note from the IMP-033 and IMP-034 review (2027-01-01)
+
+`receptacle learn delete` prints "Opaque ids", which has one sentence about delete and not
+its reply. `delete --help` shows the reply and ends by naming that section, so
+the pointer leads to less than the help says. Adding delete's reply to the guide
+fixes it; if delete gets a section of its own, move its name in `TOPICS`
+(`src/learn.rs`).
