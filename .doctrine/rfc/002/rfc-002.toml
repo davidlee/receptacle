@@ -6,7 +6,7 @@ slug = "graph-query-direction"
 title = "Querying the graph: what to build, in what order, and what would justify it"
 status = "open"
 created = "2026-12-31"
-updated = "2026-12-31"
+updated = "2027-01-01"
 tags = []
 
 [relationships]
@@ -53,4 +53,8 @@ target = "DEC-059"
 [[relation]]
 label = "related"
 target = "DEC-060"
+
+[[relation]]
+label = "related"
+target = "IMP-030"
 
