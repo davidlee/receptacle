@@ -40,3 +40,33 @@ subcommand. Nothing printed says so.
 - IMP-038: the guide says how to write a local set.
 
 Size: one agent session or less. No slice.
+
+## Outcome (2027-01-01)
+
+Built without a slice, in one session. The listing now reads:
+
+```
+NAME     LAYER   SUMMARY                          FILE
+hygiene  binary  general structure and relations  built in
+
+Print a set:       receptacle conventions NAME
+How to add a set:  receptacle learn conventions
+```
+
+- **Labels.** A header, and columns aligned to the widest field. Row order, field
+  order, and the `shadowed`, `did not load: …` and `-` texts are unchanged.
+- **File.** A binary row prints `built in`. Project and user rows still print
+  their path.
+- **Next step.** Two commands follow the rows, on stdout, so that a reader who
+  sees only the listing sees them.
+
+**Parsers of the listing.** A search of this repository and `~/dev` found none
+outside `tests/conventions.rs`. Scripts elsewhere were not checked; one that
+reads the first line as a row would now read the header.
+
+**Known cost.** A long `did not load` reason widens the SUMMARY column for every
+row.
+
+**Tests.** `tests/conventions.rs` reads rows through one helper, `rows`, so only
+one integration test pins the exact layout. `docs/cli.md` describes the columns.
+`just check` passes.

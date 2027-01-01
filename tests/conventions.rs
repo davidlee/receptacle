@@ -204,7 +204,7 @@ fn seed(scratch: &Scratch) -> String {
 // ── VT-1: listing, prose, refusals, the seed, and no store ───────────────────
 
 #[test]
-fn the_bare_command_lists_exactly_one_set_on_one_line() {
+fn the_bare_command_lists_the_shipped_set_and_the_next_commands() {
     let scratch = Scratch::new();
 
     let listed = receptacle(&scratch, &["conventions"]);
@@ -216,37 +216,27 @@ fn the_bare_command_lists_exactly_one_set_on_one_line() {
         "the shell writes one newline: {:?}",
         listed.stdout
     );
-    assert_eq!(
-        listed.stdout.lines().count(),
-        1,
-        "one set is one line: {:?}",
-        listed.stdout
-    );
-    assert!(
-        listed.stdout.starts_with("hygiene"),
-        "the line names the set: {:?}",
-        listed.stdout
-    );
-    assert!(
-        listed.stdout.trim_end().len() > "hygiene".len(),
-        "the line says what the set is about: {:?}",
-        listed.stdout
-    );
     assert!(
         !listed.stdout.contains("epistemic-records"),
         "the deferred set is not listed as shipped: {:?}",
         listed.stdout
     );
-    // The whole row, name, layer, the summary the shipped file's own frontmatter
-    // declares, and the leaf path the bytes are embedded under, two spaces
-    // apart: a listing that printed the frontmatter, invented a summary, dropped
-    // the layer or spaced the columns differently reddens here. It is asserted
-    // last on purpose — an exact row above the four weaker rows would make each
-    // of them unfalsifiable.
+    // The whole text: labelled columns, the summary the shipped file's own
+    // frontmatter declares, `built in` where there is no file to open, and the
+    // two commands a reader needs next (IMP-039).
+    let summary = summary();
+    let width = summary.chars().count();
     assert_eq!(
         listed.stdout,
-        format!("hygiene  binary  {}  conventions/hygiene.md\n", summary()),
-        "the row is the set's name, its layer, its declared summary and its own path"
+        format!(
+            "NAME     LAYER   {:<width$}  FILE\n\
+             hygiene  binary  {summary}  built in\n\
+             \n\
+             Print a set:       receptacle conventions NAME\n\
+             How to add a set:  receptacle learn conventions\n",
+            "SUMMARY"
+        ),
+        "the listing labels its columns and names the next commands"
     );
 }
 
@@ -986,11 +976,7 @@ fn the_project_set_beats_the_user_set_beats_the_binary() {
     let listed = scratch.receptacle_in(&inside, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
 
-    let rows: Vec<Vec<&str>> = listed
-        .stdout
-        .lines()
-        .map(|row| row.split("  ").collect())
-        .collect();
+    let rows = rows(&listed);
     assert_eq!(
         rows.len(),
         3,
@@ -998,11 +984,7 @@ fn the_project_set_beats_the_user_set_beats_the_binary() {
         listed.stdout
     );
     for row in &rows {
-        assert_eq!(
-            row.len(),
-            4,
-            "a row is four fields, two spaces apart: {row:?}"
-        );
+        assert_eq!(row.len(), 4, "a row is four fields: {row:?}");
     }
     assert_eq!(
         rows.iter().map(|row| (row[0], row[1])).collect::<Vec<_>>(),
@@ -1042,8 +1024,8 @@ fn the_project_set_beats_the_user_set_beats_the_binary() {
         listed.stdout
     );
     assert_eq!(
-        rows[2][3], "conventions/hygiene.md",
-        "the shipped row names the path its bytes are embedded under: {}",
+        rows[2][3], "built in",
+        "the shipped row names no file, because there is none to open: {}",
         listed.stdout
     );
 }
@@ -1091,12 +1073,16 @@ fn a_set_that_exists_only_in_the_config_home_resolves() {
     // The third field is `-` because the fixture declares no summary: a set that
     // declares none is still in force and still has a row.
     assert_eq!(
-        listed.stdout,
-        format!(
-            "mine  user  -  {}\nhygiene  binary  {}  conventions/hygiene.md\n",
-            mine.display(),
-            summary()
-        ),
+        rows(&listed),
+        [
+            [
+                "mine",
+                "user",
+                "-",
+                mine.to_str().expect("a UTF-8 fixture path")
+            ],
+            ["hygiene", "binary", &summary(), "built in"],
+        ],
         "the config home's file is a `user` row, ahead of the shipped one"
     );
 }
@@ -1150,14 +1136,13 @@ fn the_guides_example_set_loads_from_the_path_the_guide_names() {
     let listed = scratch.receptacle_in(&work, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(
-        listed.stdout.lines().next(),
-        Some(
-            format!(
-                "team  project  how this team models work  {}",
-                path.display()
-            )
-            .as_str()
-        ),
+        rows(&listed)[0],
+        [
+            "team",
+            "project",
+            "how this team models work",
+            path.to_str().expect("a UTF-8 fixture path")
+        ],
         "the example is a `project` row with its own summary"
     );
 }
@@ -1201,12 +1186,16 @@ fn a_worktree_is_a_repository() {
     let listed = scratch.receptacle_in(&inside, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(
-        listed.stdout,
-        format!(
-            "mine  project  -  {}\nhygiene  binary  {}  conventions/hygiene.md\n",
-            mine.display(),
-            summary()
-        ),
+        rows(&listed),
+        [
+            [
+                "mine",
+                "project",
+                "-",
+                mine.to_str().expect("a UTF-8 fixture path")
+            ],
+            ["hygiene", "binary", &summary(), "built in"],
+        ],
         "a `.git` file is a repository, so the row's layer is `project`"
     );
 }
@@ -1227,18 +1216,10 @@ fn the_walk_stops_at_the_repository() {
     let listed = scratch.receptacle_in(&inside, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
 
-    let rows: Vec<Vec<&str>> = listed
-        .stdout
-        .lines()
-        .map(|row| row.split("  ").collect())
-        .collect();
+    let rows = rows(&listed);
     let home_config = scratch.home().join(".config");
     for row in &rows {
-        assert_eq!(
-            row.len(),
-            4,
-            "a row is four fields, two spaces apart: {row:?}"
-        );
+        assert_eq!(row.len(), 4, "a row is four fields: {row:?}");
         assert!(
             !Path::new(row[3]).starts_with(&home_config),
             "no row comes from {}: the home's `.config` is not a project layer and \
@@ -1279,12 +1260,16 @@ fn no_repository_means_the_cwd_and_no_walk_up() {
     let listed = scratch.receptacle_in(&leaf, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(
-        listed.stdout,
-        format!(
-            "own  project  -  {}\nhygiene  binary  {}  conventions/hygiene.md\n",
-            own.display(),
-            summary()
-        ),
+        rows(&listed),
+        [
+            [
+                "own",
+                "project",
+                "-",
+                own.to_str().expect("a UTF-8 fixture path")
+            ],
+            ["hygiene", "binary", &summary(), "built in"],
+        ],
         "the leaf's own file is the whole project layer, and the parent's is not listed"
     );
 
@@ -1424,8 +1409,8 @@ fn an_absent_layer_is_not_an_error() {
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert_eq!(listed.stderr, "", "an absent layer is not a diagnostic");
     assert_eq!(
-        listed.stdout,
-        format!("hygiene  binary  {}  conventions/hygiene.md\n", summary()),
+        rows(&listed),
+        [["hygiene", "binary", &summary(), "built in"]],
         "no project and no user layer contribute no row and no failure"
     );
 
@@ -1481,7 +1466,7 @@ fn a_config_file_is_no_project_layer_and_a_file_below_it_is_refused() {
     let listed = scratch.receptacle_in(&kconfig, &["conventions"]);
     assert_eq!(listed.code, 0, "{}", listed.stderr);
     assert!(
-        listed.stdout.starts_with("hygiene  binary"),
+        rows(&listed)[0].starts_with(&["hygiene", "binary"]),
         "{}",
         listed.stdout
     );
@@ -1527,7 +1512,7 @@ fn the_listing_reports_a_broken_file_and_succeeds() {
     // The shipped row is still listed in the same successful report, behind the
     // broken user file that carries its name — so it prints `shadowed`, and the
     // report carries both states at once.
-    let shipped_row = row_naming(&listed, "conventions/hygiene.md");
+    let shipped_row = row_naming(&listed, "built in");
     assert_eq!(
         (&shipped_row[0], &shipped_row[1]),
         (&"hygiene", &"binary"),
@@ -1572,16 +1557,31 @@ fn the_two_roots_disagree_on_purpose() {
     );
 }
 
+/// The listing's rows as fields: the lines between the header and the blank line
+/// above the next commands, split where two or more spaces separate columns.
+fn rows(listed: &Ran) -> Vec<Vec<&str>> {
+    listed
+        .stdout
+        .lines()
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+        .map(|line| {
+            line.split("  ")
+                .map(str::trim)
+                .filter(|field| !field.is_empty())
+                .collect()
+        })
+        .collect()
+}
+
 /// The listing row naming `path` in its fourth field, so a fixture asserts on the
 /// row for its own file rather than on a position another layer could take.
 ///
 /// Panics with the whole listing when no row names the path: a row that vanished
 /// is the thing these fixtures are about.
 fn row_naming<'a>(listed: &'a Ran, path: &str) -> Vec<&'a str> {
-    listed
-        .stdout
-        .lines()
-        .map(|row| row.split("  ").collect::<Vec<&str>>())
+    rows(listed)
+        .into_iter()
         .find(|row| row.get(3) == Some(&path))
         .unwrap_or_else(|| panic!("a row names {path}: {}", listed.stdout))
 }
@@ -1687,7 +1687,7 @@ fn a_deleted_current_directory_still_lists_the_shipped_set() {
 
     assert!(ran.status.success(), "{ran:?}");
     assert!(
-        String::from_utf8_lossy(&ran.stdout).starts_with("hygiene"),
+        String::from_utf8_lossy(&ran.stdout).contains("\nhygiene  binary"),
         "{ran:?}"
     );
 }

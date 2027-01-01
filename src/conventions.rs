@@ -620,14 +620,44 @@ fn sort_layer(entries: &mut [Entry]) {
     });
 }
 
-/// The listing of `entries`: one row per entry, four fields two spaces apart and
-/// one newline per row — the name (or `<not UTF-8>`), the layer, a verdict, and
-/// the file's own path.
+/// The listing's column labels, in the order [`row`] gives the fields.
+const COLUMNS: [&str; 4] = ["NAME", "LAYER", "SUMMARY", "FILE"];
+
+/// What a reader of the listing can do next, printed below it.
+const NEXT_COMMANDS: &str = "
+Print a set:       receptacle conventions NAME
+How to add a set:  receptacle learn conventions
+";
+
+/// The listing of `entries`: a header, then one row per entry, in aligned columns
+/// two spaces apart.
 ///
 /// The rows are in the order the slice is given, because that order is the
 /// loader's and it is the precedence story: [`load`] hands the layers over
 /// nearest first and each layer by name, so the first row for a name is the
 /// advice in force. This function never sorts.
+pub fn listing(entries: &[Entry]) -> String {
+    let rows: Vec<[String; 4]> = std::iter::once(COLUMNS.map(str::to_owned))
+        .chain(entries.iter().map(|entry| row(entries, entry)))
+        .collect();
+
+    let width = |column: usize| {
+        rows.iter()
+            .map(|row| row[column].chars().count())
+            .max()
+            .unwrap_or(0)
+    };
+    let (names, layers, summaries) = (width(0), width(1), width(2));
+
+    rows.iter()
+        .map(|[name, layer, summary, file]| {
+            format!("{name:<names$}  {layer:<layers$}  {summary:<summaries$}  {file}\n")
+        })
+        .collect()
+}
+
+/// One entry's fields: the name (or `<not UTF-8>`), the layer, a verdict, and the
+/// file's own path, or `built in` for a binary set, which has no file to open.
 ///
 /// The verdict is one of four states, in a fixed precedence so that no two of
 /// them can claim one row:
@@ -645,26 +675,24 @@ fn sort_layer(entries: &mut [Entry]) {
 ///
 /// A `name` of `None` is not text and can match nothing, so it is never
 /// shadowed; the failure it is listed under is state 1.
-pub fn listing(entries: &[Entry]) -> String {
-    let mut listing = String::new();
+fn row(entries: &[Entry], entry: &Entry) -> [String; 4] {
+    let verdict = match &entry.outcome {
+        Outcome::Failed(cause) => format!("did not load: {}", cause.reason),
+        Outcome::Loaded(_) if is_shadowed(entries, entry) => "shadowed".to_owned(),
+        Outcome::Loaded(set) => set.summary.clone().unwrap_or_else(|| "-".to_owned()),
+    };
 
-    for entry in entries {
-        let name = entry.name.as_deref().unwrap_or("<not UTF-8>");
-        let layer = entry.origin.layer;
+    let file = match entry.origin.layer {
+        Layer::Binary => "built in".to_owned(),
+        Layer::Project | Layer::User => entry.origin.path.display().to_string(),
+    };
 
-        let verdict = match &entry.outcome {
-            Outcome::Failed(cause) => format!("did not load: {}", cause.reason),
-            Outcome::Loaded(_) if is_shadowed(entries, entry) => "shadowed".to_owned(),
-            Outcome::Loaded(set) => set.summary.clone().unwrap_or_else(|| "-".to_owned()),
-        };
-
-        listing.push_str(&format!(
-            "{name}  {layer}  {verdict}  {}\n",
-            entry.origin.path.display()
-        ));
-    }
-
-    listing
+    [
+        entry.name.as_deref().unwrap_or("<not UTF-8>").to_owned(),
+        entry.origin.layer.to_string(),
+        verdict,
+        file,
+    ]
 }
 
 /// What one invocation asks for, before anything is read.
@@ -729,7 +757,7 @@ pub fn answer(roots: &Roots, kind: &str, ask: Ask) -> Result<String, Error> {
     let entries = load(roots, kind)?;
 
     match ask {
-        Ask::List => Ok(listing(&entries)),
+        Ask::List => Ok(listing(&entries) + NEXT_COMMANDS),
         Ask::Prose { name } => Ok(format!("{}\n", set_named(&entries, &name)?.body)),
         Ask::Seed { name } => Ok(entity::serialise(
             &seed(&set_named(&entries, &name)?),
@@ -1668,10 +1696,16 @@ mod tests {
         assert_eq!(
             rendered,
             format!(
-                "Alpha  project  the project layer's alpha  /scratch/project/Alpha.md\n\
-                 Mine  project  -  /scratch/project/Mine.md\n\
-                 Alpha  user  shadowed  /scratch/user/Alpha.md\n\
-                 hygiene  binary  {summary}  conventions/hygiene.md\n"
+                "NAME     LAYER    {:<width$}  FILE\n\
+                 Alpha    project  {:<width$}  /scratch/project/Alpha.md\n\
+                 Mine     project  {:<width$}  /scratch/project/Mine.md\n\
+                 Alpha    user     {:<width$}  /scratch/user/Alpha.md\n\
+                 hygiene  binary   {summary}  built in\n",
+                "SUMMARY",
+                "the project layer's alpha",
+                "-",
+                "shadowed",
+                width = summary.chars().count(),
             ),
             "the rows are the order the slice was given, never a sort of it"
         );
@@ -1710,18 +1744,13 @@ mod tests {
 
         let row = rendered
             .lines()
-            .nth(1)
-            .expect("the failed entry is the second row");
+            .nth(2)
+            .expect("the failed entry is the second row, below the header");
 
-        assert_eq!(
-            row.split("  ").nth(2),
-            Some(format!("did not load: {reason}").as_str()),
-            "the failure states its reason, not only its demotion: {rendered}"
-        );
         assert_eq!(
             row,
             format!(
-                "hygiene  user  did not load: {reason}  \
+                "hygiene  user     did not load: {reason}  \
                  /scratch/config/receptacle/conventions/hygiene.md"
             ),
             "the failed row is name, layer, reason and its own path"
@@ -1752,7 +1781,9 @@ mod tests {
         let rendered = listing(&[entry]);
 
         assert_eq!(
-            rendered, "Mine  user  -  config/receptacle/conventions/Mine.md\n",
+            rendered,
+            "NAME  LAYER  SUMMARY  FILE\n\
+             Mine  user   -        config/receptacle/conventions/Mine.md\n",
             "a relative origin renders its own relative path, unre-written: {rendered}"
         );
     }

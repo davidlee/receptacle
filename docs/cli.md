@@ -625,8 +625,10 @@ versioned with it. A checkout can add sets, or replace that one, in
 `.config/receptacle/conventions/`, and a user can in `receptacle/conventions/` under the
 config home (`$XDG_CONFIG_HOME`, or `~/.config`). For each name the project's set wins,
 then the user's, then the binary's, and the listing shows which layer each came from.
-With no argument it lists the sets; with a name it prints that
-set; with `--format json` it prints the set as one declaration, which you can
+With no argument it lists the sets, one row per file under the headings `NAME`, `LAYER`,
+`SUMMARY` and `FILE`, and then the commands that print a set and explain how to add one.
+A set that ships with the binary has no file to open, so its `FILE` is `built in`. With a
+name it prints that set; with `--format json` it prints the set as one declaration, which you can
 pipe straight into `receptacle declare -` —
 `receptacle conventions hygiene --format json | receptacle declare -` creates a single entity
 with a fixed `rec_id` (`conventions-hygiene`) that a later install updates in
