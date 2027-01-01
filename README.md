@@ -71,6 +71,9 @@ Run `receptacle learn` for the guide bundled with your binary. It works without 
 - [CLI reference](https://github.com/davidlee/receptacle/blob/main/docs/cli.md) covers queries, graph traversal, commands and recovery.
 - [Store format](https://github.com/davidlee/receptacle/blob/main/docs/store-format.md) describes the files and durability guarantees.
 
+Receptacle is built with [Doctrine](https://github.com/davidlee/doctrine). To work with the repository:
+`curl -sL https://install.doctrinal.systems | sh`
+
 ## License
 
 `receptacle` is free software under the GNU General Public License, version 3
