@@ -2,14 +2,12 @@
 
 Raised 2026-11-02 during SL-006. Both reviewers agreed on this direction
 on 2027-01-01 after challenging the proposal preserved in `72f38fc`.
-The query extension remains unscheduled. RFC-002's trigger still applies.
-Revisit the query design when a store holds embedded data and needs to
-filter on it.
+Resolved that day: the guidance below has shipped, and the query extension
+for embedded data moved to IMP-031, which is unscheduled.
 
-**Use ordinary entities for relationships that need independent identity.
-For embedded data, the proposed extension tests a predicate on one object
-at a time.** The engine knows nothing about citations, ownership or roles.
-Those meanings belong to conventions.
+**Use ordinary entities for relationships that need independent identity.**
+The engine knows nothing about citations, ownership or roles. Those
+meanings belong to conventions.
 
 ## Choosing a representation today
 
@@ -91,56 +89,14 @@ matches. Check for identity collisions, conflicting type conventions and
 reserved root keys. On 0.6.5 an embedded `rec_created:"legacy"` is legal
 but adding `rec_id` to that object makes the declaration fail.
 
-## Proposed query extension (unimplemented)
+## Filtering embedded data
 
-Optimise for a fresh agent learning the store. Reuse the predicate language.
-The provisional field operator is `$elemMatch`. A possible entry in `learn`:
+IMP-031 holds the agreed design: a field operator, provisionally
+`$elemMatch`, that tests a predicate on one embedded object at a time. It
+waits for RFC-002's trigger.
 
-> Test a predicate on a single embedded object or on any one object in an
-> array. All conditions must hold on the same object. Name fields relative
-> to that object.
+## Designs considered and retired
 
-For the embedded example, a walk from c names `evidence`. Inside the selected
-object, `follow` names `source`.
-
-```json
-{"where":{"evidence":{"$elemMatch":{"confidence":{"$gte":0.5},"$some":{"follow":["source"],"where":{"status":"discredited"}}}}}}
-```
-
-The same operation answers questions about data without references.
-
-```json
-{"where":{"measurements":{"$elemMatch":{"unit":"kg","value":{"$gt":50}}}}}
-```
-
-### Semantics to preserve
-
-- Consider a lone plain object or immediate plain object members of an array.
-  Skip references, scalars, nulls and nested arrays. Missing fields and empty
-  candidate sets fail. `$not` around the test negates the whole existential.
-  Nest another `$elemMatch` to select another object.
-- In object scope, `$some` requires `follow` (named fields or explicit `"*"`).
-  Reject local `backlinks` at parse time even under negation. An embedded
-  object has no identity. The neighbour's `where` tests a stored entity and
-  regains the full predicate language, including backlinks. Dangling targets
-  cannot satisfy `$some`.
-- Bind the selected object, named field subtree and matching stored target.
-  Scanning a field still finds references at any depth. If `source` contains
-  both `paper` and `reviewer`, select the `source` object and follow `paper`.
-  For a list of targets put `rec_id` and status together in the neighbour's
-  `where`. A separate `$refers` can match a different target.
-- AND sibling field operators as usual. Apply the existing `$exists:false`
-  conflict rule. Infer no new value bounds from `$elemMatch`. As for
-  `$some`, reject a detected contradiction in a required inner predicate.
-  An impossible inner predicate is legal when the existential must be false.
-- Reuse the reference scanner. Resolve matching neighbour IDs once per clause
-  and test outgoing references from the selected object. Today's resolved
-  `$some` tests the candidate's own `rec_id` (src/predicate.rs, src/relation.rs).
-  Applying it unchanged to an embedded object would silently fail.
-
-### What would change this direction
-
-At RFC-002's trigger, check the actual workload against these semantics.
 A reserved escape on references (shape 1) costs a format change. A separate
 edge collection (shape 2) duplicates entity lifecycle. Drop both. Field
 names for roles (shape 3) remain useful.
@@ -149,31 +105,9 @@ Retire the implicit innermost-object rule and the proposed `edge` condition.
 `$refers` tests membership and cannot identify the occurrence being followed.
 If incoming queries must qualify embedded relationships and conversion is
 impractical, reopen `$some` with `edge` and a required member selector
-(`via`) bound to the same occurrence. The proposed object predicate alone
+(`via`) bound to the same occurrence. IMP-031's object predicate alone
 cannot correlate an incoming target with a qualifying member. Filtering
 walks hop by hop is separate (IDE-009). No stored validity rule changes.
-
-## Acceptance checks for future work
-
-Give a fresh agent `learn`, the project sources and local conventions. With
-p credible and q and r discredited, ask for owners whose source is
-discredited and confidence is at least 0.5. Only c3 should match.
-
-| Owner | Embedded evidence, using IDs as shorthand |
-| --- | --- |
-| c1 | One object with source p, reviewer r and confidence 0.8 |
-| c2 | One object with source q at 0.2 and another with source p at 0.9 |
-| c3 | One object with source q at 0.9 |
-
-Watch for a silent empty answer from naming `evidence` again inside
-`$elemMatch`. If agents routinely make that mistake, revisit the spelling or
-explanation. Also test nested roles, multiple targets in one field, dangling
-references, singleton and mixed values, negation, contradiction handling
-and the change in backlink legality on entering neighbour scope.
-
-If `$elemMatch` ships, update the embedded-object limits in `learn`, the
-built-in hygiene set and the CLI guide. Show which field to name at each
-scope and keep the same-neighbour example for relationship entities.
 
 ## Guidance available now
 
