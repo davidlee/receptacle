@@ -11,13 +11,12 @@ prints them and never checks them.
    usable later, and a title is what makes a rendered result readable.
 2. Give anything with a lifecycle a `status`, and record the values in use
    somewhere the store can show you.
-3. Choose one direction per relation by the question you will ask. The inverse
-   is what `backlinks` answers. Storing both directions means keeping them
-   in sync.
+3. Usually, store a relation in one direction. Choose it by the question
+   you ask most often. Use `backlinks` for the inverse.
 4. Model containment explicitly. Use `part-of` on the parts to name their
-   container. When order matters, put an ordered list of references on the
-   container instead. A walk with `follow` visits them in list order, while
-   `backlinks` answers in `rec_id` order.
+   container. When order matters, also list the parts on the container.
+   A walk with `follow` visits them in list order, while `backlinks` answers
+   in `rec_id` order. Keep both directions in sync when moving a part.
 5. Keep the label vocabulary to a handful, define each in one line, and normalise
    when adding one.
 6. State whose claim a claim is.
@@ -40,6 +39,8 @@ When a link needs its own entity
   Give the link its own entity when you need to filter, sort or amend it
   independently. For example, a claim can list citations in `evidence`.
   Each citation records `confidence` and points to a paper via `cited-source`.
+  A walk applies every selected label at every hop. Using `cited-source`
+  avoids following an unrelated `source` on the claim itself.
   Give each citation its own `rec_id` if confidence varies by claim. Editing
   a shared citation affects every claim using it. Deleting a claim leaves
   its citations in the store. Check `backlinks` before removing them.

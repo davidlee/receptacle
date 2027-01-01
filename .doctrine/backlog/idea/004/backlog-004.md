@@ -1,9 +1,10 @@
-# IDE-004: Receptacle has no edge attributes: a reference is an id and nothing else
+# IDE-004: A reference carries only `rec_id`
 
-Raised 2026-11-02 during SL-006. Both reviewers agreed this direction on
-2027-01-01 after challenging the proposal preserved in `72f38fc`. The query extension remains
-unscheduled. RFC-002's trigger still applies. Revisit the query design when a
-store holds embedded data and needs to filter on it.
+Raised 2026-11-02 during SL-006. Both reviewers agreed on this direction
+on 2027-01-01 after challenging the proposal preserved in `72f38fc`.
+The query extension remains unscheduled. RFC-002's trigger still applies.
+Revisit the query design when a store holds embedded data and needs to
+filter on it.
 
 **Use ordinary entities for relationships that need independent identity.
 For embedded data, the proposed extension tests a predicate on one object
@@ -14,7 +15,13 @@ Those meanings belong to conventions.
 
 First ask what the fact describes. In SL-006, a report's reliability belonged
 on the report. A role such as `implements` could be the field name itself.
-Neither needed a separate relationship record.
+Neither needed a separate relationship record. IDE-005 explores the
+distinction between a report's reliability and the standing of its author.
+
+The original review found that Doctrine rarely used its available edge
+attributes. Most relations carried a label and a target. That is weak
+evidence for deferring new syntax. Small stores may hide demand because
+authors can put qualifications in prose and still find them by hand.
 
 | What the author needs | How to write it |
 | --- | --- |
@@ -164,10 +171,14 @@ explanation. Also test nested roles, multiple targets in one field, dangling
 references, singleton and mixed values, negation, contradiction handling
 and the change in backlink legality on entering neighbour scope.
 
+If `$elemMatch` ships, update the embedded-object limits in `learn`, the
+built-in hygiene set and the CLI guide. Show which field to name at each
+scope and keep the same-neighbour example for relationship entities.
+
 ## Guidance available now
 
 Every session pays the cost of reading `learn`. Its nested `$some` example
-shows how to test the same citation twice in one predicate. The built-in
+shows how to apply two conditions to the same answer. The built-in
 `receptacle conventions hygiene` covers modelling choices, and
 [the CLI guide](../../../../docs/cli.md#filtering-on-a-relationship)
 pairs a declaration with its query. Domain vocabulary belongs in local

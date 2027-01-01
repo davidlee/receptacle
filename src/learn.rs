@@ -372,10 +372,11 @@ Querying
   neighbour must satisfy. It holds of an entity with at least one such neighbour.
   The questions nothing answers:
     receptacle query '{\"where\":{\"type\":\"question\",\"$not\":{\"$some\":{\"backlinks\":[\"answers\"]}}}}'
-  Put conditions that must hold on the same neighbour in one where. Nest
-  $some there to test the next hop. This finds claims where the same citation
-  has confidence of at least 0.5 and points to a discredited paper.
-    receptacle query '{\"where\":{\"type\":\"claim\",\"$some\":{\"follow\":[\"evidence\"],\"where\":{\"type\":\"citation\",\"confidence\":{\"$gte\":0.5},\"$some\":{\"follow\":[\"cited-source\"],\"where\":{\"type\":\"paper\",\"status\":\"discredited\"}}}}}}'
+  Nest $some to follow a different relation at each hop. Put conditions
+  that must hold on the same neighbour in one where. This finds decisions
+  justified by an answer with confidence of at least 0.5 that derives
+  from a discredited source.
+    receptacle query '{\"where\":{\"type\":\"decision\",\"$some\":{\"follow\":[\"justified-by\"],\"where\":{\"type\":\"answer\",\"confidence\":{\"$gte\":0.5},\"$some\":{\"follow\":[\"derived-from\"],\"where\":{\"status\":\"discredited\"}}}}}}'
   $some searches the whole store, whatever from and budget say, and it tests
   neighbours without returning them. A dangling reference is not a neighbour.
   A relation name no entity uses is not refused, so under $not a misspelled name,
