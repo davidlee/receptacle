@@ -203,6 +203,7 @@ Surveying a store
   key under \"relations\" it is \"null\", which a type of that name would share.
   The lists run from the largest count down.
   Names are complete: a type, field or relation that is not listed is not used.
+  Fields are an entity's own: those of an object embedded in one are not listed.
   Values are not: a value holding a space is never listed, and a field appears
   only when its one-word values are used at least twice each on average. To
   learn whether a value is used, query for it.
@@ -1062,6 +1063,7 @@ mod tests {
 
         for claim in [
             "Names are complete: a type, field or relation that is not listed is not used.",
+            "Fields are an entity's own: those of an object embedded in one are not listed.",
             "Values are not: a value holding a space is never listed",
             "at least twice each on average",
         ] {
