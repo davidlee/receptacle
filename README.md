@@ -72,8 +72,13 @@ $ receptacle render '{"from":"principles"}'
 
 I'm not a big fan of actually typing JSON. This is the same thing, but shorter.
 
-``` console
+```console
 $ receptacle r principles
+## principles
+
+- one
+- two
+- three
 ```
 
 To search, give `f` some words, or give `find` the same search as JSON. By default the
@@ -85,7 +90,7 @@ $ receptacle f two
 {"hits":[{"entity":{"rec_id":"principles","title":"principles"},"snippet":"- one\n- two\n- three"}],"missing":[],"truncated":false,"truncation_reasons":[]}
 ```
 
-Empty hits beside `"truncated": true` means nothing matched. For the rest, see
+For more, see
 [Searching](https://github.com/davidlee/receptacle/blob/main/docs/cli.md#searching)
 or run `receptacle learn searching`.
 
