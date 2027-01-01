@@ -595,6 +595,183 @@ fn an_impossible_inner_predicate_is_legal_where_the_existential_need_not_hold() 
     );
 }
 
+/// What bounds `x` to a value no embedded object of which satisfies the operator, with
+/// the sentence that refuses it.
+fn unmet_by_a_bounded_value() -> [(Value, &'static str); 5] {
+    const PINNED: &str =
+        "field x cannot be satisfied: $elemMatch is not satisfied by the $eq value";
+    const LISTED: &str =
+        "field x cannot be satisfied: $elemMatch is not satisfied by any value $in lists";
+
+    [
+        (json!({"$eq": [{"n": 1}], "$elemMatch": {"n": 2}}), PINNED),
+        // No candidate at all.
+        (
+            json!({"$eq": [1, {"rec_id": "p"}], "$elemMatch": {}}),
+            PINNED,
+        ),
+        (
+            json!({"$eq": [{"inner": {"n": 1}}], "$elemMatch": {"inner": {"$elemMatch": {"n": 2}}}}),
+            PINNED,
+        ),
+        (
+            json!({"$in": [[{"n": 1}], {"n": 3}], "$elemMatch": {"n": 2}}),
+            LISTED,
+        ),
+        // Only a value `$ne` leaves is a witness.
+        (
+            json!({"$in": [[{"n": 1}], [{"n": 2}]], "$ne": [{"n": 2}], "$elemMatch": {"n": 2}}),
+            LISTED,
+        ),
+    ]
+}
+
+/// DEC-027: a value the request itself gives decides the operator without the store.
+#[test]
+fn a_bounded_value_with_no_matching_object_is_refused_only_where_it_is_demanded() {
+    let entities = shapes();
+
+    for (conditions, sentence) in unmet_by_a_bounded_value() {
+        let impossible = json!({ "x": conditions });
+
+        for demanded in [
+            impossible.clone(),
+            json!({"$and": [{"n": 1}, impossible]}),
+            json!({"$not": {"$not": impossible}}),
+            json!({"$not": {"$or": [{"$not": impossible}]}}),
+        ] {
+            assert_eq!(refusal(demanded.clone()), sentence, "{demanded}");
+        }
+
+        assert_eq!(
+            matching(&entities, json!({ "$not": impossible })).len(),
+            entities.len(),
+            "{impossible}"
+        );
+        assert_eq!(
+            matching(&entities, json!({"$or": [impossible, {"rec_id": "lone"}]})),
+            ["lone"],
+            "{impossible}"
+        );
+    }
+}
+
+#[test]
+fn a_bounded_value_with_a_matching_object_is_answered() {
+    let entities = shapes();
+
+    for (conditions, expected) in [
+        (json!({"$eq": {"n": 1}, "$elemMatch": {"n": 1}}), "lone"),
+        (
+            json!({"$in": [[], [{"n": 2}, {"n": 1}]], "$elemMatch": {"n": 2}}),
+            "array",
+        ),
+        // The object that fails the inner predicate is the witness.
+        (
+            json!({"$eq": [{"n": 2}, {"n": 1}], "$elemMatch": {"$not": {"n": 1}}}),
+            "array",
+        ),
+    ] {
+        assert_eq!(
+            matching(&entities, json!({ "x": conditions })),
+            [expected],
+            "{conditions}"
+        );
+    }
+}
+
+/// A `$some` at any depth leaves the operator to the store, even where another part of
+/// its predicate already fails of the bounded value (IMP-031).
+#[test]
+fn a_bounded_value_does_not_decide_an_operator_that_asks_about_a_neighbour() {
+    let referring = json!([{"n": 1, "r": {"rec_id": "p"}}]);
+    let holder = json!({"rec_id": "a", "x": referring});
+    let without = [holder.clone()];
+    let with = [holder, json!({"rec_id": "p"})];
+    let some = json!({"$some": {"follow": ["r"]}});
+    let bounded = |inner: &Value| json!({"x": {"$eq": referring, "$elemMatch": inner}});
+
+    // Only the store tells these apart.
+    assert_eq!(matching(&with, bounded(&some)), ["a"]);
+    assert_eq!(matching(&without, bounded(&some)), none());
+    assert_eq!(matching(&with, json!({"$not": bounded(&some)})), ["p"]);
+    assert_eq!(matching(&without, json!({"$not": bounded(&some)})), ["a"]);
+    assert_eq!(matching(&with, json!({"$or": [bounded(&some)]})), ["a"]);
+    assert_eq!(matching(&without, bounded(&json!({ "$not": some }))), ["a"]);
+
+    // Nothing satisfies these, and they are answered empty and not refused.
+    for inner in [
+        json!({"n": 2, "$some": {"follow": ["r"]}}),
+        json!({"n": 2, "$or": [{"$not": some}, {}]}),
+        json!({"n": 2, "r": {"$elemMatch": some}}),
+    ] {
+        assert_eq!(matching(&with, bounded(&inner)), none(), "{inner}");
+        assert_eq!(
+            matching(&with, json!({"$not": bounded(&inner)})),
+            ["a", "p"],
+            "{inner}"
+        );
+        assert_eq!(
+            matching(&with, json!({"$or": [bounded(&inner), {"rec_id": "p"}]})),
+            ["p"],
+            "{inner}"
+        );
+    }
+
+    // A malformed reference in the caller's operand equals nothing stored.
+    assert_eq!(
+        matching(
+            &with,
+            json!({"x": {"$eq": [{"r": {"rec_id": 1}}], "$elemMatch": some}})
+        ),
+        none()
+    );
+}
+
+/// The `$some` takes only its own operator out of the check.
+#[test]
+fn a_neighbour_clause_does_not_hide_a_contradiction_beside_it() {
+    let some = json!({"$some": {"follow": ["r"]}});
+
+    for (conditions, sentence) in [
+        (
+            json!({"$eq": [{"n": 1}], "$contains": {"n": 2}, "$elemMatch": some}),
+            "field x cannot be satisfied: $contains is not satisfied by the $eq value",
+        ),
+        (
+            json!({"$eq": [{"n": 1}], "$elemMatch": {
+                "$some": {"follow": ["r"]},
+                "y": {"$eq": {"n": 1}, "$elemMatch": {"n": 2}},
+            }}),
+            "field y cannot be satisfied: $elemMatch is not satisfied by the $eq value",
+        ),
+    ] {
+        assert_eq!(
+            refusal(json!({ "x": conditions })),
+            sentence,
+            "{conditions}"
+        );
+    }
+}
+
+/// A pin. Beside `$in`, each condition may find its witness in a different listed value
+/// (SL-013), so this is answered empty although nothing satisfies it. Breaking this test
+/// is a decision, not a cleanup.
+#[test]
+fn conditions_witnessed_by_different_listed_values_are_not_refused() {
+    assert_eq!(
+        matching(
+            &shapes(),
+            json!({"x": {
+                "$in": [[{"n": 1}], [{"n": 2}]],
+                "$contains": {"n": 1},
+                "$elemMatch": {"n": 2},
+            }})
+        ),
+        none()
+    );
+}
+
 /// Refused before the store is opened, through either key.
 #[test]
 fn a_refusal_reaches_the_caller_through_where_and_keep() {

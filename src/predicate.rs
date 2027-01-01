@@ -495,12 +495,12 @@ fn invalid_member(member: &str, expected: &str) -> Reject {
 /// sentence does not depend on the object's key order or on the caller's `$in`
 /// array order: the first branch that fires names it.
 ///
-/// An `$elemMatch` counts as a condition beside `$exists: false` and is otherwise not
-/// judged here: it has no [`Condition::rank`], so a bounded value is never tested
-/// against it. That refuses nothing satisfiable. What its own predicate demands is
-/// [`refusal`]'s to judge.
+/// An `$elemMatch` is evaluated on a bounded value only when its predicate has no
+/// `$some` at any depth ([`Condition::rank`]): a `$some` is the store's to answer. That
+/// leaves some contradictions unrefused and refuses nothing satisfiable. What the
+/// predicate itself demands is [`refusal`]'s to judge.
 fn contradiction(conditions: &[Condition]) -> Option<String> {
-    let holds = |condition: &Condition, value: &Value| condition.holds(Some(value), &unjudged);
+    let holds = |condition: &Condition, value: &Value| condition.holds(Some(value), &holds_locally);
 
     // 1. No value is a member of nothing.
     if conditions
@@ -591,10 +591,12 @@ fn contradiction(conditions: &[Condition]) -> Option<String> {
         .map(|((_, operator), _)| format!("{operator} is not satisfied by any value $in lists"))
 }
 
-/// What [`contradiction`] answers for an embedded predicate it does not judge: that it
-/// may hold.
-fn unjudged(_: &Predicate, _: &Value) -> bool {
-    true
+/// Whether an embedded predicate with no `$some` holds of `object`. It is then the same
+/// predicate resolved or not, so the query's own evaluation decides it.
+fn holds_locally(embedded: &Predicate, object: &Value) -> bool {
+    embedded
+        .map_some(&|_| -> Resolved { unreachable!("a predicate with a $some is not ranked") })
+        .holds(object)
 }
 
 /// Walks the parsed predicate carrying whether it must hold, and returns why it
@@ -652,6 +654,21 @@ fn refusal(predicate: &Predicate, demanded: bool) -> Option<Reject> {
 }
 
 impl<S> Predicate<S> {
+    /// Whether a `$some` clause sits in this predicate at any depth, so that only the
+    /// store can answer it.
+    fn has_some(&self) -> bool {
+        match self {
+            Predicate::Field(_, conditions) => conditions.iter().any(|condition| {
+                matches!(condition, Condition::ElemMatch(embedded) if embedded.has_some())
+            }),
+            Predicate::And(predicates) | Predicate::Or(predicates) => {
+                predicates.iter().any(Self::has_some)
+            }
+            Predicate::Not(predicate) => predicate.has_some(),
+            Predicate::Some(_) => true,
+        }
+    }
+
     /// The same predicate, with what each `$some` clause carries replaced by `some` of it.
     pub fn map_some<T>(&self, some: &impl Fn(&S) -> T) -> Predicate<T> {
         let all = |predicates: &[Self]| {
@@ -806,8 +823,8 @@ impl<S> Condition<S> {
 
     /// This condition's place among those `contradiction` judges after `$ne` and
     /// `$in`, with the operator it names; `None` for the four decided earlier, and for
-    /// `$elemMatch`, which it does not judge. Exhaustive, so a new condition cannot be
-    /// left out unnoticed.
+    /// an `$elemMatch` only the store can answer. Exhaustive, so a new condition cannot
+    /// be left out unnoticed.
     fn rank(&self) -> Option<(u8, &'static str)> {
         match self {
             Condition::Contains(_) => Some((0, "$contains")),
@@ -820,11 +837,8 @@ impl<S> Condition<S> {
                 (Side::Below, false) => (4, "$lt"),
                 (Side::Below, true) => (5, "$lte"),
             }),
-            Condition::Eq(_)
-            | Condition::Ne(_)
-            | Condition::In(_)
-            | Condition::Exists(_)
-            | Condition::ElemMatch(_) => None,
+            Condition::ElemMatch(embedded) => (!embedded.has_some()).then_some((6, "$elemMatch")),
+            Condition::Eq(_) | Condition::Ne(_) | Condition::In(_) | Condition::Exists(_) => None,
         }
     }
 }
@@ -1486,6 +1500,7 @@ mod tests {
             ("$gte", json!("b")),
             ("$lt", json!("a")),
             ("$lte", json!("0")),
+            ("$elemMatch", json!({})),
         ];
 
         for (pin, operand, ending) in [
@@ -1542,8 +1557,14 @@ mod properties {
     use serde_json::json;
 
     /// Entities the leaves tell apart, among them one with no neighbour, one that is
-    /// its own, and one that refers only to what is not stored.
+    /// its own, and one that refers only to what is not stored. Then one for each of
+    /// [`embedding`]'s values, in its `x`.
     fn store() -> Entities {
+        let embedding = embedding()
+            .into_iter()
+            .enumerate()
+            .map(|(place, x)| json!({"rec_id": format!("x{place}"), "x": x}));
+
         [
             json!({"rec_id": "a"}),
             json!({"rec_id": "b", "y": 1, "r": {"rec_id": "c"}}),
@@ -1552,13 +1573,28 @@ mod properties {
             json!({"rec_id": "e", "y": 1, "z": 1, "r": {"rec_id": "e"}}),
         ]
         .into_iter()
+        .chain(embedding)
         .map(|entity| (Id::new(entity["rec_id"].as_str().expect("an id")), entity))
         .collect()
     }
 
-    /// Predicate objects built from the clauses, over leaves that are true of every
-    /// entity, of some and of none.
-    fn predicate() -> impl Strategy<Value = Value> {
+    /// Values of a field that `$elemMatch` tells apart: with no candidate, with one or
+    /// several, referring to what is stored and what is not, and holding an `x` in turn.
+    fn embedding() -> Vec<Value> {
+        vec![
+            json!(1),
+            json!([]),
+            json!({"y": 1}),
+            json!([{"y": 2}, {"z": 1}]),
+            json!([{"y": 1, "r": {"rec_id": "b"}}]),
+            json!([{"y": 1, "r": {"rec_id": "gone"}}, {"rec_id": "b"}]),
+            json!([{"x": {"y": 1}}, {"x": [{"y": 2, "r": {"rec_id": "c"}}]}]),
+        ]
+    }
+
+    /// Predicate objects for `scope`, at most `depth` clauses deep, over leaves that are
+    /// true of every candidate, of some and of none. Only an entity is asked `backlinks`.
+    fn predicate(scope: Scope, depth: u32) -> BoxedStrategy<Value> {
         let leaf = prop_oneof![
             Just(json!({})),
             Just(json!({"y": 1})),
@@ -1566,18 +1602,48 @@ mod properties {
             Just(json!({"y": {"$eq": 1, "$ne": 1}})),
         ];
 
-        leaf.prop_recursive(4, 24, 3, |inner| {
-            let operands = prop::collection::vec(inner.clone(), 0..3);
+        if depth == 0 {
+            return leaf.boxed();
+        }
 
-            prop_oneof![
-                operands.clone().prop_map(|all| json!({"$and": all})),
-                operands.prop_map(|any| json!({"$or": any})),
-                inner.clone().prop_map(|negated| json!({"$not": negated})),
-                (prop_oneof![Just("follow"), Just("backlinks")], inner).prop_map(
-                    |(direction, inner)| json!({"$some": {direction: ["r"], "where": inner}})
-                ),
-            ]
-        })
+        let inner = predicate(scope, depth - 1);
+        let operands = prop::collection::vec(inner.clone(), 0..3);
+        let direction = match scope {
+            Scope::Entity => prop_oneof![Just("follow"), Just("backlinks")].boxed(),
+            Scope::Embedded => Just("follow").boxed(),
+        };
+
+        // Weighted towards an `$elemMatch` with a `$some` in it: the one combination a
+        // bounded value must not decide.
+        prop_oneof![
+            1 => leaf,
+            1 => operands.clone().prop_map(|all| json!({"$and": all})),
+            1 => operands.prop_map(|any| json!({"$or": any})),
+            1 => inner.prop_map(|negated| json!({"$not": negated})),
+            2 => (direction, predicate(Scope::Entity, depth - 1)).prop_map(
+                |(direction, inner)| json!({"$some": {direction: ["r"], "where": inner}})
+            ),
+            3 => (beside_elem_match(), predicate(Scope::Embedded, depth - 1)).prop_map(
+                |(mut conditions, inner)| {
+                    conditions.insert("$elemMatch".to_owned(), inner);
+                    json!({ "x": conditions })
+                }
+            ),
+        ]
+        .boxed()
+    }
+
+    /// The conditions an `$elemMatch` sits beside: none, or what bounds its field.
+    fn beside_elem_match() -> impl Strategy<Value = Map<String, Value>> {
+        let value = prop::sample::select(embedding());
+        let beside = |operator: &str, operand| Map::from_iter([(operator.to_owned(), operand)]);
+
+        prop_oneof![
+            Just(Map::new()),
+            value.clone().prop_map(move |pinned| beside("$eq", pinned)),
+            prop::collection::vec(value, 1..3)
+                .prop_map(move |listed| beside("$in", Value::Array(listed))),
+        ]
     }
 
     /// The same claim for every pair of one field's operators, over a pool in which
@@ -1593,6 +1659,8 @@ mod properties {
             json!(["a", 1]),
             json!({"rec_id": "b"}),
             json!([{"rec_id": "b"}, "a"]),
+            json!({"n": 1}),
+            json!([{"n": 1}, {"n": 2}]),
         ];
         let mut conditions = vec![
             ("$exists", json!(true)),
@@ -1601,6 +1669,10 @@ mod properties {
             ("$in", json!([1, "a"])),
             ("$contains", json!("a")),
             ("$refers", json!("b")),
+            ("$elemMatch", json!({})),
+            ("$elemMatch", json!({"n": 2})),
+            ("$elemMatch", json!({"$not": {"n": 1}})),
+            ("$elemMatch", json!({"$not": {"$some": {"follow": "*"}}})),
         ];
         for value in &values {
             conditions.extend([("$eq", value.clone()), ("$ne", value.clone())]);
@@ -1635,9 +1707,11 @@ mod properties {
     }
 
     proptest! {
+        #![proptest_config(ProptestConfig::with_cases(4096))]
+
         /// DEC-027's soundness claim: no refused predicate has an answer.
         #[test]
-        fn a_refused_predicate_holds_of_no_entity(value in predicate()) {
+        fn a_refused_predicate_holds_of_no_entity(value in predicate(Scope::Entity, 4)) {
             let members = value.as_object().expect("a predicate is an object");
             let predicate = parse_predicate(members, Scope::Entity)
                 .expect("the predicate is well formed");

@@ -364,6 +364,57 @@ raised one point for S2, which predates S1:
 - The refusal table in `src/error.rs` grew from 42 to 43 rows. S3 should
   check whether any document lists the refusals.
 
+### S2: proof (2027-01-01, Opus)
+
+Built test-first. `just check` is green. S1's types needed no change. Still
+undocumented: `learn`, `docs/cli.md` and DEC-027 are untouched.
+
+**What was built**, all in `src/predicate.rs`
+
+- The bounded-value rule. `Condition::rank` gives `$elemMatch` the last place
+  after the range operators, or none when its predicate has a `$some` at any
+  depth (`Predicate::has_some`). `holds_locally` replaces S1's `unjudged`: it
+  resolves the `$some`-free predicate and evaluates it as a query would.
+- Two sentences, in the existing form: `$elemMatch is not satisfied by the $eq
+  value` and `$elemMatch is not satisfied by any value $in lists`.
+- The property test. Its store gains seven entities with an `x` that
+  `$elemMatch` tells apart. Its generator takes a `Scope`, so `backlinks` is
+  asked only of an entity, and puts `$elemMatch` alone or beside `$eq` or
+  `$in`. The test of pairs of operators gains `$elemMatch` too.
+- Five tests in `tests/elem_match.rs`: the three witnesses at the root, under
+  `$not` and under `$or`, with their controls and the split witness below.
+
+**The split witness is accepted, by an existing decision**
+
+The Codex review's case, where `$contains` and `$elemMatch` are met by
+different values that `$in` lists, answers empty at exit 0. SL-013's locked
+design ("Refusing impossible conditions", step 2) tests each operator
+independently and says "Different members may witness different conditions",
+with an accepted example for `$contains` beside `$refers`. I read that text.
+`$elemMatch` follows it, and a test pins the case. DEC-027's table ("some
+member of `S` must satisfy every other condition") is the stale half. To
+refuse the case for every operator would reopen SL-013: David's call, and
+not needed for S3.
+
+**Checked by mutation**, in a scratch copy
+
+Ten mutations of `src/predicate.rs`; each failed at least one test. At first
+the property test missed the one that matters most, a `$some` inside a bounded
+`$elemMatch` judged as though there were no neighbours. Only the example tests
+caught it. The generator is now weighted towards that shape and runs 4096
+cases (about half a second), and the property test caught it in three runs
+of three.
+
+**For S3**
+
+- Record two things against DEC-027: completeness narrows, because a bounded
+  `$elemMatch` with a `$some` at any depth is not judged; and its `$in` row
+  should say that each condition needs a witness, not the same one.
+- An outer refusal is reported before an inner one. In
+  `{"x":{"$eq":[{"n":1}],"$elemMatch":{"n":{"$eq":1,"$ne":1}}}}` the sentence
+  names `x` and the `$eq` value, and not the contradiction on `n`. Both are
+  true. Not pinned.
+
 ## Not in scope
 
 - Qualifying an incoming reference by a field of the embedded object around
