@@ -20,7 +20,7 @@ fresh-as-of: 2027-01-01 · slice `ready`, plan approved by David · 4912ed1
 ### Open
 
 - the measurement in RV-041's F-4 (verified): the audit runs it by PHASE-01's table
-- the verdict rule: ruled on by David (see "Planning"); PHASE-01 copies it into 'The bar'
+- the verdict rule: ruled on by David (see "Planning"); stated in 'The bar'
 - `rust-stemmers` 1.2.0 API: probed at planning (see "Planning"); pinned by test in PHASE-02
 
 ## Design surface triage, 2027-01-01
@@ -203,6 +203,142 @@ pending and has not ruled on it separately.
   unchanged. Claude recommended it, because `rg` lists more than ten files for most of the
   words, so the words could hide a poor result on phrases. His reply: "your rec".
 
+## The bar
+
+What search must find on metanoia, and how the audit judges it against `rg`. Written in
+PHASE-01, before any search code, from RV-041 F-4 (the design review's finding that the
+audit needs a rule it can fail). Nothing here has been measured.
+
+### The table
+
+Targets were read at metanoia commit `109f96d7cd52b39091bc950e504b7ea8d5e4f407`, where
+`.receptacle` matched HEAD. They were chosen by reading the whole store, 217 entities,
+never from the output of the research prototype or of any ranked search. The author and the
+checker were two fresh contexts that had read nothing of this slice.
+
+A target is an entity that answers the whole need by itself. "Reused" names the targets
+that were already in the prototype's first five for that phrase
+(`research/raw/measurement.txt`); the mark changed no target. The prototype listed no
+first five for the single words, so they have no mark.
+
+Words:
+
+| # | word | need | targets (`rec_id`) | `rg` pattern |
+| --- | --- | --- | --- | --- |
+| 1 | merge | How are records from different corpora merged, and what happens when they conflict? | `c-merge`, `l-union-unpacked` | `merge` |
+| 2 | pin | When should a reference pin a version rather than float, and what does a pin tell the reader? | `l-pinned-floating` | `pin` |
+| 3 | erasure | What can erasure achieve once a record has been copied to other corpora? | `l-erasure-second-set`, `t-indep-erase`, `t-erasure`, `r-case2-review-response`, `case-2-client` | `erasure` |
+| 4 | publish | Whose act or policy causes something to be published outside its corpus? | `c-exchange` | `publish` |
+| 5 | cite | How does a record in one corpus cite a record in another? | `c-exchange`, `c-bounded-corpus` | `cite` |
+| 6 | retrieve | Do agents retrieve existing records during ordinary work, and what makes them do so? | `l-trial-retrieval`, `r-retrieval-rationale`, `r-retrieval-rationale-round-2` | `retrieve` |
+| 7 | disclose | How is disclosure across a corpus boundary controlled, and what can leak in spite of it? | `l-disclosure`, `l-narrow-to-wide` | `disclose` |
+| 8 | supersede | How do I record in this store that one record supersedes another? | `start-here`, `vocab` | `supersede` |
+| 9 | standing | What is a standing policy, and what can it cover without a separate act for each match? | `c-standing-policy` | `standing` |
+| 10 | receipt | Must a corpus create a record every time it receives something? | `c-disclosure-evidence`, `c-receipt-publication`, `c-evidence-boundary`, `case-record-shape` | `receipt` |
+| 11 | grep | How well does plain grep serve agents who are looking for a record? | `r-retrieval-rationale`, `r-retrieval-rationale-round-2` | `grep` |
+| 12 | identity | What gives a corpus, a record and a version its identity, and how much of that is settled? | `q-ids`, `c-id-construction` | `identity` |
+| 13 | vocab | What do this store's field names, types and status values mean? | `vocab` | `vocab` |
+
+Phrases:
+
+| # | phrase | need | targets (`rec_id`) | `rg` pattern | reused |
+| --- | --- | --- | --- | --- | --- |
+| 14 | merge scope | Does the merge rule apply only between corpora, or also to competing writes inside one? | `c-merge`, `l-union-unpacked` | `merge` | none |
+| 15 | pin order citing | Does a pin show when the citing record was written, or what its author had read by then? | `t-case2-pin-order`, `l-pinned-floating` | see below | both |
+| 16 | receipt publication | Does receiving a record ever by itself cause a new record to be published? | `c-receipt-publication`, `c-exchange` | `receipt` | both |
+| 17 | evidence not instruction | May a reader treat what a stored record says as an instruction, or only as evidence? | `l-evidence-not-instruction`, `start-here` | `instruction` | both |
+| 18 | agents grep store files | Do agents go straight to the store's files with grep instead of using its command? | `r-retrieval-rationale`, `r-retrieval-rationale-round-2`, `l-trial-retrieval` | `grep` | `r-retrieval-rationale`, `l-trial-retrieval` |
+| 19 | closed vocabulary relation labels | Should relation labels come from a closed vocabulary, or may a record use any label? | `pa-relation-friction` | `closed vocabular` | `pa-relation-friction` |
+| 20 | who decided erasure | Has anyone decided how erasure is to be handled, and if so who? | `t-erasure`, `d-merge-accepted`, `r-revision-dispositions` | `erasure` | `t-erasure` |
+
+Row 15's pattern, out of the table because it holds a bar:
+
+```
+\bpin(s|ned)?\b
+```
+
+### What the check changed
+
+The checker confirmed that all 37 distinct targets the author proposed exist. Of 57
+pairs of row and target it found 42 that answer the need, 14 that answer part of it and
+one that does not. The 15 were read again in the store and settled by one rule: a target
+that does not answer the whole need by itself comes out. 14 came out:
+
+| row | removed | why |
+| --- | --- | --- |
+| 3 | `t-case2-erase-state` | one limit, in a request for tests; its `answered-by` names the answer |
+| 4 | `c-receipt-publication`, `l-disclosure` | what can permit publication, not whose policy; what an act must distinguish |
+| 6 | `d-capture-reuse` | that agents tend not to search; what would make them is only implied |
+| 7 | `c-exchange` | the control, not the leaks |
+| 14 | `d-merge-scope` | confines the problem of many writers to one corpus; does not state the merge rule or its reach |
+| 15 | `r-case2-review-response`, `case-2-client` | each answers one half of the need |
+| 16 | `l-receipt-publication`, `case-record-shape` | asks the question; offers a default about routine provenance |
+| 17 | `pa-forgettable` | quotes another system's rule |
+| 19 | `c-vocabulary-layers`, `d-vocabulary-layers`, `c-vocab-as-data` | none says whether a label may come from outside a closed set |
+
+Row 13 keeps `vocab`, though it lists some types and status values without a meaning. It
+is the store's own glossary, and explains the fields and most of the conventions.
+
+Two removed targets, `d-merge-scope` and `l-receipt-publication`, were the prototype's
+first result for their phrase. So the rule made the bar harder for search there.
+
+### The procedure, for the audit
+
+Everything runs in a metanoia checkout at the commit above. If metanoia has moved, use a
+scratch clone at that commit. Never move or write to David's checkout.
+
+**Baseline**, for each row, with the row's pattern in `$pattern`:
+
+```sh
+rg -l -i -g '!index.json' -e "$pattern" .receptacle | sort > files  # 1. the files listed
+xargs -r -d '\n' jq -r .rec_id < files > ids                        # 2. each file's rec_id
+xargs -r -d '\n' receptacle r < ids                                 # 3. read them
+```
+
+Write `files` and `ids` outside the checkout. Step 2 is needed because a file name is the
+id only when the id is plain.
+
+- Cost: the number of files listed. `rg` does not rank, so every listed entity must be read.
+- Miss: no target is among them.
+
+The research prototype's substring set (`research/raw/bm25-prototype.py`) is not a
+baseline and must not stand in for these commands.
+
+**Search**, for each row: `receptacle f` with the row's word or phrase and no other
+argument, for example `receptacle f merge scope`. Use the binary built from this slice,
+not the one on PATH unless it is the same build.
+
+- Cost: the rank of the first target among its ten hits.
+- Miss: no target is among them.
+
+**Judging a row:**
+
+| verdict | when |
+| --- | --- |
+| win | `find` hits, and the baseline misses or lists more files than `find`'s rank |
+| loss | `find` misses and the baseline hits, or `find`'s rank is greater than the number of files listed |
+| tie | every other case, both missing included |
+
+Read the verdicts in that order. F-4's words overlap in one case: the baseline misses, and
+lists fewer files than `find`'s rank. That row is a win, because the baseline never
+reached an answer. The loss by rank compares two costs, so it needs a baseline that hits.
+
+Example: `find` ranks the target tenth and `rg` lists four files that include it. Ten is
+greater than four, so the row is a loss. If `find` does not return the target at all, the
+row is a loss too.
+
+**The verdict** (David, 2027-01-01; see "Planning"). Search beats the baseline when wins
+outnumber losses among the 13 words and, separately, among the 7 phrases. Both must hold.
+This replaces F-4's pooled count.
+
+**What the audit records here:** both costs and the verdict for each row, each loss with
+its cause, the verdict for each group, and the overall verdict. If search does not beat the
+baseline, that is an audit finding, and IMP-030's alternative (document the `rg` and `jq`
+recipe in `learn`) goes to David.
+
+The table is fixed from this commit. The audit changes no need, target or pattern after
+seeing a result. It records a doubt about a row beside the result.
+
 ## Implementation run
 
 User rulings, 2027-01-01:
@@ -234,3 +370,7 @@ Seat preflight, 2027-01-01:
   allowed.
 
 ## Autonomy log
+
+- PHASE-01 · VA-1 · 15 disputed row/target pairs settled by one rule, "answers the whole need by itself": 14 removed, `vocab` kept in row 13; no need or pattern changed · the checker's verdict was "partly" or "no" on each, confirmed by reading the store · sub-orchestrator
+- PHASE-01 · EX-3 · the procedure adds exact commands, a scratch clone if metanoia has moved, and a rule that the table is frozen from its commit · the audit must be repeatable and F-4 leaves these open · sub-orchestrator
+- PHASE-01 · EX-3 · F-4's win and loss both hold when the baseline misses and lists fewer files than `find`'s rank; read as a win · F-4's win clause names a baseline miss outright, and a cost is only comparable on a hit. It favours search, so David may overrule it before the audit · sub-orchestrator
