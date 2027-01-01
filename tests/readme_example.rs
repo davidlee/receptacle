@@ -366,6 +366,75 @@ fn the_guides_workflows_run_and_leave_no_reference_missing() {
     }
 }
 
+/// The commands a subcommand's `--help` prints under `Examples:`.
+fn help_examples(scratch: &Scratch, command: &str) -> Vec<Step> {
+    let help = receptacle(scratch, &[command, "--help"]);
+    assert_eq!(help.code, 0, "{command}: {}", help.stderr);
+
+    let (_, examples) = help
+        .stdout
+        .split_once("\nExamples:\n")
+        .unwrap_or_else(|| panic!("{command} --help prints examples: {}", help.stdout));
+
+    examples
+        .lines()
+        .take_while(|line| !line.is_empty())
+        .map(|line| step(line.trim()))
+        .collect()
+}
+
+/// IMP-034: every example in help runs as printed, in the store `declare`'s examples
+/// make. A read that answers nothing is a broken example that exits 0.
+#[test]
+fn every_help_example_runs_and_finds_something() {
+    for command in [
+        "declare",
+        "mint",
+        "append",
+        "replace",
+        "get",
+        "delete",
+        "query",
+        "q",
+        "find",
+        "f",
+        "render",
+        "r",
+        "conventions",
+    ] {
+        let scratch = Scratch::new();
+        let mut steps = help_examples(&scratch, "declare");
+        if command != "declare" {
+            steps.extend(help_examples(&scratch, command));
+        }
+        assert!(
+            steps.iter().any(|step| step.args[0] == command),
+            "{command} --help shows {command}"
+        );
+
+        for step in steps {
+            let ran = receptacle(&scratch, &step.args);
+            assert_eq!(ran.code, 0, "`{}`: {}", step.command, ran.stderr);
+            assert!(!ran.stdout.trim().is_empty(), "`{}`", step.command);
+
+            let Ok(reply) = serde_json::from_str::<Value>(&ran.stdout) else {
+                continue;
+            };
+            for found in ["objects", "hits", "deleted"] {
+                assert_ne!(reply[found], json!([]), "`{}` finds {found}", step.command);
+            }
+            for lost in ["missing", "dangling"] {
+                assert!(
+                    reply[lost].as_array().is_none_or(Vec::is_empty),
+                    "`{}` leaves {lost}: {}",
+                    step.command,
+                    ran.stdout
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn every_readme_transcript_runs_and_prints_what_it_records() {
     for transcript in every_transcript() {

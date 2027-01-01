@@ -1041,6 +1041,7 @@ fn words(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spec::KEYS;
 
     /// The guide with its hard wraps flattened.
     ///
@@ -1069,24 +1070,6 @@ mod tests {
             .unwrap_or_else(|| panic!("the guide has no {end:?} after {start:?}"));
         rest[..to].split_whitespace().collect::<Vec<_>>().join(" ")
     }
-
-    /// The twelve specification keys, in the order the guide teaches them. `Spec`
-    /// accepts exactly these and nothing else, so a key the guide names that is
-    /// not here is a claim about behaviour receptacle does not have (VA-1).
-    const KEYS: [&str; 12] = [
-        "from",
-        "where",
-        "follow",
-        "backlinks",
-        "depth",
-        "keep",
-        "search",
-        "select",
-        "order",
-        "limit",
-        "budget",
-        "edges",
-    ];
 
     #[test]
     fn the_guide_teaches_the_defaults_and_the_roots_only_rule() {

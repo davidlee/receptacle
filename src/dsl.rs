@@ -23,6 +23,7 @@ use serde_json::{Map, Value};
 use crate::entity::UPDATED_TIME;
 use crate::error::Reject;
 use crate::input::refuse_long_integer;
+use crate::spec::{DEFAULT_BUDGET, DEFAULT_DEPTH, DEFAULT_LIMIT, FIND_LIMIT};
 use crate::timestamp::parse_cutoff;
 
 /// What a bare word, one with no operator, is on the caller's verb.
@@ -52,40 +53,38 @@ pub struct Line<'a> {
 /// clap's: with a direction present, `--depth abc` and `--depth=-1` reach the same
 /// specification message, and `--limit all` reaches the front-end's own.
 ///
-/// Each field's comment is its line in `--help`.
+/// Each field's comment, or its `help` where that prints a default, is its line in
+/// `--help`.
 #[derive(Clone, Debug, Default, PartialEq, clap::Args)]
 pub struct Flags {
-    /// The outgoing fields to traverse; without a root, every entity is one and the result is not narrowed.
+    /// The outgoing fields to traverse, `F[,F]`, or `any` for every field; without a root, every entity is one and the result is not narrowed.
     #[arg(long)]
     pub follow: Option<String>,
-    /// The incoming fields to traverse; without a root, every entity is one and the result is not narrowed.
+    /// The incoming fields to traverse, `F[,F]`, or `any` for every field; without a root, every entity is one and the result is not narrowed.
     #[arg(long)]
     pub backlinks: Option<String>,
-    /// How far the traversal goes.
-    #[arg(long)]
+    #[arg(long, help = format!("How many hops the traversal goes from the roots (default {DEFAULT_DEPTH}); needs `--follow` or `--backlinks`"))]
     pub depth: Option<String>,
-    /// How many entity expansions the traversal may spend.
-    #[arg(long)]
+    #[arg(long, help = format!("How many entities the traversal may expand, reading the references of each (default {DEFAULT_BUDGET}); needs `--follow` or `--backlinks`"))]
     pub budget: Option<String>,
-    /// The fields to project.
+    /// The fields to return, `F[,F]`.
     #[arg(long)]
     pub select: Option<String>,
-    /// Project `rec_id` alone.
+    /// Return `rec_id` alone.
     #[arg(long)]
     pub ids: bool,
-    /// The sort keys, each with an optional direction.
+    /// The fields to sort by, `F[:asc|:desc][,F...]`, such as `title:desc`; ascending unless told.
     #[arg(long)]
     pub order: Option<String>,
-    /// The result cap.
-    #[arg(long)]
+    #[arg(long, help = format!("The most entities to return (default {DEFAULT_LIMIT}, or {FIND_LIMIT} on `f`)"))]
     pub limit: Option<String>,
-    /// Give a traversal no followed fields, for its edges.
+    /// Return the references among the results too, without walking any; no effect on `f` or `r`.
     #[arg(long)]
     pub edges: bool,
-    /// The fields that must be present.
+    /// The fields that must be present, `F[,F]`.
     #[arg(long)]
     pub has: Option<String>,
-    /// The fields that must be absent.
+    /// The fields that must be absent, `F[,F]`.
     #[arg(long)]
     pub missing: Option<String>,
     /// One field and the ids it may refer to: `field=id[,id]`.
@@ -94,7 +93,7 @@ pub struct Flags {
     /// Only what was updated at or after a UTC `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SSZ`.
     #[arg(long)]
     pub since: Option<String>,
-    /// The root escape for an id the grammar cannot carry bare.
+    /// One root id, as `--from=ID`, given once: for `f`, or an id that a bare token cannot spell.
     #[arg(long)]
     pub from: Option<String>,
     /// The words to search for, best matches first.

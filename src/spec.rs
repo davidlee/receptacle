@@ -40,11 +40,35 @@ use crate::search;
 /// The result cap when a specification supplies none (§6.2).
 pub const DEFAULT_LIMIT: u64 = 100;
 
+/// The result cap `find` and `f` apply instead of [`DEFAULT_LIMIT`].
+pub const FIND_LIMIT: u64 = 10;
+
+/// The fields `find` and `f` return when a specification names none.
+pub const FIND_SELECT: [&str; 2] = ["type", "title"];
+
 /// The traversal depth when a specification supplies none (§5).
 pub const DEFAULT_DEPTH: u64 = 1;
 
 /// The traversal budget when a specification supplies none (§5).
 pub const DEFAULT_BUDGET: u64 = 10000;
+
+/// Every key a specification takes, for the tests that hold the guide and the help
+/// to the whole list.
+#[cfg(test)]
+pub(crate) const KEYS: [&str; 12] = [
+    "from",
+    "where",
+    "follow",
+    "backlinks",
+    "depth",
+    "keep",
+    "search",
+    "select",
+    "order",
+    "limit",
+    "budget",
+    "edges",
+];
 
 /// How many results a selection may return.
 ///

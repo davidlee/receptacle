@@ -14,6 +14,7 @@ pub mod dsl;
 pub mod entity;
 pub mod error;
 pub(crate) mod fields;
+pub(crate) mod help;
 pub mod id;
 pub(crate) mod input;
 pub mod learn;

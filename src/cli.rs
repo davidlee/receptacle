@@ -25,6 +25,7 @@ use crate::declare::{self, Batch};
 use crate::dsl::{self, BareWord, Flags, Line};
 use crate::entity::{Entities, Form, require_entity};
 use crate::error::{Error, Reject};
+use crate::help;
 use crate::id::{HYPHEN_FREE, Id, IdSource, Occupied};
 use crate::input::{self, Action};
 use crate::learn;
@@ -303,12 +304,6 @@ impl Reader for Render {
     }
 }
 
-/// `find`'s default result cap.
-const FIND_LIMIT: u64 = 10;
-
-/// `find`'s default projection.
-const FIND_SELECT: [&str; 2] = ["type", "title"];
-
 /// `find` and `f`: the same selection, answered as hits.
 pub struct Find {
     /// The specification: it holds a `search`, and `find`'s defaults are applied.
@@ -323,9 +318,9 @@ impl Find {
             return Err(Reject::MissingSearch);
         }
 
-        spec.limit = spec.limit.or(FIND_LIMIT);
+        spec.limit = spec.limit.or(spec::FIND_LIMIT);
         spec.select
-            .get_or_insert_with(|| FIND_SELECT.map(str::to_owned).to_vec());
+            .get_or_insert_with(|| spec::FIND_SELECT.map(str::to_owned).to_vec());
 
         Ok(Self { spec })
     }
@@ -440,6 +435,7 @@ pub struct SelectionArgs {
     // value, on `r` a cluster of `-s`/`-i` optionally ending in `-t<value>` is
     // silently display flags, and only a word led by a letter the verb does not
     // own stays clap's usage error that teaches `--` (DEC-037, SL-011 C6).
+    /// The line: see Tokens below. `--` ends flags, so a token may begin with `-`.
     tokens: Vec<String>,
     #[command(flatten)]
     flags: Flags,
@@ -454,11 +450,9 @@ pub struct DisplayArgs {
     /// The output format: `markdown` (default), or `tsv` for one line per entity.
     #[arg(long, short = 'f')]
     format: Option<String>,
-    /// The field the heading comes from (default `title`).
-    #[arg(long, short = 't')]
+    #[arg(long, short = 't', help = format!("The field the heading comes from (default `{}`)", render_markdown::DEFAULT_HEADING_FIELD))]
     heading_field: Option<String>,
-    /// The heading's level, 1 to 6 (default 2).
-    #[arg(long, short = 'l', allow_hyphen_values = true)]
+    #[arg(long, short = 'l', help = format!("The heading's level, 1 to 6 (default {})", render_markdown::DEFAULT_HEADING_LEVEL), allow_hyphen_values = true)]
     heading_level: Option<String>,
     /// Show identity even when the entity has visible content.
     #[arg(long, short = 'i')]
@@ -472,6 +466,7 @@ pub struct DisplayArgs {
 #[derive(Debug, Subcommand)]
 enum Sub {
     /// Record or amend entities from one JSON declaration.
+    #[command(after_help = help::guided("declare", help::DECLARE))]
     Declare {
         /// One object or an array of objects; `-` reads stdin.
         json: Option<String>,
@@ -480,9 +475,10 @@ enum Sub {
         compact: bool,
     },
     /// Print new ids to declare entities under; nothing is stored or reserved.
+    #[command(after_help = help::guided("mint", help::MINT))]
     Mint {
-        /// How many, from 1 to 1000.
         #[arg(
+            help = format!("How many, from 1 to {MINT_LIMIT}"),
             default_value_t = 1,
             value_parser = clap::value_parser!(u16).range(1..=MINT_LIMIT),
             allow_negative_numbers = true
@@ -490,6 +486,7 @@ enum Sub {
         count: u16,
     },
     /// Extend one field of a stored entity, with text or with references.
+    #[command(after_help = help::guided("append", help::APPEND))]
     Append {
         /// The entity, which must exist; `--` ends flags, so an id may begin with `-`.
         id: String,
@@ -506,6 +503,7 @@ enum Sub {
         compact: bool,
     },
     /// Change part of one text field of a stored entity.
+    #[command(after_help = help::guided("replace", help::REPLACE))]
     Replace {
         /// The entity, which must exist; `--` ends flags, so an id may begin with `-`.
         id: String,
@@ -518,6 +516,7 @@ enum Sub {
         compact: bool,
     },
     /// Fetch entities by id, in the order given.
+    #[command(after_help = help::guided("get", help::GET))]
     Get {
         /// The ids to fetch; `--` ends flags, so an id may begin with `-`.
         #[arg(required = true, value_name = "ID")]
@@ -527,34 +526,41 @@ enum Sub {
         field: Option<String>,
     },
     /// Count the store's types, fields, relations and common values.
+    #[command(after_help = help::guided("census", help::CENSUS))]
     Census,
     /// Remove entities in one batch; incoming references are left untouched.
+    #[command(after_help = help::guided("delete", help::DELETE))]
     Delete {
         /// The ids to remove; `--` ends flags, so an id may begin with `-`.
         #[arg(required = true, value_name = "ID")]
         ids: Vec<String>,
     },
     /// Select entities with one JSON query specification.
+    #[command(after_help = help::guided("query", &help::query()))]
     Query {
         /// One specification object; `-` reads stdin.
         json: Option<String>,
     },
     /// Query with a line of words: `field=value` filters, bare words are roots.
+    #[command(after_help = help::guided("q", &help::q()))]
     Q {
         #[command(flatten)]
         selection: SelectionArgs,
     },
     /// Search with one JSON query specification: hits, each with a snippet.
+    #[command(after_help = help::guided("find", &help::find()))]
     Find {
         /// One specification object with a `search`; `-` reads stdin.
         json: Option<String>,
     },
     /// Search with a line of words: bare words are searched for, `--from` is a root.
+    #[command(after_help = help::guided("f", &help::f()))]
     F {
         #[command(flatten)]
         selection: SelectionArgs,
     },
     /// Render a selection as Markdown, or list it one line per entity.
+    #[command(after_help = help::guided("render", help::RENDER))]
     Render {
         /// One specification object; `-` reads stdin.
         json: Option<String>,
@@ -562,6 +568,7 @@ enum Sub {
         display: DisplayArgs,
     },
     /// Render a line of words as Markdown: `q`'s line, `render`'s display flags.
+    #[command(after_help = help::guided("r", &help::r()))]
     R {
         #[command(flatten)]
         selection: SelectionArgs,
@@ -577,6 +584,7 @@ enum Sub {
     /// Print the conventions sets: the listing, one set's prose, or its
     /// declaration. A set comes from the project, then the user config home,
     /// then the binary.
+    #[command(after_help = help::guided("conventions", help::CONVENTIONS))]
     Conventions {
         /// The set to print; omit it for the listing.
         name: Option<String>,
@@ -1501,6 +1509,45 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A command's `--help`, whole.
+    fn help_of(command: &str) -> String {
+        let Invocation::Help(text) = parse_of(&[command, "--help"]).expect("help") else {
+            panic!("help is help");
+        };
+        text
+    }
+
+    /// IMP-034. `learn` lists the sections instead of naming one.
+    #[test]
+    fn each_commands_help_names_its_guide_section() {
+        for command in Cli::command()
+            .get_subcommands()
+            .map(clap::Command::get_name)
+        {
+            if command != "learn" {
+                let text = help_of(command);
+                let pointer = format!("\nGuide: receptacle learn {command}\n");
+                assert!(text.ends_with(&pointer), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn query_help_lists_every_specification_key() {
+        let text = help_of("query");
+        let (_, keys) = text
+            .split_once("\nKeys, all optional:\n")
+            .expect("the keys");
+        let listed: Vec<&str> = keys
+            .lines()
+            .take_while(|line| !line.is_empty())
+            .filter(|line| !line.starts_with("   "))
+            .filter_map(|line| line.split_whitespace().next())
+            .collect();
+
+        assert_eq!(listed, spec::KEYS);
     }
 
     #[test]
